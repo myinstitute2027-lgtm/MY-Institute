@@ -1358,8 +1358,27 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
       </select>
     </div>
     <div class="form-group">
-      <label class="label">Reason for Correction *</label>
+      <label class="label">Reason for Correction <span class="muted f12">(required only if hours change)</span></label>
       <input id="eatt-reason" placeholder="e.g. Teacher logged 1h but session was 30 min"/>
+    </div>
+    <div id="eatt-eval-wrap">
+      <div class="form-group">
+        <label class="label">📊 تقييم الطالب · Evaluation <span class="muted f12">(changes the comment in the report)</span></label>
+        <select id="eatt-eval">
+          <option value="">— بدون تقييم · No evaluation —</option>
+          <option value="excellent">🌟 ممتاز — حافظ ومراجع كويس · Excellent</option>
+          <option value="good">👍 جيد — حافظ مع أخطاء بسيطة · Good</option>
+          <option value="review">🔄 محتاج مراجعة أكتر · Needs more revision</option>
+          <option value="weak">⚠️ مش حافظ / ما راجعش الدرس · Not memorised / not revised</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="label">الرسالة موجهة إلى · Address the comment to</label>
+        <select id="eatt-aud">
+          <option value="student">🧑‍🎓 الطالب نفسه · The student</option>
+          <option value="parent">👨‍👩‍👧 ولي الأمر · The parent</option>
+        </select>
+      </div>
     </div>
     <div id="eatt-preview" style="display:none;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:14px;font-size:13px"></div>
     <div id="eatt-error" class="f12 red mb8" style="display:none"></div>
@@ -1855,18 +1874,27 @@ const downloadBackup = async () => {
 };
 
 // ── Audit Log ─────────────────────────────────────────────────────────────────
-const logAction = async (action, details='') => {
-  if (!currentUser) return;
+// `undo` (optional): small object describing how to reverse this action. It is stored inside `details`
+// as a hidden marker  [[UNDO:...]]  (no database change needed) and powers the "↩️ Undo" buttons.
+let undoCache = null; // recent undoable / undone admin actions (from audit_log)
+const UNDO_RE = /\s*\[\[(UNDO|UNDONE):([^\]]*)\]\]/;
+const splitUndo = d => { const m = String(d||'').match(UNDO_RE); return { clean: String(d||'').replace(UNDO_RE,''), state: m?m[1]:'', raw: m?m[2]:'' }; };
+const logAction = async (action, details='', undo=null) => {
+  if (!currentUser) return null;
+  const id = uid();
   try {
     await sbFetch('audit_log', {
       method:'POST',
       body: JSON.stringify([{
-        id: uid(), at: new Date().toISOString(),
-        user_name: currentUser.displayName, action, details
+        id, at: new Date().toISOString(),
+        user_name: currentUser.displayName, action,
+        details: undo ? details + ' [[UNDO:' + encodeURIComponent(JSON.stringify(undo)) + ']]' : details
       }])
     });
     auditLogCache = null; // invalidate so the Activity Log page refetches next time it's viewed
-  } catch(e) { /* non-fatal: don't block the user's action over a logging failure */ }
+    undoCache = null;
+    return id;
+  } catch(e) { return null; /* non-fatal: don't block the user's action over a logging failure */ }
 };
 
 let teachers = [];
@@ -3011,6 +3039,7 @@ const renderVolunteers = () => {
         </div>
         <div class="flex gap8 items-center flex-wrap">
           <span class="badge badge-amber">${s.hoursUsed||0}h taught</span>
+          ${isAdmin() ? `<button class="btn-green" onclick="openAttendanceModal('${s.id}','${s.name.replace(/'/g,"\\'")}')">✅ Log Attendance</button>` : ''}
           ${s.phone && isAdmin() ? `<button class="btn-green" onclick="sendWhatsappDirect('${s.id}')">📲 Send WhatsApp</button>` : ''}
           ${isAdmin() ? `<button class="btn-ghost" onclick="copyMsg('${s.id}')">📋 Copy</button>` : ''}
           ${isAdmin() ? `<button class="btn-ghost" onclick="openEditStudent('${s.id}')">✏️ Edit</button>` : ''}
@@ -3475,6 +3504,7 @@ const renderStudents=()=>{
         </div>
         <div class="flex gap8 items-center flex-wrap">
           <span class="badge ${badgeClass(r)}">${isDebt?'−'+Math.abs(r)+'h owed':r+'h remaining'}</span>
+          ${isAdmin() ? `<button class="btn-green" onclick="openAttendanceModal('${s.id}','${s.name.replace(/'/g,"\\'")}')">✅ Log Attendance</button>` : ''}
           ${s.phone && isAdmin() ? `<button class="btn-green" onclick="sendWhatsappDirect('${s.id}')">📲 Send WhatsApp</button>` : ''}
           ${isAdmin() ? `<button class="btn-ghost" onclick="copyMsg('${s.id}')">📋 Copy</button>` : ''}
           ${isAdmin() ? `<button class="btn-ghost" onclick="openEditStudent('${s.id}')">✏️ Edit</button>` : ''}
@@ -3835,18 +3865,22 @@ const renderAuditLog = async (forceRefresh=false) => {
   }
   const search = (document.getElementById('auditlog-search-input')?.value||'').toLowerCase();
   const filtered = auditLogCache.filter(r =>
-    r.user_name.toLowerCase().includes(search) || r.action.toLowerCase().includes(search) || (r.details||'').toLowerCase().includes(search)
+    r.user_name.toLowerCase().includes(search) || r.action.toLowerCase().includes(search) || splitUndo(r.details).clean.toLowerCase().includes(search)
   );
   if (!filtered.length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">No activity recorded yet.</div>'; return; }
 
   el.innerHTML = `<div class="card">` + filtered.map(r=>{
     const d = new Date(r.at);
     const when = isNaN(d) ? r.at : d.toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    const u = splitUndo(r.details);
+    const undoBtn = u.state==='UNDO' ? `<button class="dl-btn gold" style="margin-top:6px" onclick="undoAction('${r.id}')">↩️ Undo / تراجع</button>`
+                  : u.state==='UNDONE' ? `<span class="badge badge-blue f12" style="margin-top:6px;display:inline-block">↩️ Undone / تم التراجع</span>` : '';
     return `<div class="salary-row">
       <div>
         <span class="bold">${r.user_name}</span>
         <span class="muted"> — ${r.action}</span>
-        ${r.details?`<div class="f12 muted mt4">${r.details}</div>`:''}
+        ${u.clean?`<div class="f12 muted mt4">${_esc(u.clean)}</div>`:''}
+        ${undoBtn}
       </div>
       <span class="f12 muted mono" style="white-space:nowrap">${when}</span>
     </div>`;
@@ -3981,7 +4015,7 @@ const saveQuestionsToBank = async (items, stu, attId) => {
   const rows = items.map((it,i) => ({
     key: `qb:${attId}-${i+1}`,
     value: JSON.stringify({
-      teacher_id: currentUser.teacherId || '', teacher_name: currentUser.displayName || '',
+      teacher_id: (isAdmin() && teachers.find(t=>t.id===stu.teacherId)?.id) || currentUser.teacherId || '', teacher_name: (isAdmin() && teachers.find(t=>t.id===stu.teacherId)?.name) || currentUser.displayName || '',
       student_id: stu.id, student_name: stu.name,
       cat: it.cat, cat_label: it.catLabel, type: it.type, q: it.q, opts: it.opts || [], at
     })
@@ -4018,6 +4052,8 @@ const submitAttendance = async () => {
 
   const stu = students.find(s => s.id === sid);
   if (!stu) return;
+  // When the ADMIN logs the session, it is credited to the student's own teacher (not to the admin account)
+  const stuTeacher = isAdmin() ? teachers.find(t => t.id === stu.teacherId) : null;
 
   // Block double-clicks / double-taps while a submission is already running
   if (window._attSubmitting) return;
@@ -4061,12 +4097,12 @@ const submitAttendance = async () => {
           id: attId,
           student_id: sid,
           student_name: stu.name,
-          teacher_id: currentUser.teacherId || null,
-          teacher_name: currentUser.displayName,
+          teacher_id: stuTeacher ? stuTeacher.id : (currentUser.teacherId || null),
+          teacher_name: stuTeacher ? stuTeacher.name : currentUser.displayName,
           hours,
           note: homework + evMark + (note ? ' | Note: ' + note : ''),
           logged_at: new Date().toISOString(),
-          seen_by_admin: false
+          seen_by_admin: isAdmin()
         }])
       });
       attendanceCache = null;
@@ -4108,6 +4144,7 @@ const submitAttendance = async () => {
     }
 
     await saveQuestionsToBank(hwRes.items, stu, attId);
+    if (isAdmin()) await logAction('Logged attendance (admin)', `${stu.name}: ${hours}h${stuTeacher ? ' — credited to ' + stuTeacher.name : ''}`);
     closeAttendanceModal();
     notify(`✅ ${hours}h logged for ${stu.name}`);
     renderAll();
@@ -4237,7 +4274,7 @@ const deleteBankQuestion = async key => {
 const loadAttendance = async (forceRefresh=false) => {
   const el = document.getElementById('attendance-content');
   if (!el) return;
-  if (!attendanceCache || !adminHoursCache || forceRefresh) {
+  if (!attendanceCache || !adminHoursCache || !undoCache || forceRefresh) {
     el.innerHTML = '<div class="card muted" style="text-align:center;padding:40px">Loading…</div>';
     try {
       const rows = await sbFetch('attendance_log?select=*&order=logged_at.desc&limit=500');
@@ -4245,6 +4282,7 @@ const loadAttendance = async (forceRefresh=false) => {
       // Admin manual deductions (+ Add / − Remove on the Students page) are stored in audit_log
       try {
         const aud = await sbFetch('audit_log?select=id,at,user_name,action,details&order=at.desc&limit=500');
+        undoCache = (aud||[]).filter(r => /\[\[(UNDO|UNDONE):/.test(r.details||'')).slice(0,15);
         const seenAdm = new Set();
         adminHoursCache = (aud||[]).filter(r => r.action==='Logged hours' || r.action==='Removed hours').map(r => {
           if (seenAdm.has(r.id)) return null; // count each admin entry only once
@@ -4253,7 +4291,7 @@ const loadAttendance = async (forceRefresh=false) => {
           if (!m) return null;
           return { id:r.id, at:r.at, by:r.user_name, student:m[1], hours:(m[2]==='-'?-1:1)*(parseFloat(m[3])||0) };
         }).filter(Boolean);
-      } catch(_) { adminHoursCache = adminHoursCache || []; }
+      } catch(_) { adminHoursCache = adminHoursCache || []; undoCache = undoCache || []; }
     } catch(e) {
       el.innerHTML = `<div class="card" style="text-align:center;padding:40px;color:var(--red)">⚠️ ${e.message}</div>`;
       return;
@@ -4339,6 +4377,20 @@ const loadAttendance = async (forceRefresh=false) => {
   const adminTodayH = adminToday.reduce((a,r)=>a+r.hours,0);
   const fmtH = n => String(Math.round(n*100)/100);
   let html = '';
+  // ── ↩️ Undo panel: latest admin corrections / cancellations that can be reversed ──
+  if (isAdmin() && (undoCache||[]).length) {
+    html += `<details class="card mb12" ${undoCache.some(r=>splitUndo(r.details).state==='UNDO')?'open':''}>
+      <summary class="f14 bold" style="cursor:pointer">↩️ Undo recent changes / التراجع عن تعديلات الأدمن</summary>
+      <div class="f12 muted mt8 mb8">كل تعديل أو إلغاء بتعمله بيتسجل هنا — "تراجع" بيرجّع ساعات الطالب وسجل الحضور وساعات المدرس للحالة اللي كانت قبل التعديل.</div>` +
+      undoCache.map(r => {
+        const u = splitUndo(r.details), d = new Date(r.at);
+        const when = isNaN(d) ? '' : d.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+        return `<div class="dl-row" style="${u.state==='UNDONE'?'opacity:.55':''}"><div class="dl-head"><div class="dl-who">
+          <div class="f13 bold">${_esc(r.action)}</div><div class="f12 muted">${_esc(u.clean)}</div><div class="f12 muted">${_esc(r.user_name||'')} · ${when}</div></div>
+          <div class="dl-chips">${u.state==='UNDO' ? `<button class="dl-btn gold" onclick="undoAction('${r.id}')">↩️ Undo / تراجع</button>` : `<span class="badge badge-blue f12">↩️ Undone</span>`}</div>
+        </div></div>`;
+      }).join('') + `</details>`;
+  }
   if (!todayRows.length && !adminToday.length) {
     html += '<div class="card muted mb12" style="text-align:center;padding:30px">No attendance logged today yet.</div>';
   } else {
@@ -4432,12 +4484,13 @@ const deleteAdminHours = async (logId) => {
 };
 
 const deleteAttendance = async (aid, sid, hours) => {
-  if (!confirm('Cancel this attendance and reverse the hours?')) return;
+  if (!confirm('Cancel this attendance and reverse the hours?\n(You can undo this later from the Undo panel)')) return;
   try {
+    const savedRow = (attendanceCache||[]).find(r => r.id === aid) || null;
     await sbFetch(`attendance_log?id=eq.${aid}`, { method: 'DELETE' });
     // Read fresh value from DB before writing, to avoid race conditions
     const freshRows = await sbFetch(`students?id=eq.${sid}&select=hours_used`);
-    const freshVal = (freshRows && freshRows[0]) ? (parseFloat(freshRows[0].hours_used)||0) : (s.hoursUsed||0);
+    const freshVal = (freshRows && freshRows[0]) ? (parseFloat(freshRows[0].hours_used)||0) : ((students.find(x=>x.id===sid)||{}).hoursUsed||0);
     const reversedVal = Math.max(0, freshVal - hours);
     await sbFetch(`students?id=eq.${sid}`, {
       method: 'PATCH',
@@ -4449,8 +4502,87 @@ const deleteAttendance = async (aid, sid, hours) => {
     notify('↩️ Attendance cancelled and hours reversed', true);
     renderAll();
     loadAttendance(true);
-    logAction('Cancelled attendance', `${hours}h reversed`);
+    const sName = (students.find(x=>x.id===sid)||{}).name || (savedRow&&savedRow.student_name) || '';
+    await logAction('Cancelled attendance', `${sName}: ${hours}h reversed`, savedRow ? { t:'att_cancel', sid, name:sName, hours, row:{
+      id:savedRow.id, student_id:savedRow.student_id, student_name:savedRow.student_name, teacher_id:savedRow.teacher_id,
+      teacher_name:savedRow.teacher_name, hours:savedRow.hours, note:savedRow.note, logged_at:savedRow.logged_at, seen_by_admin:true } } : null);
+    undoCache = null; loadAttendance(true);
   } catch(e) { notify('⚠️ Could not cancel: ' + e.message, false); }
+};
+
+
+// ── ↩️ Undo engine (admin): reverses an attendance correction / cancellation back to the state BEFORE it ──
+// It works with the live database values (delta based), so hours added by anyone else in the meantime are kept.
+const _markUndone = async (row, extra) => {
+  const raw = splitUndo(row.details).raw;
+  try {
+    await sbFetch(`audit_log?id=eq.${encodeURIComponent(row.id)}`, {
+      method:'PATCH', headers:{'Prefer':'return=minimal'},
+      body: JSON.stringify({ details: splitUndo(row.details).clean + ' [[UNDONE:' + raw + ']]' + (extra||'') })
+    });
+  } catch(_) {}
+  auditLogCache = null; undoCache = null;
+};
+const _applyStudentHoursDelta = async (sid, delta) => {
+  const fresh = await sbFetch(`students?id=eq.${sid}&select=hours_used`);
+  if (!fresh || !fresh[0]) throw new Error('Student not found');
+  const cur = parseFloat(fresh[0].hours_used)||0;
+  const nu = Math.max(0, cur + delta);
+  await sbFetch(`students?id=eq.${sid}`, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify({ hours_used: nu }) });
+  students = students.map(x => x.id === sid ? {...x, hoursUsed: nu} : x);
+  _hoursSeen[sid] = nu;
+  return { cur, nu };
+};
+let _undoBusy = false;
+const undoAction = async (logId) => {
+  if (!isAdmin() || _undoBusy) return;
+  let row = (undoCache||[]).concat(auditLogCache||[]).find(r => r.id === logId);
+  try { const fr = await sbFetch(`audit_log?id=eq.${encodeURIComponent(logId)}&select=*`); if (fr && fr[0]) row = fr[0]; } catch(_) {}
+  if (!row) return notify('⚠️ Entry not found', false);
+  const sp = splitUndo(row.details);
+  if (sp.state !== 'UNDO') return notify('ℹ️ This change was already undone', false);
+  let u; try { u = JSON.parse(decodeURIComponent(sp.raw)); } catch(_) { return notify('⚠️ Undo data is damaged — cannot undo', false); }
+
+  _undoBusy = true;
+  try {
+    if (u.t === 'att_edit') {
+      const cur = await sbFetch(`attendance_log?id=eq.${encodeURIComponent(u.aid)}&select=id,hours,note`);
+      if (!cur || !cur[0]) { notify('⚠️ This attendance record no longer exists (it was cancelled). Undo the cancellation first.', false); return; }
+      const curH = parseFloat(cur[0].hours)||0, hoursBack = curH !== u.oldH;
+      const msg = `Undo this correction?\nالتراجع عن التعديل ده؟\n\n${u.name}\n` + (hoursBack ? `Hours: ${curH}h → ${u.oldH}h (back to the original)\n` : '') + (u.evChanged ? 'Evaluation: back to the original\n' : '');
+      if (!confirm(msg)) return;
+      const body = {};
+      if (hoursBack) body.hours = u.oldH;
+      if (u.evChanged) {
+        const pn = parseAttNote(cur[0].note);
+        body.note = pn.homework + (u.oldEv ? ` | Eval: ${u.oldEv}` : '') + (pn.sideNote ? ' | Note: ' + pn.sideNote : '');
+      }
+      if (Object.keys(body).length) await sbFetch(`attendance_log?id=eq.${encodeURIComponent(u.aid)}`, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify(body) });
+      if (hoursBack) {
+        try { await _applyStudentHoursDelta(u.sid, u.oldH - curH); }
+        catch(e) { try { await sbFetch(`attendance_log?id=eq.${encodeURIComponent(u.aid)}`, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify({ hours: curH }) }); } catch(_) {} throw e; }
+      }
+      await _markUndone(row);
+      await logAction('Undo: attendance correction', `${u.name}: restored to ${u.oldH}h`);
+    } else if (u.t === 'att_cancel') {
+      const r = u.row;
+      if (!confirm(`Restore this cancelled attendance?\nاسترجاع الحضور اللي اتلغى؟\n\n${u.name}: ${r.hours}h will be counted again.`)) return;
+      const ex = await sbFetch(`attendance_log?id=eq.${encodeURIComponent(r.id)}&select=id`);
+      if (ex && ex[0]) { notify('⚠️ This attendance already exists again', false); return; }
+      try { await sbFetch('attendance_log', { method:'POST', body: JSON.stringify([r]) }); }
+      catch(e) { notify(/409|23505|duplicate/i.test(e.message||'') ? '⚠️ A new attendance was already logged for this student on that day — cancel it first, then undo.' : '⚠️ Could not restore: ' + e.message, false); return; }
+      try { await _applyStudentHoursDelta(r.student_id, parseFloat(r.hours)||0); }
+      catch(e) { try { await sbFetch(`attendance_log?id=eq.${encodeURIComponent(r.id)}`, { method:'DELETE' }); } catch(_) {} throw e; }
+      await _markUndone(row);
+      await logAction('Undo: cancelled attendance', `${u.name}: ${r.hours}h restored`);
+    } else { notify('⚠️ Unknown undo type', false); return; }
+    attendanceCache = null; undoCache = null; auditLogCache = null; adminHoursCache = null;
+    notify('↩️ Done — everything is back to how it was before the change', true);
+    renderAll();
+    loadAttendance(true);
+    if (document.getElementById('page-auditlog')?.classList.contains('active')) renderAuditLog(true);
+  } catch(e) { notify('⚠️ Undo failed: ' + e.message, false); }
+  finally { _undoBusy = false; }
 };
 
 // ── Admin: Edit Attendance Record ─────────────────────────────────────────────
@@ -4465,6 +4597,12 @@ const openEditAttendance = (aid, sid, oldHours, studentName) => {
   sel.value = String(oldHours);
   if (!sel.value) sel.value = '1'; // fallback if not in list
   document.getElementById('eatt-reason').value = '';
+  const eRow = (attendanceCache||[]).find(r => r.id === aid);
+  const eAbs = !eRow || (eRow.note||'').startsWith('❌ ABSENT');
+  const eEv = eAbs ? null : parseAttNote(eRow.note).ev;
+  document.getElementById('eatt-eval-wrap').style.display = eAbs ? 'none' : '';
+  document.getElementById('eatt-eval').value = eEv ? eEv.key : '';
+  document.getElementById('eatt-aud').value = eEv ? eEv.aud : 'student';
   document.getElementById('eatt-error').style.display = 'none';
   document.getElementById('eatt-preview').style.display = 'none';
   document.getElementById('edit-attendance-overlay').classList.add('open');
@@ -4509,13 +4647,28 @@ const submitEditAttendance = async () => {
   const errEl  = document.getElementById('eatt-error');
   errEl.style.display = 'none';
 
-  if (!reason) {
+  // Did the admin change the evaluation? (only for normal sessions, not absences)
+  const row = (attendanceCache||[]).find(r => r.id === aid);
+  const isAbsRow = !row || (row.note||'').startsWith('❌ ABSENT');
+  let newNote = null;
+  if (!isAbsRow) {
+    const pn = parseAttNote(row.note);
+    const k = document.getElementById('eatt-eval').value;
+    const a = document.getElementById('eatt-aud').value === 'parent' ? 'parent' : 'student';
+    const oldMark = pn.ev ? `${pn.ev.key}:${pn.ev.aud}` : '';
+    const newMark = ATT_EVAL_KEYS.includes(k) ? `${k}:${a}` : '';
+    if (oldMark !== newMark) {
+      const variant = (pn.ev && pn.ev.key === k) ? pn.ev.variant : Math.floor(Math.random() * ATT_EVAL_VARIANTS);
+      newNote = pn.homework + (newMark ? ` | Eval: ${newMark}:${variant}` : '') + (pn.sideNote ? ' | Note: ' + pn.sideNote : '');
+    }
+  }
+  if (newH !== oldH && !reason) {
     errEl.textContent = '⚠️ Please enter a reason for the correction.';
     errEl.style.display = 'block';
     return;
   }
-  if (newH === oldH) {
-    errEl.textContent = '⚠️ New hours are the same as the original — no change needed.';
+  if (newH === oldH && newNote === null) {
+    errEl.textContent = '⚠️ Nothing changed — change the hours or the evaluation.';
     errEl.style.display = 'block';
     return;
   }
@@ -4523,6 +4676,26 @@ const submitEditAttendance = async () => {
   const diff = newH - oldH;
   const stu  = students.find(s => s.id === sid);
   if (!stu) { errEl.textContent = '⚠️ Student not found.'; errEl.style.display='block'; return; }
+
+  // Only the evaluation changed → update the note, no hours / balance impact
+  if (newH === oldH) {
+    try {
+      await sbFetch(`attendance_log?id=eq.${aid}`, { method: 'PATCH', headers: { 'Prefer': 'return=minimal' }, body: JSON.stringify({ note: newNote }) });
+    } catch(e) {
+      errEl.textContent = '⚠️ Could not update the evaluation: ' + e.message;
+      errEl.style.display = 'block';
+      return;
+    }
+    const _po = parseAttNote(row.note);
+    await logAction('Admin updated evaluation', `${stu.name}: ${parseAttNote(newNote).ev ? ATT_EVAL_SHORT[parseAttNote(newNote).ev.key] : 'removed'}`,
+      { t:'att_edit', aid, sid, name:stu.name, oldH, newH:oldH, oldEv: _po.ev ? `${_po.ev.key}:${_po.ev.aud}:${_po.ev.variant}` : '', evChanged:true });
+    attendanceCache = null;
+    closeEditAttendance();
+    notify(`✅ Evaluation updated for ${stu.name}`);
+    renderAll();
+    loadAttendance(true);
+    return;
+  }
 
   const prevUsed = stu.hoursUsed||0;
   const newUsed  = Math.max(0, prevUsed + diff);
@@ -4532,7 +4705,7 @@ const submitEditAttendance = async () => {
     await sbFetch(`attendance_log?id=eq.${aid}`, {
       method: 'PATCH',
       headers: { 'Prefer': 'return=minimal' },
-      body: JSON.stringify({ hours: newH })
+      body: JSON.stringify(newNote !== null ? { hours: newH, note: newNote } : { hours: newH })
     });
   } catch(e) {
     errEl.textContent = '⚠️ Could not update attendance log: ' + e.message;
@@ -4558,9 +4731,12 @@ const submitEditAttendance = async () => {
 
   // 3. Log to audit trail
   const sign = diff > 0 ? '+' : '';
+  const _po2 = (!isAbsRow && row) ? parseAttNote(row.note) : null;
   await logAction(
     'Admin corrected attendance',
-    `${stu.name}: ${oldH}h → ${newH}h (${sign}${diff}h). Reason: ${reason}`
+    `${stu.name}: ${oldH}h → ${newH}h (${sign}${diff}h). Reason: ${reason}`,
+    { t:'att_edit', aid, sid, name:stu.name, oldH, newH,
+      ...(newNote !== null && _po2 ? { evChanged:true, oldEv: _po2.ev ? `${_po2.ev.key}:${_po2.ev.aud}:${_po2.ev.variant}` : '' } : {}) }
   );
 
   // 4. Refresh UI
