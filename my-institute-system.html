@@ -1300,6 +1300,24 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
       </div>
     </div>
     <div class="form-group">
+      <label class="label">📊 تقييم الطالب النهاردة · Today's evaluation <span class="muted f12">(optional — اختياري)</span></label>
+      <select id="attendance-eval" onchange="attEvalChange()">
+        <option value="">— بدون تقييم · No evaluation —</option>
+        <option value="excellent">🌟 ممتاز — حافظ ومراجع كويس · Excellent</option>
+        <option value="good">👍 جيد — حافظ مع أخطاء بسيطة · Good</option>
+        <option value="review">🔄 محتاج مراجعة أكتر · Needs more revision</option>
+        <option value="weak">⚠️ مش حافظ / ما راجعش الدرس · Not memorised / not revised</option>
+      </select>
+    </div>
+    <div class="form-group" id="attendance-aud-wrap" style="display:none">
+      <label class="label">الرسالة موجهة إلى · Address the comment to</label>
+      <select id="attendance-aud" onchange="attEvalChange()">
+        <option value="student">🧑‍🎓 الطالب نفسه · The student</option>
+        <option value="parent">👨‍👩‍👧 ولي الأمر · The parent</option>
+      </select>
+      <div id="attendance-eval-preview" class="f13" style="display:none;margin-top:10px;padding:10px 12px;border:1px dashed var(--border);border-radius:8px;line-height:1.7"></div>
+    </div>
+    <div class="form-group">
       <label class="label">Note <span class="muted f12">(optional)</span></label>
       <input id="attendance-note" placeholder="e.g. Student did well today"/>
     </div>
@@ -2592,6 +2610,100 @@ const waDirectLink = (phone, msg) => {
   return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
 };
 
+// ── Student evaluation → auto comment ─────────────────────────────────────────
+// The teacher only picks a rating (+ who the message is for). The text is generated here and
+// stored as a tiny marker inside attendance_log.note (" | Eval: key:audience:variant"),
+// so NO database change is needed and old records keep working.
+const ATT_EVAL_KEYS = ['excellent','good','review','weak'];
+const ATT_EVAL_SHORT = { excellent:'🌟 Excellent', good:'👍 Good', review:'🔄 Needs revision', weak:'⚠️ Not prepared' };
+const ATT_EVAL_TEXT = {
+  excellent: {
+    parent: [
+      "🌟 {n} came very well prepared today — the lesson was memorised and revised beautifully. Masha'Allah! Thank you for your wonderful support at home.",
+      "🌟 Excellent session! {n} knew the lesson well and recited with real confidence. Jazakum Allahu khayran for encouraging regular revision at home.",
+      "🌟 Masha'Allah, {n} was fully prepared today and the lesson went smoothly. Please keep up the same revision routine — it's clearly paying off!"
+    ],
+    student: [
+      "🌟 Excellent work today, {n}! You came well prepared and your lesson was strong. Masha'Allah — keep it up!",
+      "🌟 Masha'Allah, {n}! Your memorisation and revision really showed today. Wonderful effort — stay consistent!",
+      "🌟 You were fully prepared today, {n}, and it made the session a pleasure. Barak Allahu feek — keep going!"
+    ]
+  },
+  good: {
+    parent: [
+      "👍 {n} did well today and knew most of the lesson, with only a few small mistakes. A short revision before the next session will make it perfect, in sha Allah.",
+      "👍 Good session — {n} had memorised and revised most of the lesson. A little extra practice on the few mistakes will make a big difference.",
+      "👍 {n} is making good progress. The lesson was mostly firm, and with a quick daily revision at home it will be fully solid, in sha Allah."
+    ],
+    student: [
+      "👍 Good job today, {n}! You knew most of the lesson with just a few small mistakes. A quick revision before our next session and it will be perfect, in sha Allah.",
+      "👍 Well done, {n} — a solid session. Spend a few minutes on the small mistakes we noted and you'll be even stronger next time.",
+      "👍 You're making good progress, {n}. Keep revising a little each day and the lesson will become fully firm, in sha Allah."
+    ]
+  },
+  review: {
+    parent: [
+      "🔄 {n} needs a little more revision of today's lesson — some parts were not yet firm. Kindly set aside 10–15 minutes a day at home to go over it before the next session.",
+      "🔄 Today's lesson wasn't fully revised yet. With a short daily review at home, {n} will be ready to move forward soon, in sha Allah. Thank you for your support.",
+      "🔄 {n} made an effort, but the lesson needs more revision to become firm. Your help in setting a short daily revision time at home would make a real difference."
+    ],
+    student: [
+      "🔄 Today's lesson needs a bit more revision, {n}. Please go over it for a few minutes each day before our next session — you can do it, in sha Allah!",
+      "🔄 You made an effort today, {n}, but some parts of the lesson aren't firm yet. A short daily review will help a lot — we'll build on it together.",
+      "🔄 {n}, let's strengthen today's lesson with a little extra revision this week. Small daily steps will get you there, in sha Allah."
+    ]
+  },
+  weak: {
+    parent: [
+      "⚠️ We noticed that {n} had not memorised or revised today's lesson, so we couldn't progress as planned. We kindly ask for your help in setting a daily revision time at home so the next session is more productive. We're here to support in any way we can. 🤍",
+      "⚠️ Today's lesson was not prepared by {n}, so the session focused on catching up. A regular daily revision routine at home would help greatly — please let us know if there's anything we can do to support.",
+      "⚠️ {n} came to the session without having memorised or revised the lesson. We'd really appreciate your help in encouraging a few minutes of daily revision so we can move forward together, in sha Allah."
+    ],
+    student: [
+      "⚠️ Today's lesson wasn't memorised or revised yet, {n}, so we couldn't move forward as planned. No worries — please set aside a little time each day before our next session and we'll catch up together. 🤍",
+      "⚠️ {n}, you hadn't had the chance to prepare today's lesson. Let's make a plan: a few minutes of revision every day and you'll be back on track, in sha Allah.",
+      "⚠️ The lesson wasn't ready today, {n}. Please revise it before our next session — and if anything is difficult, tell your teacher and we'll help you step by step."
+    ]
+  }
+};
+const ATT_EVAL_VARIANTS = 3;
+// ev = { key, aud, variant }  →  ready-to-send comment text (English, like the rest of the message)
+const attEvalComment = (ev, name) => {
+  if (!ev) return '';
+  const pool = (ATT_EVAL_TEXT[ev.key] || {})[ev.aud] || (ATT_EVAL_TEXT[ev.key] || {}).student;
+  if (!pool) return '';
+  const first = String(name||'').trim().split(/\s+/)[0] || 'your child';
+  return pool[(ev.variant||0) % pool.length].replace(/\{n\}/g, first);
+};
+// Splits a stored attendance note into { homework, sideNote, ev }. Old notes (no marker) work as before.
+const parseAttNote = raw => {
+  const [head, ...rest] = String(raw||'').split(' | Note: ');
+  const sideNote = rest.join(' | Note: ');
+  const m = head.match(/ \| Eval: (\w+):(\w+):(\d+)$/);
+  if (m && ATT_EVAL_KEYS.includes(m[1])) {
+    return { homework: head.slice(0, m.index), sideNote, ev: { key:m[1], aud:(m[2]==='parent'?'parent':'student'), variant:parseInt(m[3],10)||0 } };
+  }
+  return { homework: head, sideNote, ev: null };
+};
+// Weak / needs-revision days skip the generic cheerful line so the message stays consistent.
+const attEvalSkipsCheer = ev => !!ev && (ev.key === 'weak' || ev.key === 'review');
+
+// Live preview inside the "Log Attendance" modal
+let attEvalVariant = 0, attEvalName = '';
+const attEvalChange = reroll => {
+  const key = document.getElementById('attendance-eval').value;
+  const aud = document.getElementById('attendance-aud').value || 'student';
+  const wrap = document.getElementById('attendance-aud-wrap'), pv = document.getElementById('attendance-eval-preview');
+  if (!key) { wrap.style.display = 'none'; pv.style.display = 'none'; return; }
+  wrap.style.display = '';
+  if (reroll === true) attEvalVariant = (attEvalVariant + 1) % ATT_EVAL_VARIANTS;
+  const greet = aud === 'parent' ? 'Dear Parent of ' + (String(attEvalName).trim().split(/\s+/)[0]||'…') + ',' : 'Dear ' + (String(attEvalName).trim().split(/\s+/)[0]||'…') + ',';
+  pv.style.display = 'block';
+  pv.innerHTML = `<div class="f12 muted mb4">👀 هتظهر كده في رسالة الواتساب · Preview (greeting: ${_esc(greet)})</div>`
+    + `<div style="white-space:pre-wrap">${_esc(attEvalComment({key, aud, variant:attEvalVariant}, attEvalName))}</div>`
+    + `<button type="button" class="btn-ghost" style="margin-top:8px;padding:4px 12px;font-size:12px" onclick="attEvalChange(true)">🔀 صياغة تانية · Another wording</button>`;
+};
+
 // Fetch the most recently logged homework note for a student (used to build the WhatsApp message).
 // Returns { homework, sideNote } — both '' if nothing has been logged yet.
 const getLatestHomework = async (sid, teacherId, teacherName) => {
@@ -2604,29 +2716,33 @@ const getLatestHomework = async (sid, teacherId, teacherName) => {
       ? (r.teacher_id ? r.teacher_id === teacherId : (!!teacherName && norm(r.teacher_name) === norm(teacherName)))
       : true;
     const attendance = (rows||[]).find(r => !(r.note||'').startsWith('❌ ABSENT') && mine(r));
-    if (!attendance) return { homework:'', sideNote:'' };
-    const parts = (attendance.note||'').split(' | Note: ');
-    return { homework: parts[0]||'', sideNote: parts[1]||'' };
-  } catch(e) { return { homework:'', sideNote:'' }; }
+    if (!attendance) return { homework:'', sideNote:'', ev:null };
+    return parseAttNote(attendance.note);
+  } catch(e) { return { homework:'', sideNote:'', ev:null }; }
 };
 
 const whatsappMsg = async s => {
   const r=rem(s), t=teachers.find(t=>t.id===s.teacherId);
   const isDebt = r<0;
-  const { homework, sideNote } = await getLatestHomework(s.id, s.teacherId, t?.name);
-  const encouragement = pickEncouragement();
+  const { homework, sideNote, ev } = await getLatestHomework(s.id, s.teacherId, t?.name);
+  const evText = attEvalComment(ev, s.name);
+  const isParent = ev?.aud === 'parent';
+  const encouragement = attEvalSkipsCheer(ev) ? '' : pickEncouragement();
   const addon = pickMessageAddon(s.code);
 
   let lines = [
-    `🌙 Dear ${s.name},`,
+    isParent ? `🌙 Dear Parent of ${s.name},` : `🌙 Dear ${s.name},`,
     '',
-    `✅ Thank you for attending your session with ${t?.name||'your teacher'} today!`,
+    isParent
+      ? `✅ Thank you — ${s.name} attended today's session with ${t?.name||'the teacher'}!`
+      : `✅ Thank you for attending your session with ${t?.name||'your teacher'} today!`,
   ];
 
   if (homework) lines.push('', `📚 Homework: ${homework}`);
   if (sideNote) lines.push(`💬 Note: ${sideNote}`);
+  if (evText) lines.push('', evText);
 
-  lines.push('', encouragement);
+  if (encouragement) lines.push('', encouragement);
   if (addon) lines.push('', addon);
   if (!isVolunteer(s)) lines.push('', `⏳ Hours Remaining: ${isDebt ? '0h ('+Math.abs(r)+'h overdue) 🔴' : r+'h ✅'}`);
 
@@ -3747,6 +3863,9 @@ const openAttendanceModal = (sid, name) => {
   document.getElementById('attendance-hours').value = '1';
   document.getElementById('attendance-homework').value = '';
   document.getElementById('attendance-note').value = '';
+  document.getElementById('attendance-eval').value = '';
+  document.getElementById('attendance-aud').value = 'student';
+  attEvalName = name || ''; attEvalVariant = Math.floor(Math.random() * ATT_EVAL_VARIANTS); attEvalChange();
   document.getElementById('attendance-error').style.display = 'none';
   hwQuestions = []; hwRender();
   document.getElementById('attendance-overlay').classList.add('open');
@@ -3851,7 +3970,7 @@ const hwBuildText = () => {
     }
   }
   if (!parts.length) return { error: 'Homework is required — write a description or add a question.' };
-  return { text: parts.join('\n\n').replace(/ \| Note: /g, ' - Note: '), items };
+  return { text: parts.join('\n\n').replace(/ \| Note: /g, ' - Note: ').replace(/ \| Eval: /g, ' - Eval: '), items };
 };
 
 // ── Question Bank storage (re-uses the existing `settings` key/value table → no DB change) ──
@@ -3882,6 +4001,9 @@ const submitAttendance = async () => {
   const sid = document.getElementById('attendance-sid').value;
   const hours = parseFloat(document.getElementById('attendance-hours').value);
   const note = document.getElementById('attendance-note').value.trim();
+  const evKey = document.getElementById('attendance-eval').value;
+  const evAud = document.getElementById('attendance-aud').value === 'parent' ? 'parent' : 'student';
+  const evMark = ATT_EVAL_KEYS.includes(evKey) ? ` | Eval: ${evKey}:${evAud}:${attEvalVariant}` : '';
   const errEl = document.getElementById('attendance-error');
   errEl.style.display = 'none';
 
@@ -3942,7 +4064,7 @@ const submitAttendance = async () => {
           teacher_id: currentUser.teacherId || null,
           teacher_name: currentUser.displayName,
           hours,
-          note: homework + (note ? ' | Note: ' + note : ''),
+          note: homework + evMark + (note ? ' | Note: ' + note : ''),
           logged_at: new Date().toISOString(),
           seen_by_admin: false
         }])
@@ -4169,10 +4291,11 @@ const loadAttendance = async (forceRefresh=false) => {
       sd.absMsg = (r.note||'').replace('❌ ABSENT | ','');
       msg = [`🌙 Dear ${name},`, '', sd.absMsg, remTxt?`\n⏳ Remaining hours: ${remTxt}`:'', remaining!==null&&remaining<=0?'🔔 Please renew your hours to continue sessions.':'', '', '💛 Best regards,', `${INSTITUTE_NAME} 🌟`, site].join('\n');
     } else {
-      const parts = (r.note||'').split(' | Note: ');
-      sd.homework = parts[0]; sd.sideNote = parts[1]||''; sd.enc = pickEncouragement(); sd.addon = pickMessageAddon(stu?.code || (students.find(x=>x.id===r.student_id)||{}).code);
-      msg = [`🌙 Dear ${name},`, '', `✅ Thank you for attending your session today!`,
-        sd.homework?`\n📚 Homework: ${sd.homework}`:'', sd.sideNote?`💬 Note: ${sd.sideNote}`:'',
+      const pn = parseAttNote(r.note), isParent = pn.ev?.aud === 'parent';
+      sd.homework = pn.homework; sd.sideNote = pn.sideNote; sd.evalText = attEvalComment(pn.ev, name);
+      sd.enc = attEvalSkipsCheer(pn.ev) ? '' : pickEncouragement(); sd.addon = pickMessageAddon(stu?.code || (students.find(x=>x.id===r.student_id)||{}).code);
+      msg = [isParent ? `🌙 Dear Parent of ${name},` : `🌙 Dear ${name},`, '', isParent ? `✅ Thank you — ${name} attended today's session!` : `✅ Thank you for attending your session today!`,
+        sd.homework?`\n📚 Homework: ${sd.homework}`:'', sd.sideNote?`💬 Note: ${sd.sideNote}`:'', sd.evalText?`\n${sd.evalText}`:'',
         '', sd.enc, sd.addon?`\n${sd.addon}`:'',
         remTxt?`\n⏳ Remaining hours: ${remTxt}`:'', remaining!==null&&remaining<=0?'🔔 Please renew your hours to continue sessions.':'',
         '', '💛 Best regards,', `${INSTITUTE_NAME} 🌟`, site].join('\n');
@@ -6594,6 +6717,11 @@ const rcSession = async d => {
     y = sec('📚 Homework', y+8); card(60,y,960,h); let yy = y+56;
     hl.forEach(t=>{ txt(t,100,yy,28,INK,'500'); yy+=40; }); if (nl.length) { yy+=14; nl.forEach(t=>{ txt(t,100,yy,25,MUTED,'400','left','italic'); yy+=36; }); }
     y += h+36;
+  }
+
+  if (!d.absent && d.evalText) {
+    const el = wrap(d.evalText,860,27), h = 44+el.length*38;
+    y = sec('📊 Today\'s progress', y+8); card(60,y,960,h); el.forEach((t,i)=>txt(t,100,y+56+i*38,27,INK,'500')); y += h+36;
   }
 
   if (d.remaining !== null) {
