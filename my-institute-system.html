@@ -3353,6 +3353,68 @@ const renderCountryStats = () => {
     ${unknown ? '<div class="f12 muted mt8">Students marked ❓ have no phone or no country code — add it (e.g. +44…) so they are counted in their country.</div>' : ''}`;
 };
 
+// ── Teacher hours: Today vs Yesterday (admin quick comparison) ───────────────
+// Built from attendance_log (sessions + absences, attributed to the teacher who logged them)
+// plus the admin's manual hour adjustments (audit_log). Cairo-time days, same as the Attendance page.
+let teacherDailyCmp = null;   // { today:{teacherId:h}, yesterday:{teacherId:h}, todayKey, yKey }
+let _tdcBusy = false, _tdcAgain = false;
+const fmtDailyH = n => String(Math.round((n||0)*100)/100);
+const loadTeacherDailyCmp = async () => {
+  if (!isAdmin()) return;
+  if (_tdcBusy) { _tdcAgain = true; return; }
+  _tdcBusy = true;
+  try {
+    const todayKey = todayDateKey();
+    const yKey = new Date(new Date(todayKey+'T12:00:00Z').getTime()-86400000).toISOString().slice(0,10);
+    const since = encodeURIComponent(new Date(Date.now()-3*86400000).toISOString());
+    const today = {}, yesterday = {};
+    const add = (tid, dayKey, h) => {
+      if (!tid || !h) return;
+      if (dayKey === todayKey) today[tid] = (today[tid]||0) + h;
+      else if (dayKey === yKey) yesterday[tid] = (yesterday[tid]||0) + h;
+    };
+    const rows = await sbFetch(`attendance_log?select=student_id,teacher_id,hours,logged_at&logged_at=gte.${since}&order=logged_at.desc&limit=3000`);
+    (rows||[]).forEach(r => {
+      const tid = r.teacher_id || (students.find(s=>s.id===r.student_id)||{}).teacherId;
+      add(tid, dayKeyOf(r.logged_at), parseFloat(r.hours)||0);
+    });
+    // Admin manual +/- hours (Students page) change the student's hours too, so they count for the teacher
+    try {
+      const aud = await sbFetch(`audit_log?select=id,at,action,details&at=gte.${since}&order=at.desc&limit=500`);
+      const seen = new Set();
+      (aud||[]).forEach(r => {
+        if (r.action!=='Logged hours' && r.action!=='Removed hours') return;
+        if (seen.has(r.id)) return; seen.add(r.id);
+        const m = String(r.details||'').match(/^(.*):\s*([+-])\s*([\d.]+)h\s*$/);
+        if (!m) return;
+        const matches = students.filter(st => st.name === m[1].trim());
+        if (matches.length !== 1) return;           // ambiguous / unknown name -> skip rather than guess
+        add(matches[0].teacherId, dayKeyOf(r.at), (m[2]==='-'?-1:1)*(parseFloat(m[3])||0));
+      });
+    } catch(_) { /* non-fatal: attendance numbers still shown */ }
+    teacherDailyCmp = { today, yesterday, todayKey, yKey };
+    if (typeof renderDashboard==='function') renderDashboard();
+    if (typeof renderTeachers==='function') renderTeachers();
+  } catch(e) { console.warn('Teacher daily comparison failed (non-fatal):', e.message); }
+  finally { _tdcBusy = false; if (_tdcAgain) { _tdcAgain = false; loadTeacherDailyCmp(); } }
+};
+const dailyCmpBadges = tid => {
+  if (!teacherDailyCmp) return '<span class="badge badge-blue" style="opacity:.6">⏳</span>';
+  const t = teacherDailyCmp.today[tid]||0, y = teacherDailyCmp.yesterday[tid]||0;
+  const d = Math.round((t-y)*100)/100;
+  const col = d>0?'var(--green)':d<0?'var(--red)':'var(--muted)';
+  return `<span class="badge badge-green" title="النهارده / Today">📅 Today ${fmtDailyH(t)}h</span>`
+       + `<span class="badge badge-blue" title="أمس / Yesterday">🕘 Yesterday ${fmtDailyH(y)}h</span>`
+       + `<span class="f12 bold" style="color:${col};white-space:nowrap">${d>0?'▲ +':d<0?'▼ ':'＝ '}${fmtDailyH(d)}h</span>`;
+};
+const dailyCmpTotals = () => {
+  if (!teacherDailyCmp) return '';
+  const ids = teachers.map(t=>t.id);
+  const t = ids.reduce((a,id)=>a+(teacherDailyCmp.today[id]||0),0);
+  const y = ids.reduce((a,id)=>a+(teacherDailyCmp.yesterday[id]||0),0);
+  return `<span class="f12 muted">Total: Today <b class="green">${fmtDailyH(t)}h</b> · Yesterday <b>${fmtDailyH(y)}h</b></span>`;
+};
+
 const renderDashboard=()=>{
   const totalHours=students.reduce((a,s)=>a+(s.hoursUsed||0),0);
   const totalSalary=teachers.reduce((a,t)=>{ const hrs=teacherHours(t.id); return a+hrs*teacherRate(t)+(parseFloat(t.bonus)||0); },0);
@@ -3406,7 +3468,7 @@ const renderDashboard=()=>{
     `<div class="bold gold mb16">📊 Students by Status</div>${statusSections||'<div class="muted f13">No students yet.</div>'}`;
 
   renderCountryStats();
-  document.getElementById('teachers-overview').innerHTML=`<div class="bold gold mb12">Teachers Overview</div>
+  document.getElementById('teachers-overview').innerHTML=`<div class="flex justify-between items-center flex-wrap gap8 mb12"><div class="bold gold">Teachers Overview</div>${dailyCmpTotals()}</div>
     ${teachers.length===0?'<div class="muted f13">No teachers yet.</div>':
     [...teachers].sort((a,b)=>a.name.localeCompare(b.name)).map(t=>{
       const hrs=teacherHours(t.id),sts=teacherStudents(t.id).length,rate=teacherRate(t),bonus=parseFloat(t.bonus)||0;
@@ -3415,6 +3477,7 @@ const renderDashboard=()=>{
         <div><span class="bold">${t.name}</span><span class="muted f12"> · ${sts} student${sts!==1?'s':''}</span></div>
         <div class="flex gap8 flex-wrap">
           <span class="badge badge-amber">${hrs}h this month</span>
+          ${dailyCmpBadges(t.id)}
           <span class="badge badge-red">$${total}</span>
           ${bonus>0?`<span class="badge badge-blue">+$${bonus.toFixed(2)} bonus</span>`:''}
         </div>
@@ -3444,6 +3507,7 @@ const renderTeachers=()=>{
           </div>
           <div class="flex gap8 items-center flex-wrap">
             <span class="badge badge-amber">${hrs}h${isOverride?` ✏️(${adjVal>=0?'+':''}${adjVal})`:''}</span>
+            ${dailyCmpBadges(t.id)}
             <span class="badge badge-red">$${total}</span>
             ${bonus>0?`<span class="badge badge-blue">+$${bonus.toFixed(2)} bonus</span>`:''}
             <button class="btn-ghost" onclick="openEditTeacher('${t.id}')">✏️ Edit</button>
@@ -4939,7 +5003,7 @@ const renderMySalary = () => {
 
 const renderAll=()=>{
   if (isAdmin()) {
-    renderDashboard(); renderTeachers(); renderStudents(); renderVolunteers(); renderSalary(); renderSchedule(); renderHistory(); renderAuditLog(); loadAttendance(); loadReports(); renderPhrasesPage(); loadAccounts();
+    renderDashboard(); renderTeachers(); renderStudents(); renderVolunteers(); renderSalary(); renderSchedule(); renderHistory(); renderAuditLog(); loadAttendance(); loadReports(); renderPhrasesPage(); loadAccounts(); loadTeacherDailyCmp();
   } else if (isTeacherRole()) {
     renderMyStudents(); renderMySchedule(); renderMySalary(); renderMyReports(); checkReportReminder();
   }
