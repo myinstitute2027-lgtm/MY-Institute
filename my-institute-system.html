@@ -2881,14 +2881,15 @@ const openSalaryReportFromHistory = async (monthKey, teacherIdOrName) => {
   const ta = document.getElementById('salary-report-preview');
   const btn = document.getElementById('salary-copy-btn');
   ta.value = baseText + '\n\n⏳ Generating personalised message…';
+  const __tok = window.__salTok = (window.__salTok||0) + 1; // ignore late AI replies from an older report
   btn.textContent = '📋 Copy Report';
   modal.style.display = 'flex';
   // Generate AI motivational sentence
   try {
     const aiLine = await generateTeacherMotivation(t.name, t.hours, t.total, entry.label);
-    ta.value = baseText.replace('Thank you for your hard work and dedication! 🌟', aiLine);
+    if (__tok === window.__salTok) ta.value = baseText.replace('Thank you for your hard work and dedication! 🌟', aiLine);
   } catch(e) {
-    ta.value = baseText; // fallback to default
+    if (__tok === window.__salTok) ta.value = baseText; // fallback to default
   }
 };
 
@@ -3142,10 +3143,12 @@ const closeModal=()=>document.getElementById('modal-overlay').classList.remove('
 const closeMsgModal=()=>document.getElementById('msg-overlay').style.display='none';
 const copyMsg=async sid=>{
   const s=students.find(s=>s.id===sid); if(!s) return;
+  const __mt = window.__msgTok = (window.__msgTok||0) + 1;
   document.getElementById('msg-preview').value='Loading latest homework…';
   document.getElementById('copy-btn').textContent='📋 Copy Message';
   document.getElementById('msg-overlay').style.display='flex';
-  document.getElementById('msg-preview').value=await whatsappMsg(s);
+  const __m = await whatsappMsg(s);
+  if (__mt === window.__msgTok) document.getElementById('msg-preview').value = __m;
 };
 const sendWhatsappDirect=async sid=>{
   const s=students.find(s=>s.id===sid); if(!s) return;
@@ -3164,6 +3167,7 @@ const openSalaryReport=async tid=>{
   const ta = document.getElementById('salary-report-preview');
   const btn = document.getElementById('salary-copy-btn');
   ta.value = baseText + '\n\n⏳ Generating personalised message…';
+  const __tok = window.__salTok = (window.__salTok||0) + 1; // ignore late AI replies from an older report
   btn.textContent = '📋 Copy Report';
   document.getElementById('salary-report-overlay').style.display='flex';
   // Generate AI motivational sentence
@@ -3174,9 +3178,9 @@ const openSalaryReport=async tid=>{
       const total = hrs * teacherRate(t) + (parseFloat(t.bonus)||0);
       const month = new Date().toLocaleString('en-GB',{month:'long',year:'numeric'});
       const aiLine = await generateTeacherMotivation(t.name, hrs, total, month);
-      ta.value = baseText.replace('Thank you for your hard work and dedication this month! 🌟', aiLine);
-    } catch(e) { ta.value = baseText; }
-  } else { ta.value = baseText; }
+      if (__tok === window.__salTok) ta.value = baseText.replace('Thank you for your hard work and dedication this month! 🌟', aiLine);
+    } catch(e) { if (__tok === window.__salTok) ta.value = baseText; }
+  } else { if (__tok === window.__salTok) ta.value = baseText; }
 };
 
 // Edit Teacher
@@ -3763,12 +3767,13 @@ const openSalaryReportFromSnapshot = async (teacherId) => {
   const ta = document.getElementById('salary-report-preview');
   const btn = document.getElementById('salary-copy-btn');
   ta.value = baseText + '\n\n⏳ Generating personalised message…';
+  const __tok = window.__salTok = (window.__salTok||0) + 1; // ignore late AI replies from an older report
   btn.textContent = '📋 Copy Report';
   document.getElementById('salary-report-overlay').style.display='flex';
   try {
     const aiLine = await generateTeacherMotivation(t.name, t.hours, t.total, prevMonthSnapshot.label);
-    ta.value = baseText.replace('Thank you for your hard work and dedication! 🌟', aiLine);
-  } catch(e) { ta.value = baseText; }
+    if (__tok === window.__salTok) ta.value = baseText.replace('Thank you for your hard work and dedication! 🌟', aiLine);
+  } catch(e) { if (__tok === window.__salTok) ta.value = baseText; }
 };
 
 // ── Current Month renderer ────────────────────────────────────────────────────
