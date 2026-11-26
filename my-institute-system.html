@@ -1426,6 +1426,7 @@ const sbFetch = async (path, options={}) => {
     res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
       ...options,
       signal: ctrl.signal,
+      cache: 'no-store',
       headers: { ...sbHeaders, ...(options.headers||{}) }
     });
   } catch(e) {
@@ -2739,7 +2740,7 @@ const attEvalChange = reroll => {
 // Returns { homework, sideNote } — both '' if nothing has been logged yet.
 const getLatestHomework = async (sid, teacherId, teacherName) => {
   try {
-    const rows = await sbFetch(`attendance_log?student_id=eq.${sid}&select=note,teacher_id,teacher_name&order=logged_at.desc&limit=30`);
+    const rows = await sbFetch(`attendance_log?student_id=eq.${sid}&select=note,teacher_id,teacher_name,logged_at&order=logged_at.desc.nullslast&limit=30`);
     // Only use homework logged by the student's CURRENT teacher, so after a transfer the new
     // teacher's message never picks up the previous teacher's homework.
     const norm = x => (x||'').trim().toLowerCase();
@@ -2748,6 +2749,7 @@ const getLatestHomework = async (sid, teacherId, teacherName) => {
       : true;
     const attendance = (rows||[]).find(r => !(r.note||'').startsWith('❌ ABSENT') && mine(r));
     if (!attendance) return { homework:'', sideNote:'', ev:null };
+    window.__lastHwAt = attendance.logged_at || '';
     return parseAttNote(attendance.note);
   } catch(e) { return { homework:'', sideNote:'', ev:null }; }
 };
@@ -3149,6 +3151,7 @@ const copyMsg=async sid=>{
   document.getElementById('msg-overlay').style.display='flex';
   const __m = await whatsappMsg(s);
   if (__mt === window.__msgTok) document.getElementById('msg-preview').value = __m;
+  if (__mt === window.__msgTok && window.__lastHwAt) { const dt=new Date(window.__lastHwAt); if(!isNaN(dt)) notify('📚 Homework taken from the session logged on '+dt.toLocaleDateString('en-GB')+' '+dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})); }
 };
 const sendWhatsappDirect=async sid=>{
   const s=students.find(s=>s.id===sid); if(!s) return;
