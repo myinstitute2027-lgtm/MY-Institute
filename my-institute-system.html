@@ -2925,20 +2925,14 @@ Return ONLY the sentence, no preamble, no quotes.`
 };
 
 // ── Copy helper ───────────────────────────────────────────────────────────────
-const doCopy = (textareaId, btnId) => {
+const doCopy = async (textareaId, btnId) => {
   const ta=document.getElementById(textareaId);
   const btn=document.getElementById(btnId);
-  ta.select(); ta.setSelectionRange(0,99999);
-  try {
-    document.execCommand('copy');
-    btn.textContent='✅ Copied!';
-    notify('Copied!');
-    setTimeout(()=>btn.textContent='📋 Copy',2000);
-  } catch(e) {
-    navigator.clipboard.writeText(ta.value)
-      .then(()=>{ btn.textContent='✅ Copied!'; notify('Copied!'); setTimeout(()=>btn.textContent='📋 Copy',2000); })
-      .catch(()=>notify('Could not copy automatically.',false));
-  }
+  const orig=btn.textContent;
+  if (await copyText(ta.value)) {
+    btn.textContent='✅ Copied!'; notify('Copied!');
+    setTimeout(()=>btn.textContent=orig,2000);
+  } else notify('Could not copy automatically.',false);
 };
 
 // ── Actions ───────────────────────────────────────────────────────────────────
@@ -3843,16 +3837,34 @@ const renderSalaryCurrent = () => {
 };
 
 // ── History ───────────────────────────────────────────────────────────────────
-const copyTeacherReport = id => {
-  const el = document.getElementById(id + '_text');
-  if (!el) return;
-  navigator.clipboard.writeText(el.value).then(()=>notify('Report copied ✓'));
+// Robust copy: works on http/file://, in-app browsers and when the Clipboard API is blocked
+const copyText = async (text) => {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch(_) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly','');
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch(_) { return false; }
 };
 
-const copyAttendanceMsg = id => {
+const copyTeacherReport = async id => {
   const el = document.getElementById(id + '_text');
-  if (!el) return;
-  navigator.clipboard.writeText(el.value).then(()=>notify('Message copied ✓'));
+  if (!el) return notify('Report not found', false);
+  (await copyText(el.value)) ? notify('Report copied ✓') : notify('Could not copy automatically', false);
+};
+
+const copyAttendanceMsg = async id => {
+  const el = document.getElementById(id + '_text');
+  if (!el) return notify('Message not found', false);
+  (await copyText(el.value)) ? notify('Message copied ✓') : notify('Could not copy automatically', false);
 };
 
 const renderHistory=()=>{
@@ -3885,7 +3897,7 @@ const renderHistory=()=>{
 
   const teachersHtml = !entry.teachers.length
     ? '<div class="card muted" style="text-align:center;padding:40px">No teachers recorded for this month.</div>'
-    : [...entry.teachers].sort((a,b)=>a.name.localeCompare(b.name)).map(t=>{
+    : [...entry.teachers].sort((a,b)=>a.name.localeCompare(b.name)).map((t,ti)=>{
         const reportText = [
           `📊 Salary Report — ${entry.label}`,
           `👤 Teacher: ${t.name}`,
@@ -3899,7 +3911,7 @@ const renderHistory=()=>{
           ...t.students.map(s=>`  • ${s.name}: ${s.hoursUsed}h = $${s.amount.toFixed(2)}`),
         ].filter(l=>l!==undefined && !(l==='' && false)).join('\n');
 
-        const reportId = 'report_' + t.name.replace(/\s/g,'_');
+        const reportId = 'report_' + ti;
         return `<div class="card mb12">
         <div class="flex justify-between items-center flex-wrap gap8 mb12">
           <div>
@@ -3917,7 +3929,7 @@ const renderHistory=()=>{
             </button>
           </div>
         </div>
-        <textarea id="${reportId}_text" style="display:none">${reportText}</textarea>
+        <textarea id="${reportId}_text" style="display:none">${_esc(reportText)}</textarea>
         <div style="border-top:1px solid var(--border);padding-top:12px">
           <div class="f12 muted mb8" style="text-transform:uppercase;letter-spacing:.5px">Breakdown by student</div>
           ${!t.students.length?'<div class="muted f13">No students recorded.</div>':
