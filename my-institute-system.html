@@ -1106,7 +1106,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
 <div id="msg-overlay" onclick="closeMsgModal()" class="overlay-base">
   <div onclick="event.stopPropagation()" class="modal-base">
     <div class="f15 bold gold mb12">📋 WhatsApp Session Report – Student</div>
-    <textarea id="msg-preview" readonly style="width:100%;height:180px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:13px;padding:12px;resize:none;line-height:1.7"></textarea>
+    <textarea id="msg-preview" style="width:100%;height:180px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:13px;padding:12px;resize:none;line-height:1.7"></textarea>
     <div class="flex gap8 mt12">
       <button class="btn-gold flex1" id="copy-btn" onclick="doCopy('msg-preview','copy-btn')">📋 Copy Message</button>
       <button class="btn-ghost" onclick="closeMsgModal()">Close</button>
@@ -2757,10 +2757,12 @@ const getLatestHomework = async (sid, teacherId, teacherName) => {
 const whatsappMsg = async s => {
   const r=rem(s), t=teachers.find(t=>t.id===s.teacherId);
   const isDebt = r<0;
-  const { homework, sideNote, ev } = await getLatestHomework(s.id, s.teacherId, t?.name);
-  const evText = attEvalComment(ev, s.name);
-  const isParent = ev?.aud === 'parent';
-  const encouragement = attEvalSkipsCheer(ev) ? '' : pickEncouragement();
+  // The daily report is NOT built from saved data anymore: no old homework / note / evaluation is pulled
+  // from the attendance log. Type today's homework directly in the preview box before copying/sending.
+  const homework = '', sideNote = '', ev = null;
+  const evText = '';
+  const isParent = false;
+  const encouragement = pickEncouragement();
   const addon = pickMessageAddon(s.code);
 
   let lines = [
@@ -3146,12 +3148,11 @@ const closeMsgModal=()=>document.getElementById('msg-overlay').style.display='no
 const copyMsg=async sid=>{
   const s=students.find(s=>s.id===sid); if(!s) return;
   const __mt = window.__msgTok = (window.__msgTok||0) + 1;
-  document.getElementById('msg-preview').value='Loading latest homework…';
+  document.getElementById('msg-preview').value='…';
   document.getElementById('copy-btn').textContent='📋 Copy Message';
   document.getElementById('msg-overlay').style.display='flex';
   const __m = await whatsappMsg(s);
   if (__mt === window.__msgTok) document.getElementById('msg-preview').value = __m;
-  if (__mt === window.__msgTok && window.__lastHwAt) { const dt=new Date(window.__lastHwAt); if(!isNaN(dt)) notify('📚 Homework taken from the session logged on '+dt.toLocaleDateString('en-GB')+' '+dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})); }
 };
 const sendWhatsappDirect=async sid=>{
   const s=students.find(s=>s.id===sid); if(!s) return;
