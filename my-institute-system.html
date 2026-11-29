@@ -169,6 +169,24 @@ button:hover{opacity:.85}
 .rp-members.sep .rp-mem-prog{display:block}
 .rp-members .rp-req{display:none;color:var(--red)}.rp-members.sep .rp-req{display:inline}.rp-members.sep .rp-opt{display:none}
 .rp-tag{color:var(--text);font-weight:600}
+/* ── Monthly report: step 1 (how many students / one or separate reports) ── */
+.rp-setup{background:var(--bg);border:1px solid var(--gold);border-radius:12px;padding:14px 16px;margin:12px 0}
+.rp-q{font-size:14px;font-weight:700;color:var(--gold);margin-bottom:8px;line-height:1.6}
+.rp-count{display:flex;gap:8px;flex-wrap:wrap}
+.rp-count button{min-width:46px;padding:10px 0;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:17px;font-weight:700;cursor:pointer}
+.rp-count button.on{background:var(--gold);border-color:var(--gold);color:#1a1400}
+.rp-modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.rp-modes{grid-template-columns:1fr}}
+.rp-mode{text-align:start;padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:14px;font-weight:700;cursor:pointer;line-height:1.5}
+.rp-mode small{display:block;font-weight:400;color:var(--muted);font-size:12px;margin-top:4px;line-height:1.5}
+.rp-mode.on{border-color:var(--gold);background:rgba(201,168,76,.12)}
+.rp-setupbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin:12px 0 0;font-size:13px;font-weight:700}
+.rp-names{display:flex;flex-direction:column;gap:8px}
+.rp-name-row{display:flex;gap:8px;align-items:center}
+.rp-name-row .rp-nm{flex:1}
+.rp-num{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:26px;height:26px;border-radius:50%;background:var(--gold);color:#1a1400;font-size:13px;font-weight:700}
+.rp-sepblock{border-color:var(--gold);padding:14px}
+.rp-sepblock .rp-mem-head{padding-bottom:10px;border-bottom:1px dashed var(--border)}
 /* ── Daily attendance report ── */
 .dl-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:16px}
 .dl-stat{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center}
@@ -6304,22 +6322,40 @@ const rpInput = (sid,k,val,ph,extra='') => `<input id="rp-${sid}-${k}" data-rp="
 const rpGrade = (sid,k,val,pf='') => `<div class="form-group" style="margin:0"><label class="label">${RP_GRADE_LABELS[k]}</label>
   <input id="rp-${sid}-${pf}g-${k}" data-rp="1" type="number" min="0" max="10" step="0.5" placeholder="0-10" value="${val===undefined||val===null?'':_esc(val)}"/></div>`;
 
-// ── Several students (e.g. siblings) in ONE report: shared progress, separate grades per student ──
-const rpMemberHTML = (sid, i, m, multi) => { const pf = i ? `x${i}-` : '', mp = m.progress||{};
-  return `<div class="rp-mem" data-xi="${i}">
-    <div class="rp-mem-head">
-      <input class="rp-nm" id="rp-${sid}-${pf}name" data-rp="1" value="${_esc(m.name||'')}" placeholder="Student name" style="${multi?'':'display:none'}"/>
-      <span id="rp-${sid}-${pf}avg" class="badge badge-amber">Avg —</span>
-      ${i?`<button type="button" class="hw-x" title="Remove" onclick="rpRemoveMember('${sid}',${i})">✖</button>`:''}
-    </div>
-    <div class="rp-grid3">${GRADE_KEYS.map(k=>rpGrade(sid,k,m.grades?.[k],pf)).join('')}${rpGrade(sid,'exam',m.grades?.exam,pf)}</div>
-    ${i?`<div class="rp-mem-prog">
-      <div class="rp-sec" style="margin-top:0">Subjects * <span class="rp-tag">— 👤 ${_esc(m.name||'')}</span></div>
-      ${rpProgHTML(sid,pf,m.subjects||[],mp.quran||{},mp.arabic||{},mp.islamic||{})}
-    </div>
-    <div class="form-group" style="margin:10px 0 0"><label class="label">Comment for this student <span class="rp-opt">(optional)</span><span class="rp-req">*</span></label>
-      <textarea id="rp-${sid}-${pf}comment" data-rp="1" placeholder="Note just for this student..." style="min-height:56px;resize:vertical">${_esc(m.comment||'')}</textarea></div>`:''}
-  </div>`; };
+// ── Setup step: the teacher first says HOW MANY students are on the account, and whether they get ONE shared report or a SEPARATE report each ──
+const RP_SETUP = {};   // sid -> {n, sep}            confirmed by the teacher
+const RP_PICK  = {};   // sid -> {n, sep, mode}      being chosen right now ('start' = first time, 'change' = editing an open form)
+const rpPf = i => i ? `x${i}-` : '';   // id prefix: '' for the first student, 'x1-', 'x2-'… for the others
+const rpNameInput = (sid, i, m) => `<input class="rp-nm" id="rp-${sid}-${rpPf(i)}name" data-rp="1" value="${_esc(m.name||'')}" placeholder="اسم الطالب ${i+1} · Student ${i+1} name *"/>`;
+const rpAvgBadge = (sid, i) => `<span id="rp-${sid}-${rpPf(i)}avg" class="badge badge-amber">Avg —</span>`;
+const rpGradesGrid = (sid, i, m) => { const pf = rpPf(i);
+  return `<div class="rp-grid3">${GRADE_KEYS.map(k=>rpGrade(sid,k,m.grades?.[k],pf)).join('')}${rpGrade(sid,'exam',m.grades?.exam,pf)}</div>`; };
+
+// ONE report (a single student, or several students sharing lessons + comment): names first → shared lessons → grades per student → shared comment
+const rpSharedHTML = (sid, mem, d) => { const multi = mem.length > 1;
+  return `${multi ? `<div class="rp-sec">👥 أسماء الطلاب · Students on this account *</div>
+    <div class="rp-names">${mem.map((m,i)=>`<div class="rp-name-row"><span class="rp-num">${i+1}</span>${rpNameInput(sid,i,m)}</div>`).join('')}</div>` : ''}
+    <div class="rp-sec">📚 Subjects *${multi?' <span class="f12 muted" style="font-weight:400">— same lessons for all students</span>':''}${d.hint}</div>
+    ${rpProgHTML(sid,'',d.subs,d.q,d.ar,d.is)}
+    <div class="rp-sec">📊 Grades (out of 10) *</div>
+    <div id="rp-${sid}-members" class="rp-members" data-sep="0">${mem.map((m,i)=>`<div class="rp-mem" data-xi="${i}">
+      <div class="rp-mem-head">${multi?`<span class="rp-who bold f14" data-xi="${i}">👤 ${_esc(m.name||('Student '+(i+1)))}</span>`:'<span class="muted f13">Average</span>'}${rpAvgBadge(sid,i)}</div>
+      ${rpGradesGrid(sid,i,m)}</div>`).join('')}</div>
+    <div class="rp-sec">📝 Teacher's Comment *${multi?' <span class="f12 muted" style="font-weight:400">— shared by all students</span>':''}</div>
+    <textarea id="rp-${sid}-comment" data-rp="1" placeholder="Write your comments about the student's progress this month..." style="min-height:80px;resize:vertical">${_esc(d.comment)}</textarea>`; };
+
+// SEPARATE reports: every student is a complete block → name → own lessons → own grades → own comment
+const rpSepHTML = (sid, mem, d) => `<div id="rp-${sid}-members" class="rp-members" data-sep="1">${mem.map((m,i)=>{
+  const mp = m.progress||{}, subs = i ? (m.subjects||[]) : d.subs, q = i ? (mp.quran||{}) : d.q, ar = i ? (mp.arabic||{}) : d.ar, is = i ? (mp.islamic||{}) : d.is;
+  return `<div class="rp-mem rp-sepblock" data-xi="${i}">
+    <div class="rp-mem-head"><span class="rp-num">${i+1}</span>${rpNameInput(sid,i,m)}${rpAvgBadge(sid,i)}</div>
+    <div class="rp-sec" style="margin-top:6px">📚 Subjects *${i===0?d.hint:''}</div>
+    ${rpProgHTML(sid,rpPf(i),subs,q,ar,is)}
+    <div class="rp-sec">📊 Grades (out of 10) *</div>
+    ${rpGradesGrid(sid,i,m)}
+    <div class="rp-sec">📝 Teacher's Comment *</div>
+    <textarea id="rp-${sid}-${rpPf(i)}comment" data-rp="1" placeholder="Note about this student's progress this month..." style="min-height:70px;resize:vertical">${_esc(i ? (m.comment||'') : d.comment)}</textarea>
+  </div>`; }).join('')}</div>`;
 // Subjects + lesson ranges. pf = '' for the first student, 'x1-', 'x2-'… for the extra students of a separate report
 const rpProgHTML = (sid, pf, subs, q, ar, is) => {
   const chk = id => subs.includes(id) ? 'checked' : '', show = id => subs.includes(id) ? 'show' : '', I = (k,v,ph) => rpInput(sid,pf+k,v,ph);
@@ -6364,56 +6400,92 @@ const rpNextFrom = pg => { pg = pg||{}; const o = {};
   if (pg.arabic) o.arabic = { from: pg.arabic.to };
   if (pg.islamic) o.islamic = { from: pg.islamic.to };
   return o; };
-const rpSyncSep = sid => {
-  const box = document.getElementById(`rp-${sid}-members`), card = document.getElementById('rp-card-'+sid); if (!box || !card) return;
-  const mems = [...box.querySelectorAll('.rp-mem')], on = mems.length > 1 && !!rpEl(sid,'sep')?.checked;
-  box.classList.toggle('sep', on);
-  document.getElementById(`rp-${sid}-sepbox`)?.classList.toggle('show', mems.length > 1);
-  const nmOf = b => { const i = +b.dataset.xi; return (rpEl(sid,(i?`x${i}-`:'')+'name')?.value||'').trim() || `Student ${mems.indexOf(b)+1}`; };
-  card.querySelectorAll('.rp-tag0').forEach(e => e.textContent = on && mems[0] ? '— 👤 '+nmOf(mems[0]) : '');
-  mems.forEach(b => { if (+b.dataset.xi) { const t = b.querySelector('.rp-tag'); if (t) t.textContent = '— 👤 '+nmOf(b); } });
+// Which setup applies to this student's card: what the teacher just confirmed → what is in the saved draft → what the sent report already is
+const rpDraftSetup = sid => {
+  let d = null; try { d = JSON.parse(localStorage.getItem(rpDraftKey(sid))||'null'); } catch(e) {}
+  if (!d) return null;
+  if (d.__setup && d.__setup.n) return { n:+d.__setup.n, sep:!!d.__setup.sep };
+  const idx = Object.keys(d).map(k => { const m = k.match(/^rp-.+?-x(\d+)-/); return m ? +m[1] : 0; });   // drafts written by the older form
+  const n = Math.max(0, ...idx) + 1;
+  return { n, sep: n > 1 && !!d[`rp-${sid}-sep`] };
 };
-const rpShowNames = sid => { const box = document.getElementById(`rp-${sid}-members`); if (!box) return;
-  const n = box.querySelectorAll('.rp-mem').length;
-  box.querySelectorAll('.rp-nm').forEach(e => e.style.display = n>1 ? '' : 'none'); };
-const rpAddMember = sid => { const box = document.getElementById(`rp-${sid}-members`); if (!box) return;
-  const idx = Math.max(0, ...[...box.querySelectorAll('.rp-mem')].map(e=>+e.dataset.xi)) + 1;
-  const tmp = document.createElement('div'); tmp.innerHTML = rpMemberHTML(sid, idx, {}, true);
-  box.appendChild(tmp.firstElementChild); rpShowNames(sid);
-  rpSyncSep(sid); RP_DIRTY.add(sid); rpSaveDraft(sid); rpValidate(sid); };
-const rpRemoveMember = (sid, i) => { if (!confirm('Remove this student from the report?')) return;
-  document.getElementById(`rp-${sid}-x${i}-name`)?.closest('.rp-mem')?.remove(); rpShowNames(sid); rpSyncSep(sid);
-  RP_DIRTY.add(sid); rpSaveDraft(sid); rpValidate(sid); };
+const rpGetSetup = (sid, r) => RP_SETUP[sid] || rpDraftSetup(sid) || (r ? { n:rpMembers(r).length, sep:rpIsSep(r) } : null);
+// pre-select last month's choice so a recurring account is one tap
+const rpSetupDefault = sid => { const last = myOldReports.find(x=>x.student_id===sid);
+  return last ? { n:rpMembers(last).length, sep: rpIsGroup(last) ? rpIsSep(last) : null } : { n:0, sep:null }; };
+
+const rpSetupHTML = sid => {
+  const p = RP_PICK[sid] || { n:0, sep:null, mode:'start' }, n = p.n, change = p.mode === 'change';
+  const ok = n > 0 && (n === 1 || p.sep !== null);
+  return `<div class="rp-setup">
+    <div class="rp-q">👥 كم طالب على هذا الحساب؟ <span class="muted" style="font-weight:400">· How many students are on this account?</span></div>
+    <div class="rp-count">${Array.from({length:Math.max(6,n)},(_,i)=>i+1).map(k=>`<button type="button" class="${k===n?'on':''}" onclick="rpPickN('${sid}',${k})">${k}</button>`).join('')}</div>
+    ${n > 1 ? `<div class="rp-q" style="margin-top:14px">📄 كيف تريد التقرير؟ <span class="muted" style="font-weight:400">· How should the report be made?</span></div>
+    <div class="rp-modes">
+      <button type="button" class="rp-mode ${p.sep===false?'on':''}" onclick="rpPickMode('${sid}',false)">📄 تقرير واحد للجميع · One shared report
+        <small>One report card + one WhatsApp message. Same lessons and one comment for everyone; each student gets his/her own grades.</small></button>
+      <button type="button" class="rp-mode ${p.sep===true?'on':''}" onclick="rpPickMode('${sid}',true)">📄📄 تقرير منفصل لكل طالب · A separate report for each
+        <small>Each student gets his/her own report card + WhatsApp message with own lessons, grades and comment.</small></button>
+    </div>` : ''}
+    <div class="flex gap8 mt12">
+      <button type="button" class="btn-gold flex1" ${ok?'':'disabled'} onclick="rpApplySetup('${sid}')">${change ? '✔ Apply' : '▶ ابدأ التقرير · Start the report'}</button>
+      ${change ? `<button type="button" class="btn-ghost" onclick="rpCloseChange('${sid}')">Cancel</button>` : ''}
+    </div>
+  </div>`;
+};
+const rpSetupBarHTML = (sid, st) => `<div class="rp-setupbar"><span>${st.n === 1 ? '👤 طالب واحد · 1 student'
+    : `👥 ${st.n} طلاب · ${st.n} students — ${st.sep ? '📄📄 تقارير منفصلة · Separate reports' : '📄 تقرير واحد · One shared report'}`}</span>
+  <button type="button" class="btn-ghost" style="padding:4px 12px;font-size:12px" onclick="rpOpenChange('${sid}')">✏️ Change</button></div>
+  <div id="rp-${sid}-setupwrap"></div>`;
+const rpRenderSetup = sid => { const w = document.getElementById(`rp-${sid}-setupwrap`); if (w) w.innerHTML = RP_PICK[sid] ? rpSetupHTML(sid) : ''; };
+const rpPickN = (sid, k) => { const p = RP_PICK[sid] || (RP_PICK[sid] = { n:0, sep:null, mode:'start' });
+  p.n = k; if (k === 1) p.sep = null; rpRenderSetup(sid); };
+const rpPickMode = (sid, sep) => { const p = RP_PICK[sid]; if (!p) return; p.sep = sep; rpRenderSetup(sid); };
+const rpOpenChange = sid => { const cur = rpGetSetup(sid, myReportsByStudent[sid]) || { n:1, sep:null };
+  RP_PICK[sid] = { n:cur.n, sep: cur.n > 1 ? !!cur.sep : null, mode:'change' }; rpRenderSetup(sid); };
+const rpCloseChange = sid => { delete RP_PICK[sid]; rpRenderSetup(sid); };
+const rpApplySetup = sid => {
+  const p = RP_PICK[sid], stu = students.find(s=>s.id===sid);
+  if (!p || !stu || !p.n || (p.n > 1 && p.sep === null)) return;
+  const cur = rpGetSetup(sid, myReportsByStudent[sid]);
+  if (p.mode === 'change') {
+    if (cur && (p.n < cur.n || (p.n > 1 && cur.n > 1 && !!p.sep !== !!cur.sep)) &&
+        !confirm('Reducing the number of students or switching between shared / separate reports will remove the text typed for the parts that no longer exist. Continue?')) return;
+    rpSaveDraft(sid);   // keep everything typed so far; it is put back into the new layout below
+  }
+  RP_SETUP[sid] = { n:p.n, sep: p.n > 1 && !!p.sep };
+  delete RP_PICK[sid]; RP_OPEN.add(sid);
+  rpRefreshCard(stu); rpApplyDrafts([stu]);
+  RP_DIRTY.add(sid); rpSaveDraft(sid); rpValidate(sid);
+};
+const rpSyncNames = sid => { const card = document.getElementById('rp-card-'+sid); if (!card) return;
+  card.querySelectorAll('.rp-who').forEach(e => { const i = +e.dataset.xi, v = (rpEl(sid, rpPf(i)+'name')?.value||'').trim();
+    e.textContent = '👤 ' + (v || `Student ${i+1}`); }); };
 
 const rpFormHTML = (stu, r) => {
-  const sid = stu.id, p = r?.progress||{}, g = r?.grades||{}, subs = r?.subjects||myOldReports.find(x=>x.student_id===sid)?.subjects||[];
+  const sid = stu.id, st = rpGetSetup(sid, r);
+  if (!st) {   // step 1: before any field is shown the teacher says how many students + one report or separate reports
+    RP_PICK[sid] = RP_PICK[sid] || { ...rpSetupDefault(sid), mode:'start' };
+    return `<div id="rp-${sid}-setupwrap">${rpSetupHTML(sid)}</div>`;
+  }
+  const n = Math.max(1, st.n), sep = n > 1 && !!st.sep;
+  const p = r?.progress||{}, g = r?.grades||{}, subs = r?.subjects||myOldReports.find(x=>x.student_id===sid)?.subjects||[];
   const last = !r ? myOldReports.find(x=>x.student_id===sid) : null, pv = last?.progress||{};
   const q = p.quran||(pv.quran?{fromSurah:pv.quran.toSurah,fromVerse:pv.quran.toVerse}:{}), ar = p.arabic||(pv.arabic?{from:pv.arabic.to}:{}), is = p.islamic||(pv.islamic?{from:pv.islamic.to}:{});
   const sent = !!r;
-  let mem, sepOn = false;
+  let mem;
   if (r && rpIsGroup(r)) {
-    sepOn = rpIsSep(r);
-    mem = sepOn ? rpSplit(r).map((x,i)=>({name:x.student_name, grades:x.grades, comment:i?x.progress.comment:'', subjects:x.subjects, progress:x.progress})) : rpMembers(r);
-  } else if (!r && last && rpIsGroup(last)) {
-    sepOn = rpIsSep(last);
-    mem = sepOn ? rpSplit(last).map(x=>({name:x.student_name, grades:{}, comment:'', subjects:x.subjects, progress:rpNextFrom(x.progress)}))
-                : rpMembers(last).map(m=>({name:m.name, grades:{}, comment:''}));
+    mem = rpIsSep(r) ? rpSplit(r).map((x,i)=>({name:x.student_name, grades:x.grades, comment:i?x.progress.comment:'', subjects:x.subjects, progress:x.progress})) : rpMembers(r);
+  } else if (!r && last && rpIsGroup(last)) {   // same account as last month: names come back, grades start empty
+    mem = rpIsSep(last) ? rpSplit(last).map(x=>({name:x.student_name, grades:{}, comment:'', subjects:x.subjects, progress:rpNextFrom(x.progress)}))
+                        : rpMembers(last).map(m=>({name:m.name, grades:{}, comment:'', subjects:last.subjects||[], progress:rpNextFrom(last.progress)}));
   } else mem = [{ name:'', grades:g, comment:'' }];
+  mem = mem.slice(0, n); while (mem.length < n) mem.push({ name:'', grades:{}, comment:'' });
+  const d = { subs, q, ar, is, comment:p.comment||'',
+    hint: last ? ' <span class="f12 muted" style="font-weight:400">↺ “From” pre-filled from last month’s “To”</span>' : '' };
   return `
-    <div class="rp-sec">Subjects *${last?' <span class="f12 muted" style="font-weight:400">↺ "From" pre-filled from last month\'s "To"</span>':''} <span class="rp-tag rp-tag0">${sepOn?'— 👤 '+_esc(mem[0].name||'Student 1'):''}</span></div>
-    ${rpProgHTML(sid,'',subs,q,ar,is)}
-
-    <div class="rp-sec">📊 Grades (out of 10) *</div>
-    <div id="rp-${sid}-members" class="rp-members ${sepOn?'sep':''}">${mem.map((m,i)=>rpMemberHTML(sid,i,m,mem.length>1)).join('')}</div>
-    <button type="button" class="btn-ghost" style="font-size:13px;margin-top:2px" onclick="rpAddMember('${sid}')">➕ Add another student (e.g. sibling) on this account</button>
-    <div class="rp-sepbox ${mem.length>1?'show':''}" id="rp-${sid}-sepbox">
-      <label><input type="checkbox" id="rp-${sid}-sep" data-rp="1" ${sepOn?'checked':''}/>
-        <div>📄📄 Make a separate report for each student
-          <div class="hint">Each student gets their own report card + WhatsApp message with their own lessons, grades and comment. Leave unticked to send one shared report.</div></div></label>
-    </div>
-
-    <div class="rp-sec">Teacher's Comment * <span class="rp-tag rp-tag0">${sepOn?'— 👤 '+_esc(mem[0].name||'Student 1'):''}</span></div>
-    <textarea id="rp-${sid}-comment" data-rp="1" placeholder="Write your comments about the student's progress this month..." style="min-height:80px;resize:vertical">${_esc(p.comment||'')}</textarea>
+    ${rpSetupBarHTML(sid, { n, sep })}
+    ${sep ? rpSepHTML(sid, mem, d) : rpSharedHTML(sid, mem, d)}
 
     ${r?.status==='rejected' && r.admin_note ? `<div class="f12 mt12" style="color:var(--red)">💬 Admin note: ${_esc(r.admin_note)}</div>` : ''}
     ${r?.status==='approved' ? `<div class="f12 muted mt12">ℹ️ This report was approved. If you edit it, it goes back to the admin for re-approval.</div>` : ''}
@@ -6476,7 +6548,7 @@ const rpCollect = sid => {
   if (subjects.includes('islamic')) progress.islamic = { from: need('is-from'), to: need('is-to') };
   let idxs = [...(document.getElementById(`rp-${sid}-members`)?.querySelectorAll('.rp-mem')||[])].map(e=>+e.dataset.xi);
   if (!idxs.length) idxs = [0];
-  const multi = idxs.length > 1, sep = multi && !!rpEl(sid,'sep')?.checked, members = [];
+  const multi = idxs.length > 1, sep = multi && document.getElementById(`rp-${sid}-members`)?.dataset.sep === '1', members = [];
   idxs.forEach(i => { const pf = i ? `x${i}-` : '', gr = {};
     [...GRADE_KEYS,'exam'].forEach(k => {
       const raw = val(pf+'g-'+k), n = parseFloat(raw);
@@ -6523,13 +6595,12 @@ const rpValidate = (sid, markFields=false) => {
 
 document.addEventListener('input', e => {
   const t = e.target; if (!t?.dataset?.rp) return;
-  const sid = t.closest('.rp-card')?.dataset.sid; if (sid) { rpValidate(sid); if (/-name$/.test(t.id)) rpSyncSep(sid); }
+  const sid = t.closest('.rp-card')?.dataset.sid; if (sid) { rpValidate(sid); if (/-name$/.test(t.id)) rpSyncNames(sid); }
 });
 document.addEventListener('change', e => {
   const t = e.target; if (!t?.dataset?.rp) return;
   const sid = t.closest('.rp-card')?.dataset.sid; if (!sid) return;
   if (/-subj-(quran|arabic|islamic)$/.test(t.id)) document.getElementById(t.id.replace(/-subj-(quran|arabic|islamic)$/, '-box-$1'))?.classList.toggle('show', t.checked);
-  if (/-sep$/.test(t.id)) rpSyncSep(sid);
   rpValidate(sid);
 });
 
@@ -6543,7 +6614,9 @@ const rpReadForm = sid => {
   return o;
 };
 const rpSaveDraft = sid => {
-  try { const o = rpReadForm(sid); if (o) localStorage.setItem(rpDraftKey(sid), JSON.stringify(o)); } catch(e) {}
+  try { const o = rpReadForm(sid); if (!o) return;
+    const st = rpGetSetup(sid, myReportsByStudent[sid]); if (st) o.__setup = st;   // remember how many students / shared or separate
+    localStorage.setItem(rpDraftKey(sid), JSON.stringify(o)); } catch(e) {}
 };
 const rpClearDraft = sid => { RP_DIRTY.delete(sid); try { localStorage.removeItem(rpDraftKey(sid)); } catch(e) {} };
 const rpSnapshotDirty = () => RP_DIRTY.forEach(sid => rpSaveDraft(sid));
@@ -6552,21 +6625,14 @@ const rpApplyDrafts = students => {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(rpDraftKey(stu.id))||'null'); } catch(e) {}
     if (!d) return;
-    const box = document.getElementById(`rp-${stu.id}-members`);
-    if (box) {
-      const want = new Set([...Object.keys(d).map(k=>{ const m=k.match(/^rp-.+?-x(\d+)-/); return m?+m[1]:0; }).filter(Boolean)]);
-      box.querySelectorAll('.rp-mem').forEach(b => { const i=+b.dataset.xi; if (i && !want.has(i)) b.remove(); });
-      want.forEach(i => { if (!box.querySelector(`.rp-mem[data-xi="${i}"]`)) { const t=document.createElement('div'); t.innerHTML=rpMemberHTML(stu.id,i,{},true); box.appendChild(t.firstElementChild); } });
-      rpShowNames(stu.id);
-    }
     Object.entries(d).forEach(([id,v]) => {
-      const el = document.getElementById(id); if (!el) return;
+      const el = document.getElementById(id); if (!el) return;   // (also skips the saved setup entry and fields the current layout no longer has)
       if (el.type==='checkbox') el.checked = !!v; else el.value = v;
     });
-    document.getElementById('rp-card-'+stu.id)?.querySelectorAll('input[type=checkbox][id*="-subj-"]').forEach(cb => document.getElementById(cb.id.replace(/-subj-(quran|arabic|islamic)$/, '-box-$1'))?.classList.toggle('show', cb.checked));
-    rpSyncSep(stu.id);
-    RP_DIRTY.add(stu.id); RP_OPEN.add(stu.id);
     const card = document.getElementById('rp-card-'+stu.id);
+    card?.querySelectorAll('input[type=checkbox][id*="-subj-"]').forEach(cb => document.getElementById(cb.id.replace(/-subj-(quran|arabic|islamic)$/, '-box-$1'))?.classList.toggle('show', cb.checked));
+    rpSyncNames(stu.id);
+    RP_DIRTY.add(stu.id); RP_OPEN.add(stu.id);
     if (card) { card.classList.add('open'); const m = card.querySelector('.rp-head .muted'); if (m) m.textContent = '▲'; }
   });
 };
@@ -6612,7 +6678,7 @@ const submitStudentReport = async sid => {
     reportsCache = null;
     notify(existing ? '✅ Report updated and sent to admin' : '✅ Report sent to admin');
     logAction(existing ? 'Edited monthly report' : 'Submitted monthly report', `${stu.name} — ${currentMonthLabel()}`);
-    RP_OPEN.delete(sid); rpClearDraft(sid);
+    RP_OPEN.delete(sid); rpClearDraft(sid); delete RP_SETUP[sid]; delete RP_PICK[sid];
     rpRefreshCard(stu); rpUpdateCounter();
   } catch(e) {
     btn.disabled = false;
