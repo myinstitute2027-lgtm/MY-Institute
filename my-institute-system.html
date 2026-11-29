@@ -800,6 +800,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
       <div class="f18 bold">✅ Attendance Log</div>
       <button class="btn-ghost" onclick="loadAttendance(true)">🔄 Refresh</button>
     </div>
+    <div id="missed-panel"></div>
     <div id="attendance-content"></div>
   </div>
 
@@ -1999,6 +2000,7 @@ const archiveCurrentMonth = async (key) => {
     const saved = await getSetting('mit_usd_rate');
     usdRate = parseFloat(saved)||0;
   }
+  let attMap = {}; try { attMap = await attPrime(key, true); } catch(e) {}
   const teacherSnapshots = teachers.map(t=>{
     const hrs = teacherHours(t.id);
     const rate = teacherRate(t);
@@ -2010,7 +2012,8 @@ const archiveCurrentMonth = async (key) => {
     }));
     return {
       teacherId:t.id, name:t.name, rate, hours:hrs, bonus, bonusNote:t.bonusNote||'',
-      baseSalary, total, students:sts
+      baseSalary, total, students:sts,
+      attendance:(attMap[t.id]&&attMap[t.id].total)?attMap[t.id]:null
     };
   });
   const totalHours = students.reduce((a,s)=>a+(s.hoursUsed||0),0);
@@ -2193,7 +2196,8 @@ const checkMonthlyReset = async () => {
     // Admin will manually send to history after calculating salaries
     const savedRate = await getSetting('mit_usd_rate');
     const usdRate = parseFloat(document.getElementById('usd-rate')?.value) || parseFloat(savedRate) || 0;
-    prevMonthSnapshot = buildMonthSnapshot(last, usdRate);
+    let attMap = {}; try { if (last) attMap = await attPrime(last, true); } catch(e) {}
+    prevMonthSnapshot = buildMonthSnapshot(last, usdRate, attMap);
     await setSetting('mit_prev_month_snapshot', JSON.stringify(prevMonthSnapshot));
 
     // Carry over remaining hours to new month
@@ -2219,7 +2223,7 @@ const checkMonthlyReset = async () => {
 };
 
 // Build a snapshot object from current in-memory data (before reset)
-const buildMonthSnapshot = (key, usdRate) => {
+const buildMonthSnapshot = (key, usdRate, attMap) => {
   if (!key) return null;
   const teacherSnapshots = teachers.map(t=>{
     const hrs = teacherHours(t.id);
@@ -2230,7 +2234,7 @@ const buildMonthSnapshot = (key, usdRate) => {
     const sts = teacherStudents(t.id).map(s=>({
       studentId:s.id, name:s.name, hoursUsed:s.hoursUsed||0, amount:(s.hoursUsed||0)*rate
     }));
-    return { teacherId:t.id, name:t.name, rate, hours:hrs, bonus, bonusNote:t.bonusNote||'', baseSalary, total, students:sts };
+    return { teacherId:t.id, name:t.name, rate, hours:hrs, bonus, bonusNote:t.bonusNote||'', baseSalary, total, students:sts, attendance:(attMap&&attMap[t.id]&&attMap[t.id].total)?attMap[t.id]:null };
   });
   const totalHours = students.reduce((a,s)=>a+(s.hoursUsed||0),0);
   const totalSalary = teacherSnapshots.reduce((a,t)=>a+t.total,0);
@@ -2847,6 +2851,7 @@ const salaryReport = tid => {
     });
   }
   lines.push('');
+  lines.push(...attLines(attTeacherCached(tid, currentMonthKey()), ' (to date)'));
   lines.push('─── Salary Calculation ────────');
   lines.push('  Total Hours   : '+hrs+'h');
   lines.push('  Rate / Hour   : $'+rate.toFixed(2));
@@ -2884,6 +2889,7 @@ const buildHistoryReportText = (t, entry) => {
     t.students.forEach(s => lines.push('  • '+s.name+': '+s.hoursUsed+'h  →  $'+s.amount.toFixed(2)));
   }
   lines.push('');
+  lines.push(...attLines(t.attendance));
   lines.push('─── Salary Calculation ────────');
   lines.push('  Total Hours   : '+t.hours+'h');
   lines.push('  Rate / Hour   : $'+t.rate.toFixed(2));
@@ -3194,6 +3200,7 @@ const sendWhatsappDirect=async sid=>{
 
 const closeSalaryReport=()=>document.getElementById('salary-report-overlay').style.display='none';
 const openSalaryReport=async tid=>{
+  await attPrepSalary('current');
   const baseText = salaryReport(tid);
   const ta = document.getElementById('salary-report-preview');
   const btn = document.getElementById('salary-copy-btn');
@@ -3738,6 +3745,7 @@ const renderSalaryPrevious = () => {
   const snap = prevMonthSnapshot;
   if (labelEl) labelEl.textContent = snap.label;
   ensureSalarySent(snap.key, renderSalaryPrevious);
+  attEnsureSnapshot().then(ch => { if (ch) renderSalaryPrevious(); });
   const bulkP = document.getElementById('sal-bulk-prev'); if (bulkP) bulkP.innerHTML = salaryBulkBar('previous');
   const usdRate = parseFloat(document.getElementById('usd-rate-prev')?.value)||0;
   const search = (document.getElementById('salary-search-prev')?.value||'').toLowerCase();
@@ -3755,6 +3763,7 @@ const renderSalaryPrevious = () => {
             <div class="flex gap8 flex-wrap">
               <span class="badge badge-amber">${t.hours}h taught</span>
               <span class="badge badge-red">Base: $${t.baseSalary.toFixed(2)}</span>
+              ${attBadgeHTML(t.attendance)}
               ${t.bonus>0?`<span class="badge badge-blue">Bonus: +$${t.bonus.toFixed(2)}</span>`:''}
               <span class="badge badge-red" style="font-weight:700">Total: $${t.total.toFixed(2)}</span>
               ${usdRate>0?`<span class="badge badge-green">£E ${(t.total*usdRate).toFixed(2)}</span>`:''}
@@ -3793,6 +3802,7 @@ const openSalaryReportFromSnapshot = async (teacherId) => {
   const t = prevMonthSnapshot.teachers.find(t=>t.teacherId===teacherId);
   if (!t) return;
   const usdRate = parseFloat(document.getElementById('usd-rate-prev')?.value)||0;
+  await attPrepSalary('previous');
   const entryForReport = { ...prevMonthSnapshot, usdRate };
   const baseText = buildHistoryReportText(t, entryForReport);
   const ta = document.getElementById('salary-report-preview');
@@ -3837,6 +3847,7 @@ const renderSalaryCurrent = () => {
           <div class="flex gap8 flex-wrap">
             <span class="badge badge-amber">${hrs}h taught</span>
             <span class="badge badge-red">Base: $${baseSalary}</span>
+            <span data-att-tid="${t.id}">${attBadgeHTML(attTeacherCached(t.id, currentMonthKey()))}</span>
             ${bonus>0?`<span class="badge badge-blue">Bonus: +$${bonus.toFixed(2)}</span>`:''}
             <span class="badge badge-red" style="font-weight:700">Total: $${totalUsd}</span>
             ${usdRate>0?`<span class="badge badge-green">£E ${(parseFloat(totalUsd)*usdRate).toFixed(2)}</span>`:''}
@@ -3862,6 +3873,7 @@ const renderSalaryCurrent = () => {
 
   const totalHrs=students.reduce((a,s)=>a+(s.hoursUsed||0),0);
   const totalSalary=teachers.reduce((a,t)=>a+teacherHours(t.id)*teacherRate(t)+(parseFloat(t.bonus)||0),0);
+  attSalaryKick();
   document.getElementById('salary-total').innerHTML=`
     <div class="bold gold mb12">Total Summary</div>
     ${[
@@ -3939,6 +3951,7 @@ const renderHistory=()=>{
           `👤 Teacher: ${t.name}`,
           `💵 Rate: $${t.rate}/h`,
           `⏱️ Hours taught: ${t.hours}h`,
+          (t.attendance&&t.attendance.total) ? `📅 Attendance: ${t.attendance.held}/${t.attendance.total} sessions (${t.attendance.pct}%)` : undefined,
           `💰 Base salary: $${t.baseSalary.toFixed(2)}`,
           t.bonus>0 ? `🎁 Bonus: +$${t.bonus.toFixed(2)}${t.bonusNote?' ('+t.bonusNote+')':''}` : '',
           `✅ Total: $${t.total.toFixed(2)}`,
@@ -3957,6 +3970,7 @@ const renderHistory=()=>{
           <div class="flex gap8 flex-wrap items-center">
             <span class="badge badge-amber">${t.hours}h taught</span>
             <span class="badge badge-red">Base: $${t.baseSalary.toFixed(2)}</span>
+              ${attBadgeHTML(t.attendance)}
             ${t.bonus>0?`<span class="badge badge-blue">Bonus: +$${t.bonus.toFixed(2)}</span>`:''}
             <span class="badge badge-red" style="font-weight:700">Total: $${t.total.toFixed(2)}</span>
             <button id="${reportId}" onclick="copyTeacherReport('${reportId}')"
@@ -4024,6 +4038,287 @@ const renderAuditLog = async (forceRefresh=false) => {
 };
 
 // ── Attendance Log ─────────────────────────────────────────────────────────────
+// ═══ Attendance rate (month) ═══════════════════════════════════════════════════
+// Students : attended ÷ (attended + absent)  → from attendance_log
+// Teachers : sessions held ÷ (held + sessions the admin marked "teacher absent")
+// A scheduled session with no record is "pending" until the admin decides (student absent / teacher absent /
+// cancelled) from the Attendance page → pending sessions never affect anyone's percentage.
+// These statistics are INFORMATION ONLY: they never touch student hours or teacher salary.
+// No schema change: results are stored inside existing JSON columns (report.progress.attendance,
+// snapshot.teachers[].attendance) or computed live.
+const ATT_WD = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const attPad = n => String(n).padStart(2,'0');
+const attMonthInfo = key => {
+  const m = /^(\d{4})-(\d{1,2})$/.exec(String(key||'')); if (!m) return null;
+  const y = +m[1], mo = +m[2], days = new Date(y, mo, 0).getDate();
+  return { y, m: mo, days, from: `${y}-${attPad(mo)}-01`, to: `${y}-${attPad(mo)}-${attPad(days)}` };
+};
+const attNowCairoMin = () => {
+  const p = new Intl.DateTimeFormat('en-GB',{ timeZone:'Africa/Cairo', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(new Date());
+  return (+p.find(x=>x.type==='hour').value % 24) * 60 + (+p.find(x=>x.type==='minute').value);
+};
+// All attendance_log rows of a month (Cairo days), paginated so Supabase's 1000-row cap never truncates it.
+const attFetchRows = async (monthKey, extra='') => {
+  const b = attMonthInfo(monthKey); if (!b) return [];
+  const lo = new Date(Date.UTC(b.y, b.m-1, 1) - 36*3600e3).toISOString();
+  const hi = new Date(Date.UTC(b.y, b.m, 1) + 36*3600e3).toISOString();
+  const all = [], PAGE = 1000;
+  for (let off = 0; off < 30000; off += PAGE) {
+    const rows = await sbFetch(`attendance_log?select=student_id,teacher_id,hours,note,logged_at&logged_at=gte.${lo}&logged_at=lt.${hi}${extra}&order=logged_at.asc,id.asc&limit=${PAGE}&offset=${off}`) || [];
+    all.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+  return all.filter(r => { const d = dayKeyOf(r.logged_at); return d >= b.from && d <= b.to; });
+};
+// Admin decisions on missed sessions live in the existing `settings` table: key "attdec:<studentId>|<YYYY-MM-DD>"
+let attDecCache = null, attDecAt = 0;
+const attDecKey = (sid, dk) => 'attdec:'+sid+'|'+dk;
+const attLoadDecisions = async force => {
+  if (!force && attDecCache && Date.now() - attDecAt < 30000) return attDecCache;
+  const all = [], PAGE = 1000;
+  try {
+    for (let off = 0; off < 30000; off += PAGE) {
+      const rows = await sbFetch(`settings?key=like.attdec:*&select=key,value&order=key.asc&limit=${PAGE}&offset=${off}`) || [];
+      all.push(...rows); if (rows.length < PAGE) break;
+    }
+  } catch(e) { return attDecCache || []; }
+  attDecCache = all.map(r => { let v = r.value; if (typeof v === 'string') { try { v = JSON.parse(v); } catch(e) { return null; } }
+    return v && v.student_id && v.date ? { key:r.key, ...v } : null; }).filter(Boolean);
+  attDecAt = Date.now();
+  return attDecCache;
+};
+const attDecForMonth = (decs, monthKey) => { const b = attMonthInfo(monthKey); return b ? (decs||[]).filter(d => d.date >= b.from && d.date <= b.to) : []; };
+const attBuildIndex = (rows, decs) => {
+  const byStu = {}, held = {}, miss = {};
+  const ent = sid => byStu[sid] || (byStu[sid] = { P:new Set(), A:new Set() });
+  const tOf = (sid, tid) => tid || (students.find(x=>x.id===sid)||{}).teacherId;
+  rows.forEach(r => {
+    const sid = r.student_id; if (!sid) return;
+    const day = dayKeyOf(r.logged_at), abs = (r.note||'').startsWith('❌ ABSENT');
+    (abs ? ent(sid).A : ent(sid).P).add(day);
+    const tid = tOf(sid, r.teacher_id);
+    if (tid) (held[tid] || (held[tid] = new Set())).add(sid+'|'+day);
+  });
+  (decs||[]).forEach(d => {
+    const sid = d.student_id, day = d.date, tid = tOf(sid, d.teacher_id);
+    if (d.decision === 'student') { ent(sid).A.add(day); if (tid) (held[tid] || (held[tid] = new Set())).add(sid+'|'+day); }   // teacher was there, student wasn't
+    else if (d.decision === 'teacher' && tid) (miss[tid] || (miss[tid] = new Set())).add(sid+'|'+day);                        // teacher missed it
+    // 'cancelled' → simply not counted for anyone
+  });
+  Object.values(byStu).forEach(e => e.P.forEach(d => e.A.delete(d)));   // a day with a present record counts as present
+  return { byStu, held, miss };
+};
+// ── Students ──
+const attStudentFromIndex = (idx, sid) => {
+  const e = idx.byStu[sid], P = e ? e.P.size : 0, A = e ? e.A.size : 0, total = P + A;
+  return { total, attended:P, absent:A, pct: total ? Math.round(P/total*1000)/10 : 0 };
+};
+const attStudentStats = async (sid, monthKey) => {
+  if (!sid || !attMonthInfo(monthKey)) return null;
+  const rows = await attFetchRows(monthKey, `&student_id=eq.${encodeURIComponent(sid)}`);
+  const decs = attDecForMonth((await attLoadDecisions()).filter(d => d.student_id === sid), monthKey);
+  const st = attStudentFromIndex(attBuildIndex(rows, decs), sid); st.asOf = new Date().toISOString();
+  return st;
+};
+// ── Teachers ──
+const attRemOff = (sid, dayName, dk) => (sremCache||[]).some(r => r.student_id===sid && SREM_OFF_TYPES.includes(r.type)
+  && (!r.day || r.day===dayName) && (!r.from || dayKeyOf(r.from) <= dk) && (!r.until || dk <= dayKeyOf(r.until)));
+// Scheduled sessions of the month that are already over (minus Cancel / Reschedule / Pause reminders)
+const attDueList = monthKey => {
+  const b = attMonthInfo(monthKey), out = []; if (!b) return out;
+  const todayKey = todayDateKey(), nowMin = attNowCairoMin();
+  schedules.forEach(pkg => {
+    const stu = students.find(x => x.id === pkg.studentId);
+    if (!stu || !stu.teacherId || !isActiveStudent(stu)) return;
+    (pkg.days||[]).forEach(d => {
+      for (let day = 1; day <= b.days; day++) {
+        const dk = `${b.y}-${attPad(b.m)}-${attPad(day)}`;
+        if (dk > todayKey) break;
+        if (ATT_WD[new Date(Date.UTC(b.y, b.m-1, day)).getUTCDay()] !== d.day) continue;
+        if (dk === todayKey && timeToMins(d.start) + (d.dur||60) > nowMin) continue;   // today's session hasn't finished yet
+        if (attRemOff(stu.id, d.day, dk)) continue;
+        out.push({ sid: stu.id, tid: stu.teacherId, dk, day: d.day, start: d.start, dur: d.dur||60 });
+      }
+    });
+  });
+  return out;
+};
+// Due sessions with no record and no admin decision yet
+const attPendingFrom = (due, idx, decs) => {
+  const dset = new Set((decs||[]).map(d => d.student_id+'|'+d.date));
+  return due.filter(x => { const e = idx.byStu[x.sid]; if (e && (e.P.has(x.dk) || e.A.has(x.dk))) return false; return !dset.has(x.sid+'|'+x.dk); });
+};
+const attTeacherFrom = (idx, tid, pending) => {
+  const held = idx.held[tid] || new Set(), miss = idx.miss[tid] || new Set();
+  const missed = [...miss].filter(k => !held.has(k)).length, h = held.size, total = h + missed;
+  return { total, held: h, missed, pending: pending || 0, pct: total ? Math.round(h/total*1000)/10 : 0 };
+};
+const ATT_T = {};   // monthKey -> { at, byTeacher }
+const attPrime = async (monthKey, force, ttl) => {
+  const c = ATT_T[monthKey];
+  if (!force && c && Date.now() - c.at < (ttl||15000)) return c.byTeacher;
+  if (!currentUser || isStudentRole() || !attMonthInfo(monthKey)) return {};
+  if (sremCache === null) { try { await loadSchedReminders(); } catch(e) {} }
+  let rows, ids;
+  if (isAdmin()) { rows = await attFetchRows(monthKey); ids = teachers.map(t=>t.id); }
+  else {
+    const mine = students.filter(x => x.teacherId === currentUser.teacherId).map(x => encodeURIComponent(x.id));
+    rows = mine.length ? await attFetchRows(monthKey, `&student_id=in.(${mine.join(',')})`) : [];
+    ids = [currentUser.teacherId];
+  }
+  const decs = attDecForMonth(await attLoadDecisions(), monthKey);
+  const idx = attBuildIndex(rows, decs), pend = attPendingFrom(attDueList(monthKey), idx, decs), by = {};
+  ids.forEach(tid => { if (tid) by[tid] = attTeacherFrom(idx, tid, pend.filter(x => x.tid === tid).length); });
+  ATT_T[monthKey] = { at: Date.now(), byTeacher: by };
+  return by;
+};
+const attTeacherCached = (tid, monthKey) => (ATT_T[monthKey] && ATT_T[monthKey].byTeacher[tid]) || null;
+// ── Rendering helpers ──
+const attTone = p => p >= 90 ? 'badge-green' : p >= 75 ? 'badge-amber' : 'badge-red';
+const attBadgeHTML = a => (a && (a.total || a.pending)) ? `<span class="badge ${attTone(a.pct)}" title="Sessions held ÷ total sessions this month (information only — not part of the salary)">📅 ${a.pct}% · ${a.held}/${a.total}${a.pending?' · ⏳'+a.pending:''}</span>` : '';
+const attLines = (a, suffix) => (a && a.total) ? [
+  '─── Attendance'+(suffix||'')+' ───────────',
+  '  Total Sessions : '+a.total,
+  '  Attended       : '+a.held,
+  '  Missed         : '+a.missed,
+  '  Attendance     : '+a.pct+'%',
+  ''] : [];
+const attAsOfLabel = (a, mk) => { if (!a || !a.asOf) return ''; const b = attMonthInfo(mk); if (!b) return ''; const d = dayKeyOf(a.asOf); return (d >= b.from && d < b.to) ? 'up to '+d : ''; };
+const attMsgLines = (a, mk) => (a && a.total) ? ['', `📅 Attendance: ${a.attended}/${a.total} sessions (${a.pct}%)${a.absent?' · '+a.absent+' absent':''}${attAsOfLabel(a,mk)?' · '+attAsOfLabel(a,mk):''}`] : [];
+const attStudentBlockHTML = (a, mk) => (a && a.total) ? `<div class="f12 muted mb6">📅 Attendance${attAsOfLabel(a,mk)?' <span class="muted">('+attAsOfLabel(a,mk)+')</span>':''}</div>
+  <div class="f13 mb12"><b>${a.attended}</b> / ${a.total} sessions · <b class="${a.pct>=90?'green':a.pct>=75?'gold':'red'}">${a.pct}%</b>${a.absent?` · <span class="red">${a.absent} absent</span>`:''}</div>` : '';
+const attMySalaryHTML = a => (a && a.total) ? `<div class="card mt16">
+  <div class="f12 muted mb12" style="text-transform:uppercase;letter-spacing:.5px">Attendance (to date)</div>
+  <div class="salary-row"><span class="muted">Total sessions</span><span class="bold">${a.total}</span></div>
+  <div class="salary-row"><span class="muted">Attended</span><span class="bold green">${a.held}</span></div>
+  <div class="salary-row"><span class="muted">Missed</span><span class="bold ${a.missed?'red':''}">${a.missed}</span></div>
+  <div class="salary-row" style="border-bottom:none"><span class="bold">Attendance rate</span><span class="bold gold">${a.pct}%</span></div></div>` : '';
+const attMySalaryPaint = () => {
+  const el = document.getElementById('mysalary-content'), mk = currentMonthKey();
+  if (!el || !currentUser || !currentUser.teacherId) return;
+  const put = () => { let box = document.getElementById('mysalary-att'); if (!box) { box = document.createElement('div'); box.id = 'mysalary-att'; el.appendChild(box); }
+    box.innerHTML = attMySalaryHTML(attTeacherCached(currentUser.teacherId, mk)); };
+  put(); attPrime(mk).then(put).catch(()=>{});
+};
+const attPaintSalaryBadges = () => { const mk = currentMonthKey();
+  document.querySelectorAll('[data-att-tid]').forEach(el => { el.innerHTML = attBadgeHTML(attTeacherCached(el.dataset.attTid, mk)); }); };
+const attSalaryKick = () => {
+  if (!isAdmin() || !document.getElementById('page-salary')?.classList.contains('active')) return;
+  attPrime(currentMonthKey(), false, 120000).then(attPaintSalaryBadges).catch(()=>{});
+};
+// Pending previous-month snapshot made before this feature existed: fill the attendance in once.
+const ATT_SNAP_TRIED = {};
+const attEnsureSnapshot = async () => {
+  const snap = prevMonthSnapshot; if (!snap || !snap.key) return false;
+  if (!snap.teachers.some(t => !t.attendance) || ATT_SNAP_TRIED[snap.key] === 'done') return false;
+  ATT_SNAP_TRIED[snap.key] = 'done';
+  try {
+    const m = await attPrime(snap.key, true); let changed = false;
+    snap.teachers.forEach(t => { if (!t.attendance && m[t.teacherId] && m[t.teacherId].total) { t.attendance = m[t.teacherId]; changed = true; } });
+    if (changed) await setSetting('mit_prev_month_snapshot', JSON.stringify(snap));
+    return changed;
+  } catch(e) { return false; }
+};
+const attPrepSalary = async mode => {
+  try { if (mode === 'previous') await attEnsureSnapshot(); else await attPrime(currentMonthKey(), true); } catch(e) {}
+};
+
+// ═══ Missed sessions panel (admin) ═════════════════════════════════════════════
+// Lists scheduled sessions that are over but have no attendance record. The admin decides who missed it.
+// Purely statistical: nothing here changes student hours, balances or teacher salary.
+const attMS = { mk: null, data: null, at: 0, busy: false };
+const attDecLabel = { student:'🧑‍🎓 Student absent', teacher:'👨‍🏫 Teacher absent', cancelled:'🚫 Cancelled' };
+const attMissedMonths = () => { const d = new Date(), cur = currentMonthKey(), p = new Date(d.getFullYear(), d.getMonth()-1, 1);
+  return [{ k: cur, l: 'This month' }, { k: `${p.getFullYear()}-${p.getMonth()+1}`, l: 'Last month' }]; };
+const attMissedSetMonth = k => { attMS.mk = k; attMS.data = null; attMissedRender(true); };
+const attMissedLoad = async mk => {
+  if (sremCache === null) { try { await loadSchedReminders(); } catch(e) {} }
+  const rows = await attFetchRows(mk), decs = attDecForMonth(await attLoadDecisions(true), mk);
+  const idx = attBuildIndex(rows, decs), pending = attPendingFrom(attDueList(mk), idx, decs);
+  return { pending, decided: decs.slice().sort((a,b)=>(b.at||'').localeCompare(a.at||'')) };
+};
+const attMissedRender = async force => {
+  const box = document.getElementById('missed-panel');
+  if (!box || !isAdmin() || !document.getElementById('page-attendance')?.classList.contains('active')) return;
+  const mk = attMS.mk || (attMS.mk = currentMonthKey());
+  if (!force && attMS.data && Date.now() - attMS.at < 60000) { attMissedPaint(); return; }
+  if (attMS.busy) return;
+  attMS.busy = true;
+  if (!attMS.data) box.innerHTML = '<div class="card muted" style="text-align:center;padding:20px">Checking missed sessions…</div>';
+  try { attMS.data = await attMissedLoad(mk); attMS.at = Date.now(); }
+  catch(e) { box.innerHTML = `<div class="card" style="color:var(--red)">⚠️ ${_esc(e.message)}</div>`; attMS.busy = false; return; }
+  attMS.busy = false;
+  attMissedPaint();
+};
+const attMissedPaint = () => {
+  const box = document.getElementById('missed-panel'); if (!box || !attMS.data) return;
+  const { pending, decided } = attMS.data, todayKey = todayDateKey();
+  const tName = id => (teachers.find(t=>t.id===id)||{}).name || '—';
+  const sName = id => (students.find(s=>s.id===id)||{}).name || '—';
+  const days = {}; pending.forEach(x => (days[x.dk] || (days[x.dk] = [])).push(x));
+  const dayKeys = Object.keys(days).sort().reverse();
+  const row = x => `<div class="salary-row" style="flex-wrap:wrap;gap:8px">
+      <div><span class="bold">${_esc(sName(x.sid))}</span> <span class="muted f12">· 👨‍🏫 ${_esc(tName(x.tid))} · ${fmt12(x.start)}</span></div>
+      <div class="flex gap8 flex-wrap">
+        <button class="btn-ghost" style="font-size:12px;padding:5px 10px" onclick="attDecide('${_esc(x.sid)}','${x.dk}','student')">${attDecLabel.student}</button>
+        <button class="btn-ghost" style="font-size:12px;padding:5px 10px" onclick="attDecide('${_esc(x.sid)}','${x.dk}','teacher')">${attDecLabel.teacher}</button>
+        <button class="btn-ghost" style="font-size:12px;padding:5px 10px" onclick="attDecide('${_esc(x.sid)}','${x.dk}','cancelled')">${attDecLabel.cancelled}</button>
+      </div></div>`;
+  const todayN = (days[todayKey]||[]).length;
+  const decHTML = decided.length ? `<details style="margin-top:12px"><summary class="f13 muted" style="cursor:pointer">✔️ Decided (${decided.length})</summary>
+    ${decided.map(d => `<div class="salary-row"><span>${_esc(sName(d.student_id))} <span class="muted f12">· ${d.date} · ${attDecLabel[d.decision]||''}</span></span>
+      <button class="btn-ghost" style="font-size:12px;padding:4px 10px" onclick="attUndoDecision('${_esc(d.key)}')">↩️ Undo</button></div>`).join('')}</details>` : '';
+  box.innerHTML = `<div class="card mb16" style="border-color:${pending.length?'var(--gold)':'var(--border)'}">
+    <div class="flex justify-between items-center flex-wrap gap8 mb8">
+      <div class="bold ${pending.length?'gold':''}">⏳ Missed sessions awaiting your decision (${pending.length})${todayN?` · today: ${todayN}`:''}</div>
+      <select style="width:auto" onchange="attMissedSetMonth(this.value)">${attMissedMonths().map(o=>`<option value="${o.k}" ${o.k===attMS.mk?'selected':''}>${o.l}</option>`).join('')}</select>
+    </div>
+    <div class="f12 muted mb8">Statistics only — nothing here changes student hours or teacher salary. Undecided sessions are left out of everyone's attendance rate.</div>
+    ${dayKeys.length ? dayKeys.map(dk => `<div class="f12 muted" style="margin:10px 0 2px">${dk===todayKey?'📅 Today':'📅 '+dk}</div>${days[dk].sort((a,b)=>timeToMins(a.start)-timeToMins(b.start)).map(row).join('')}`).join('')
+      : '<div class="muted f13" style="padding:8px 0">✅ No missed sessions waiting for a decision.</div>'}
+    ${decHTML}</div>`;
+};
+const attDecide = async (sid, dk, decision) => {
+  const stu = students.find(x => x.id === sid);
+  const row = { student_id: sid, student_name: stu ? stu.name : '', teacher_id: stu ? (stu.teacherId||null) : null, date: dk, decision,
+                by: (currentUser && currentUser.displayName) || '', at: new Date().toISOString() };
+  try {
+    await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify([{ key: attDecKey(sid, dk), value: JSON.stringify(row) }]) });
+    attDecCache = null; Object.keys(ATT_T).forEach(k => delete ATT_T[k]);
+    notify(`${attDecLabel[decision]} — ${row.student_name} · ${dk}`);
+    logAction('Missed session decision', `${row.student_name} · ${dk} · ${decision}`);
+    attMissedRender(true);
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+const attUndoDecision = async key => {
+  try {
+    await sbFetch(`settings?key=eq.${encodeURIComponent(key)}`, { method:'DELETE' });
+    attDecCache = null; Object.keys(ATT_T).forEach(k => delete ATT_T[k]);
+    notify('↩️ Decision removed'); attMissedRender(true);
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+// ── Monthly student report: attach attendance to a report's progress JSON ──
+const attForReportPart = async r => {
+  const p = r.progress || {}, mk = rpMonthKey(r);
+  let sid = r.student_id;
+  if (r._sep && r._mi) { const s = students.find(x => x.name === r.student_name); sid = s ? s.id : null; }
+  if (currentUser && !isStudentRole() && sid) { try { const a = await attStudentStats(sid, mk); if (a && a.total) return a; } catch(e) {} }
+  return (p.attendance && p.attendance.total) ? p.attendance : null;
+};
+const attAttachToProgress = async rep => {
+  const mk = rpMonthKey(rep), P = { ...(rep.progress || {}) };
+  const main = await attStudentStats(rep.student_id, mk); if (main) P.attendance = main;
+  if (Array.isArray(P.members) && P.members.length > 1) {
+    P.members = await Promise.all(P.members.map(async (m, i) => {
+      if (!i) return m;
+      const st = students.find(x => x.name === m.name); if (!st) return m;
+      const a = await attStudentStats(st.id, mk); return a ? { ...m, attendance: a } : m;
+    }));
+  }
+  return P;
+};
+
 let attendanceCache = null;
 let adminHoursCache = null; // admin manual hour adjustments (from audit_log), used for the daily total
 
@@ -4410,6 +4705,7 @@ const deleteBankQuestion = async key => {
 const loadAttendance = async (forceRefresh=false) => {
   const el = document.getElementById('attendance-content');
   if (!el) return;
+  attMissedRender();
   if (!attendanceCache || !adminHoursCache || !undoCache || forceRefresh) {
     el.innerHTML = '<div class="card muted" style="text-align:center;padding:40px">Loading…</div>';
     try {
@@ -5071,6 +5367,7 @@ const renderMySalary = () => {
     ${bonus>0?`<div class="salary-row"><span class="gold">Bonus</span><span class="gold">+$${bonus.toFixed(2)}${t.bonusNote?' ('+t.bonusNote+')':''}</span></div>`:''}
     <div class="salary-row" style="border-bottom:none"><span class="bold f15">Total (so far this month)</span><span class="bold f15 gold">$${total}</span></div>
   </div>`;
+  attMySalaryPaint();
 };
 
 const renderAll=()=>{
@@ -6653,6 +6950,7 @@ const submitStudentReport = async sid => {
   btn.disabled = true;
   try {
     let saved;
+    try { data.progress = await attAttachToProgress({ student_id: sid, month_key: currentMonthKey(), created_at: new Date().toISOString(), progress: data.progress }); } catch(e) { /* non-fatal: report still saves */ }
     if (existing) {
       // Edit: goes back to "pending" so the admin sees the change / re-approves.
       const patch = {
@@ -6771,6 +7069,7 @@ const rpSplit = r => { if (!rpIsSep(r)) return [r];
     const pr = i ? { ...(m.progress||{}) } : { quran:P.quran, arabic:P.arabic, islamic:P.islamic };
     Object.keys(pr).forEach(k => pr[k]===undefined && delete pr[k]);
     pr.comment = i ? (m.comment||'') : (P.comment||'');
+    { const a0 = i ? m.attendance : P.attendance; if (a0) pr.attendance = a0; }
     return { ...r, student_name: m.name||r.student_name, grades: m.grades||{}, exam_grade: (m.grades||{}).exam,
              subjects: i ? (m.subjects||[]) : (r.subjects||[]), progress: pr, _mi:i, _sep:true };
   }); };
@@ -6791,7 +7090,7 @@ const rpProgressLines = p => [
   p.islamic ? `☪️ Islamic Studies: ${p.islamic.from} → ${p.islamic.to}` : ''].filter(Boolean);
 const rpReportMsg = r => { const p=r.progress||{}, g=r.grades||{};
   return [`📊 Monthly Report — ${r.month_label}`, `👤 Student: ${r.student_name}`, `👨‍🏫 Teacher: ${r.teacher_name}`, '',
-    '📈 Progress', ...rpProgressLines(p), ...rpGradeLines(r), p.comment ? `\n📝 Teacher's Comment: ${p.comment}` : '',
+    '📈 Progress', ...rpProgressLines(p), ...rpGradeLines(r), ...attMsgLines(p.attendance, rpMonthKey(r)), p.comment ? `\n📝 Teacher's Comment: ${p.comment}` : '',
     ...((c=>c?['', `🎁 ${promoMessage(r.student_name, r.id+r.student_id+(r._mi||''))}`, `🔑 Your promo code: ${c}`]:[])((students.find(x=>x.id===r.student_id)||{}).code)),
     '', `💛 ${INSTITUTE_NAME} 🌟`, rcBrand().website||''].join('\n'); };
 const rpSetFilter = (k,v) => { RPF[k]=v; loadReports(); };
@@ -6799,8 +7098,13 @@ const approveAllReports = async () => {
   const ids = reportsCache.filter(r=>r.status==='pending' && rpMonthKey(r)===currentMonthKey() && (!RPF.t||r.teacher_name===RPF.t)).map(r=>r.id);
   if (!ids.length || !confirm(`Approve ${ids.length} pending report(s)?`)) return;
   try {
-    await sbFetch(`monthly_reports?id=in.(${ids.map(encodeURIComponent).join(',')})`, { method:'PATCH', headers:{'Prefer':'return=minimal'},
-      body: JSON.stringify({status:'approved', admin_note:'', reviewed_at:new Date().toISOString()}) });
+    const nowIso = new Date().toISOString();
+    await Promise.all(ids.map(async rid => {
+      const body = { status:'approved', admin_note:'', reviewed_at:nowIso };
+      const rep0 = reportsCache.find(x=>x.id===rid);
+      if (rep0) { try { body.progress = await attAttachToProgress(rep0); } catch(e) {} }
+      return sbFetch(`monthly_reports?id=eq.${encodeURIComponent(rid)}`, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify(body) });
+    }));
     reportsCache = null; notify(`✅ ${ids.length} reports approved`); logAction('Approved reports in bulk', ids.length+' reports'); loadReports(true);
   } catch(e) { notify('⚠️ '+e.message, false); }
 };
@@ -6850,7 +7154,8 @@ const RC_ICONS = {attendance:'🗓️',homework:'📝',interaction:'💬',behavi
 const rcRender = async (r, prev, promoOverride, promoIdx) => {
   const B = rcBrand(), W = 1080, NAME = INSTITUTE_NAME, p = r.progress||{}, g = r.grades||{};
   const [logo, stamp, sign] = await Promise.all([rcImg(B.logo), rcImg(B.stamp), rcImg(B.sign)]);
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = 3600 + Math.max(0, rpMembers(r).length-1)*450;
+  let att = null; try { att = await attForReportPart(r); } catch(e) {}
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = 3900 + Math.max(0, rpMembers(r).length-1)*450;
   const c = cv.getContext('2d');
   const EM='#0b6b5c', EM2='#12907c', GOLD='#d4a72c', GOLD2='#f2c94c', INK='#1f2a37', MUTED='#5b6472';
   const F = '"Segoe UI","Helvetica Neue",Arial,"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -6936,6 +7241,20 @@ const rcRender = async (r, prev, promoOverride, promoIdx) => {
       if (ce.v>0) { const gr=c.createLinearGradient(cx,0,cx+cw,0); gr.addColorStop(0,tone(ce.v)); gr.addColorStop(1,tone(ce.v)+'cc'); c.fillStyle=gr; rr(cx,cy+34,Math.max(14,cw*ce.v/10),14,7); c.fill(); } });
     mcl.forEach((t,i)=>txt(t,92,y+top+4*RH+28+i*32,23,MUTED,'400','left','italic'));
     y += gh + (multi?18:26); });
+
+  // attendance (sessions attended ÷ total sessions this month)
+  if (att && att.total) {
+    const asOf = attAsOfLabel(att, rpMonthKey(r));
+    y = sec('📅 Attendance' + (asOf ? '  ('+asOf+')' : ''), y+18) + 12;
+    const ah = 196; card(60,y,960,ah);
+    [['🗓️','Total sessions',att.total,INK],['✅','Attended',att.attended,'#1f9d63'],['❌','Absent',att.absent,att.absent?'#e5484d':MUTED]].forEach((ce,i) => {
+      const cx = 92 + i*300; txt(ce[0]+'  '+ce[1],cx,y+48,23,MUTED,'600'); txt(String(ce[2]),cx,y+104,54,ce[3],'800'); });
+    const pc = Math.max(0, Math.min(100, att.pct||0)), pcol = tone(pc/10);
+    txt('Attendance rate',92,y+148,23,INK,'700'); txt(pc.toFixed(1)+'%',988,y+152,34,pcol,'800','right');
+    c.fillStyle='#e9efe9'; rr(92,y+162,896,16,8); c.fill();
+    if (pc>0) { c.fillStyle=pcol; rr(92,y+162,Math.max(16,896*pc/100),16,8); c.fill(); }
+    y += ah + 26;
+  }
 
   // teacher note
   if (p.comment) {
@@ -7315,7 +7634,9 @@ const reviewReport = async (rid, status) => {
     await sbFetch(`monthly_reports?id=eq.${rid}`, {
       method: 'PATCH',
       headers:{'Prefer':'return=minimal'},
-      body: JSON.stringify({status, admin_note:note, reviewed_at:new Date().toISOString()})
+      body: JSON.stringify(await (async () => { const body = {status, admin_note:note, reviewed_at:new Date().toISOString()};
+        if (status==='approved') { const rep0 = (reportsCache||[]).find(x=>x.id===rid); if (rep0) { try { body.progress = await attAttachToProgress(rep0); } catch(e) {} } }
+        return body; })())
     });
     reportsCache = null;
     notify(status==='approved'?'✅ Report approved':'❌ Report rejected', status==='approved');
@@ -7781,6 +8102,7 @@ const afterSalarySent = (mode, rows) => {
 };
 
 const sendSalaryToReminders = async (tid, mode) => {
+  await attPrepSalary(mode);
   const built = buildSalaryNotifRow(tid, mode);
   if (!built) return notify('Teacher data not found', false);
   if (salaryInfoFor(tid, mode) && !confirm(`Salary for ${built.name} (${built.label}) was already sent. Send it again?`)) return;
@@ -7796,6 +8118,7 @@ const sendAllSalaries = async (mode) => {
   const todo = salaryTeacherList(mode).filter(t => !salaryInfoFor(t.id, mode));
   if (!todo.length) return;
   if (!confirm(`Send salary reports to ${todo.length} teacher(s) via Reminders?`)) return;
+  await attPrepSalary(mode);
   const built = todo.map(t => buildSalaryNotifRow(t.id, mode)).filter(Boolean);
   try {
     await sbFetch('notifications', { method: 'POST', body: JSON.stringify(built.map(b => b.row)) });
@@ -8000,6 +8323,7 @@ const loadStudentReports = async () => {
           <div class="flex1"><div class="bold f15">${_esc(r.month_label)}${r._sep?` · 👤 ${_esc(r.student_name)}`:''}</div><div class="f12 muted">👨‍🏫 ${_esc(r.teacher_name)}</div>
             ${d===null?'':`<div class="f12 ${d>=0?'green':'red'}" style="margin-top:2px">${d>=0?'↑':'↓'} ${Math.abs(d).toFixed(1)} vs last month</div>`}</div>
         </div>
+        ${attStudentBlockHTML(p.attendance, rpMonthKey(r))}
         <button class="dl-btn gold" style="margin-bottom:12px" onclick="rcOpen('${r.id}'${r._sep?','+r._mi:''})">🖼️ Save report card as image</button>
         <div class="f12 muted mb6">📈 Progress</div>
         ${rpProgressLines(p).map(l=>`<div class="f13">${_esc(l)}</div>`).join('')}
