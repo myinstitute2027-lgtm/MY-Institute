@@ -800,8 +800,8 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
       <div class="f18 bold">✅ Attendance Log</div>
       <button class="btn-ghost" onclick="loadAttendance(true)">🔄 Refresh</button>
     </div>
-    <div id="missed-panel"></div>
     <div id="attendance-content"></div>
+    <div id="missed-panel" style="margin-top:20px"></div>
   </div>
 
   <!-- TEACHER: MY STUDENTS (names only) -->
@@ -4089,7 +4089,7 @@ const attLoadDecisions = async force => {
 };
 const attDecForMonth = (decs, monthKey) => { const b = attMonthInfo(monthKey); return b ? (decs||[]).filter(d => d.date >= b.from && d.date <= b.to) : []; };
 const attBuildIndex = (rows, decs) => {
-  const byStu = {}, held = {}, miss = {};
+  const byStu = {}, held = {}, miss = {}, cancelT = {}, cancelS = {};
   const ent = sid => byStu[sid] || (byStu[sid] = { P:new Set(), A:new Set() });
   const tOf = (sid, tid) => tid || (students.find(x=>x.id===sid)||{}).teacherId;
   rows.forEach(r => {
@@ -4103,15 +4103,18 @@ const attBuildIndex = (rows, decs) => {
     const sid = d.student_id, day = d.date, tid = tOf(sid, d.teacher_id);
     if (d.decision === 'student') { ent(sid).A.add(day); if (tid) (held[tid] || (held[tid] = new Set())).add(sid+'|'+day); }   // teacher was there, student wasn't
     else if (d.decision === 'teacher' && tid) (miss[tid] || (miss[tid] = new Set())).add(sid+'|'+day);                        // teacher missed it
-    // 'cancelled' → simply not counted for anyone
+    else if (d.decision === 'cancel_teacher' && tid) (cancelT[tid] || (cancelT[tid] = new Set())).add(sid+'|'+day);           // teacher cancelled
+    else if (d.decision === 'cancel_student') (cancelS[sid] || (cancelS[sid] = new Set())).add(day);                            // student cancelled
+    // 'cancel_admin' (and the legacy 'cancelled') → institute cancelled: not counted for anyone
   });
   Object.values(byStu).forEach(e => e.P.forEach(d => e.A.delete(d)));   // a day with a present record counts as present
-  return { byStu, held, miss };
+  return { byStu, held, miss, cancelT, cancelS };
 };
 // ── Students ──
 const attStudentFromIndex = (idx, sid) => {
   const e = idx.byStu[sid], P = e ? e.P.size : 0, A = e ? e.A.size : 0, total = P + A;
-  return { total, attended:P, absent:A, pct: total ? Math.round(P/total*1000)/10 : 0 };
+  const cs = e ? [...(idx.cancelS[sid]||[])].filter(d => !e.P.has(d) && !e.A.has(d)).length : (idx.cancelS[sid] ? idx.cancelS[sid].size : 0);
+  return { total, attended:P, absent:A, cancelledByStudent: cs, pct: total ? Math.round(P/total*1000)/10 : 0 };
 };
 const attStudentStats = async (sid, monthKey) => {
   if (!sid || !attMonthInfo(monthKey)) return null;
@@ -4151,7 +4154,8 @@ const attPendingFrom = (due, idx, decs) => {
 const attTeacherFrom = (idx, tid, pending) => {
   const held = idx.held[tid] || new Set(), miss = idx.miss[tid] || new Set();
   const missed = [...miss].filter(k => !held.has(k)).length, h = held.size, total = h + missed;
-  return { total, held: h, missed, pending: pending || 0, pct: total ? Math.round(h/total*1000)/10 : 0 };
+  const cancelledByTeacher = [...(idx.cancelT[tid]||[])].filter(k => !held.has(k)).length;
+  return { total, held: h, missed, cancelledByTeacher, pending: pending || 0, pct: total ? Math.round(h/total*1000)/10 : 0 };
 };
 const ATT_T = {};   // monthKey -> { at, byTeacher }
 const attPrime = async (monthKey, force, ttl) => {
@@ -4181,17 +4185,19 @@ const attLines = (a, suffix) => (a && a.total) ? [
   '  Total Sessions : '+a.total,
   '  Attended       : '+a.held,
   '  Missed         : '+a.missed,
+  ...(a.cancelledByTeacher ? ['  Cancelled (you): '+a.cancelledByTeacher] : []),
   '  Attendance     : '+a.pct+'%',
   ''] : [];
 const attAsOfLabel = (a, mk) => { if (!a || !a.asOf) return ''; const b = attMonthInfo(mk); if (!b) return ''; const d = dayKeyOf(a.asOf); return (d >= b.from && d < b.to) ? 'up to '+d : ''; };
-const attMsgLines = (a, mk) => (a && a.total) ? ['', `📅 Attendance: ${a.attended}/${a.total} sessions (${a.pct}%)${a.absent?' · '+a.absent+' absent':''}${attAsOfLabel(a,mk)?' · '+attAsOfLabel(a,mk):''}`] : [];
+const attMsgLines = (a, mk) => (a && a.total) ? ['', `📅 Attendance: ${a.attended}/${a.total} sessions (${a.pct}%)${a.absent?' · '+a.absent+' absent':''}${a.cancelledByStudent?' · '+a.cancelledByStudent+' cancelled by student':''}${attAsOfLabel(a,mk)?' · '+attAsOfLabel(a,mk):''}`] : [];
 const attStudentBlockHTML = (a, mk) => (a && a.total) ? `<div class="f12 muted mb6">📅 Attendance${attAsOfLabel(a,mk)?' <span class="muted">('+attAsOfLabel(a,mk)+')</span>':''}</div>
-  <div class="f13 mb12"><b>${a.attended}</b> / ${a.total} sessions · <b class="${a.pct>=90?'green':a.pct>=75?'gold':'red'}">${a.pct}%</b>${a.absent?` · <span class="red">${a.absent} absent</span>`:''}</div>` : '';
+  <div class="f13 mb12"><b>${a.attended}</b> / ${a.total} sessions · <b class="${a.pct>=90?'green':a.pct>=75?'gold':'red'}">${a.pct}%</b>${a.absent?` · <span class="red">${a.absent} absent</span>`:''}${a.cancelledByStudent?` · <span class="muted">${a.cancelledByStudent} cancelled by student</span>`:''}</div>` : '';
 const attMySalaryHTML = a => (a && a.total) ? `<div class="card mt16">
   <div class="f12 muted mb12" style="text-transform:uppercase;letter-spacing:.5px">Attendance (to date)</div>
   <div class="salary-row"><span class="muted">Total sessions</span><span class="bold">${a.total}</span></div>
   <div class="salary-row"><span class="muted">Attended</span><span class="bold green">${a.held}</span></div>
   <div class="salary-row"><span class="muted">Missed</span><span class="bold ${a.missed?'red':''}">${a.missed}</span></div>
+  ${a.cancelledByTeacher?`<div class="salary-row"><span class="muted">Cancelled by you</span><span class="bold">${a.cancelledByTeacher}</span></div>`:''}
   <div class="salary-row" style="border-bottom:none"><span class="bold">Attendance rate</span><span class="bold gold">${a.pct}%</span></div></div>` : '';
 const attMySalaryPaint = () => {
   const el = document.getElementById('mysalary-content'), mk = currentMonthKey();
@@ -4227,9 +4233,10 @@ const attPrepSalary = async mode => {
 // Lists scheduled sessions that are over but have no attendance record. The admin decides who missed it.
 // Purely statistical: nothing here changes student hours, balances or teacher salary.
 const attMS = { mk: null, data: null, at: 0, busy: false };
-const attDecLabel = { student:'🧑‍🎓 Student absent', teacher:'👨‍🏫 Teacher absent', cancelled:'🚫 Cancelled' };
+const attDecLabel = { student:'🧑‍🎓 الطالب غاب', teacher:'👨‍🏫 المعلم غاب', cancel_student:'🚫 الطالب لغى', cancel_teacher:'🚫 المعلم لغى', cancel_admin:'🏛️ الإدارة لغت', cancelled:'🏛️ الإدارة لغت' };
+const ATT_DEC_BTNS = ['student','teacher','cancel_student','cancel_teacher','cancel_admin'];
 const attMissedMonths = () => { const d = new Date(), cur = currentMonthKey(), p = new Date(d.getFullYear(), d.getMonth()-1, 1);
-  return [{ k: cur, l: 'This month' }, { k: `${p.getFullYear()}-${p.getMonth()+1}`, l: 'Last month' }]; };
+  return [{ k: cur, l: 'هذا الشهر' }, { k: `${p.getFullYear()}-${p.getMonth()+1}`, l: 'الشهر السابق' }]; };
 const attMissedSetMonth = k => { attMS.mk = k; attMS.data = null; attMissedRender(true); };
 const attMissedLoad = async mk => {
   if (sremCache === null) { try { await loadSchedReminders(); } catch(e) {} }
@@ -4244,7 +4251,7 @@ const attMissedRender = async force => {
   if (!force && attMS.data && Date.now() - attMS.at < 60000) { attMissedPaint(); return; }
   if (attMS.busy) return;
   attMS.busy = true;
-  if (!attMS.data) box.innerHTML = '<div class="card muted" style="text-align:center;padding:20px">Checking missed sessions…</div>';
+  if (!attMS.data) box.innerHTML = '<div class="card muted" style="text-align:center;padding:20px">جاري فحص الحصص الفايتة…</div>';
   try { attMS.data = await attMissedLoad(mk); attMS.at = Date.now(); }
   catch(e) { box.innerHTML = `<div class="card" style="color:var(--red)">⚠️ ${_esc(e.message)}</div>`; attMS.busy = false; return; }
   attMS.busy = false;
@@ -4259,23 +4266,21 @@ const attMissedPaint = () => {
   const dayKeys = Object.keys(days).sort().reverse();
   const row = x => `<div class="salary-row" style="flex-wrap:wrap;gap:8px">
       <div><span class="bold">${_esc(sName(x.sid))}</span> <span class="muted f12">· 👨‍🏫 ${_esc(tName(x.tid))} · ${fmt12(x.start)}</span></div>
-      <div class="flex gap8 flex-wrap">
-        <button class="btn-ghost" style="font-size:12px;padding:5px 10px" onclick="attDecide('${_esc(x.sid)}','${x.dk}','student')">${attDecLabel.student}</button>
-        <button class="btn-ghost" style="font-size:12px;padding:5px 10px" onclick="attDecide('${_esc(x.sid)}','${x.dk}','teacher')">${attDecLabel.teacher}</button>
-        <button class="btn-ghost" style="font-size:12px;padding:5px 10px" onclick="attDecide('${_esc(x.sid)}','${x.dk}','cancelled')">${attDecLabel.cancelled}</button>
-      </div></div>`;
+      <div class="flex gap8 flex-wrap">${ATT_DEC_BTNS.map(k => `<button class="btn-ghost" style="font-size:12px;padding:5px 10px" onclick="attDecide('${_esc(x.sid)}','${x.dk}','${k}')">${attDecLabel[k]}</button>`).join('')}</div></div>`;
   const todayN = (days[todayKey]||[]).length;
-  const decHTML = decided.length ? `<details style="margin-top:12px"><summary class="f13 muted" style="cursor:pointer">✔️ Decided (${decided.length})</summary>
+  const cnt = k => decided.filter(d => (d.decision==='cancelled' ? 'cancel_admin' : d.decision) === k).length;
+  const sumHTML = decided.length ? `<div class="flex gap8 flex-wrap" style="margin-top:12px">${ATT_DEC_BTNS.filter(k => cnt(k)).map(k => `<span class="badge badge-blue">${attDecLabel[k]} · ${cnt(k)}</span>`).join('')}</div>` : '';
+  const decHTML = decided.length ? `${sumHTML}<details style="margin-top:8px"><summary class="f13 muted" style="cursor:pointer">✔️ تم حسمها (${decided.length})</summary>
     ${decided.map(d => `<div class="salary-row"><span>${_esc(sName(d.student_id))} <span class="muted f12">· ${d.date} · ${attDecLabel[d.decision]||''}</span></span>
-      <button class="btn-ghost" style="font-size:12px;padding:4px 10px" onclick="attUndoDecision('${_esc(d.key)}')">↩️ Undo</button></div>`).join('')}</details>` : '';
+      <button class="btn-ghost" style="font-size:12px;padding:4px 10px" onclick="attUndoDecision('${_esc(d.key)}')">↩️ تراجع</button></div>`).join('')}</details>` : '';
   box.innerHTML = `<div class="card mb16" style="border-color:${pending.length?'var(--gold)':'var(--border)'}">
     <div class="flex justify-between items-center flex-wrap gap8 mb8">
-      <div class="bold ${pending.length?'gold':''}">⏳ Missed sessions awaiting your decision (${pending.length})${todayN?` · today: ${todayN}`:''}</div>
+      <div class="bold ${pending.length?'gold':''}">⏳ حصص فايتة في انتظار قرارك (${pending.length})${todayN?` · اليوم: ${todayN}`:''}</div>
       <select style="width:auto" onchange="attMissedSetMonth(this.value)">${attMissedMonths().map(o=>`<option value="${o.k}" ${o.k===attMS.mk?'selected':''}>${o.l}</option>`).join('')}</select>
     </div>
-    <div class="f12 muted mb8">Statistics only — nothing here changes student hours or teacher salary. Undecided sessions are left out of everyone's attendance rate.</div>
-    ${dayKeys.length ? dayKeys.map(dk => `<div class="f12 muted" style="margin:10px 0 2px">${dk===todayKey?'📅 Today':'📅 '+dk}</div>${days[dk].sort((a,b)=>timeToMins(a.start)-timeToMins(b.start)).map(row).join('')}`).join('')
-      : '<div class="muted f13" style="padding:8px 0">✅ No missed sessions waiting for a decision.</div>'}
+    <div class="f12 muted mb8">إحصائيات فقط — لا تؤثر على ساعات الطالب ولا على راتب المعلم. الحصص التي لم تُحسم لا تدخل في نسبة أحد. غياب الطالب يُحسب عليه، وغياب المعلم يُحسب عليه، أما الإلغاء (من أي طرف) فيُسجَّل ولا يدخل في النسبة.</div>
+    ${dayKeys.length ? dayKeys.map(dk => `<div class="f12 muted" style="margin:10px 0 2px">${dk===todayKey?'📅 اليوم':'📅 '+dk}</div>${days[dk].sort((a,b)=>timeToMins(a.start)-timeToMins(b.start)).map(row).join('')}`).join('')
+      : '<div class="muted f13" style="padding:8px 0">✅ لا توجد حصص فايتة في انتظار قرار.</div>'}
     ${decHTML}</div>`;
 };
 const attDecide = async (sid, dk, decision) => {
@@ -4295,7 +4300,7 @@ const attUndoDecision = async key => {
   try {
     await sbFetch(`settings?key=eq.${encodeURIComponent(key)}`, { method:'DELETE' });
     attDecCache = null; Object.keys(ATT_T).forEach(k => delete ATT_T[k]);
-    notify('↩️ Decision removed'); attMissedRender(true);
+    notify('↩️ تم التراجع عن القرار'); attMissedRender(true);
   } catch(e) { notify('⚠️ ' + e.message, false); }
 };
 // ── Monthly student report: attach attendance to a report's progress JSON ──
@@ -7246,13 +7251,14 @@ const rcRender = async (r, prev, promoOverride, promoIdx) => {
   if (att && att.total) {
     const asOf = attAsOfLabel(att, rpMonthKey(r));
     y = sec('📅 Attendance' + (asOf ? '  ('+asOf+')' : ''), y+18) + 12;
-    const ah = 196; card(60,y,960,ah);
+    const ah = att.cancelledByStudent ? 226 : 196; card(60,y,960,ah);
     [['🗓️','Total sessions',att.total,INK],['✅','Attended',att.attended,'#1f9d63'],['❌','Absent',att.absent,att.absent?'#e5484d':MUTED]].forEach((ce,i) => {
       const cx = 92 + i*300; txt(ce[0]+'  '+ce[1],cx,y+48,23,MUTED,'600'); txt(String(ce[2]),cx,y+104,54,ce[3],'800'); });
     const pc = Math.max(0, Math.min(100, att.pct||0)), pcol = tone(pc/10);
     txt('Attendance rate',92,y+148,23,INK,'700'); txt(pc.toFixed(1)+'%',988,y+152,34,pcol,'800','right');
     c.fillStyle='#e9efe9'; rr(92,y+162,896,16,8); c.fill();
     if (pc>0) { c.fillStyle=pcol; rr(92,y+162,Math.max(16,896*pc/100),16,8); c.fill(); }
+    if (att.cancelledByStudent) txt('Cancelled by student: '+att.cancelledByStudent,92,y+208,21,MUTED,'600');
     y += ah + 26;
   }
 
