@@ -4216,8 +4216,22 @@ const attLines = (a, suffix) => (a && a.total) ? [
   '  Attendance     : '+a.pct+'%',
   ''] : [];
 const attAsOfLabel = (a, mk) => { if (!a || !a.asOf) return ''; const b = attMonthInfo(mk); if (!b) return ''; const d = dayKeyOf(a.asOf); return (d >= b.from && d < b.to) ? 'up to '+d : ''; };
-const attMsgLines = (a, mk) => (a && a.total) ? ['', `📅 Attendance: ${a.attended}/${a.total} sessions (${a.pct}%)${a.absent?' · '+a.absent+' absent':''}${a.cancelledByStudent?' · '+a.cancelledByStudent+' cancelled by student':''}${attAsOfLabel(a,mk)?' · '+attAsOfLabel(a,mk):''}`] : [];
-const attStudentBlockHTML = (a, mk) => (a && a.total) ? `<div class="f12 muted mb6">📅 Attendance${attAsOfLabel(a,mk)?' <span class="muted">('+attAsOfLabel(a,mk)+')</span>':''}</div>
+// ── Automatic attendance in STUDENT monthly reports: hidden before Dec 2026; from Dec 2026 it is calculated by the system
+//    and replaces the teacher's manual "Attendance" grade. (Older reports keep whatever they already have.)
+const ATT_AUTO_FROM = 202612;
+const attAutoOn = mk => rpMonthNum(mk) >= ATT_AUTO_FROM;
+const attGradeFromStats = a => (a && a.total) ? Math.round(a.pct) / 10 : undefined;   // 0–10 scale, 1 decimal
+// Re-computes the automatic attendance grade (only for reports flagged autoAtt) from fresh stats in progress.attendance.
+// Returns the new main grades object, or null when the report is not an auto-attendance report.
+const attSyncGrades = (grades, P) => {
+  if (!grades || !grades.autoAtt || !P) return null;
+  const put = (g, a) => { const o = { ...(g||{}), autoAtt: true }, v = attGradeFromStats(a); if (v === undefined) delete o.attendance; else o.attendance = v; return o; };
+  const main = put(grades, P.attendance);
+  if (Array.isArray(P.members) && P.members.length > 1) P.members = P.members.map((m,i) => i ? { ...m, grades: put(m.grades, m.attendance) } : { ...m, grades: main });
+  return main;
+};
+const attMsgLines = (a, mk) => (a && a.total && attAutoOn(mk)) ? ['', `📅 Attendance: ${a.attended}/${a.total} sessions (${a.pct}%)${a.absent?' · '+a.absent+' absent':''}${a.cancelledByStudent?' · '+a.cancelledByStudent+' cancelled by student':''}${attAsOfLabel(a,mk)?' · '+attAsOfLabel(a,mk):''}`] : [];
+const attStudentBlockHTML = (a, mk) => (a && a.total && attAutoOn(mk)) ? `<div class="f12 muted mb6">📅 Attendance${attAsOfLabel(a,mk)?' <span class="muted">('+attAsOfLabel(a,mk)+')</span>':''}</div>
   <div class="f13 mb12"><b>${a.attended}</b> / ${a.total} sessions · <b class="${a.pct>=90?'green':a.pct>=75?'gold':'red'}">${a.pct}%</b>${a.absent?` · <span class="red">${a.absent} absent</span>`:''}${a.cancelledByStudent?` · <span class="muted">${a.cancelledByStudent} cancelled by student</span>`:''}</div>` : '';
 const attMySalaryHTML = a => (a && a.total) ? `<div class="card mt16">
   <div class="f12 muted mb12" style="text-transform:uppercase;letter-spacing:.5px">Attendance (to date)</div>
@@ -6657,12 +6671,15 @@ const RP_PICK  = {};   // sid -> {n, sep, mode}      being chosen right now ('st
 const rpPf = i => i ? `x${i}-` : '';   // id prefix: '' for the first student, 'x1-', 'x2-'… for the others
 const rpNameInput = (sid, i, m) => `<input class="rp-nm" id="rp-${sid}-${rpPf(i)}name" data-rp="1" value="${_esc(m.name||'')}" placeholder="اسم الطالب ${i+1} · Student ${i+1} name *"/>`;
 const rpAvgBadge = (sid, i) => `<span id="rp-${sid}-${rpPf(i)}avg" class="badge badge-amber">Avg —</span>`;
+const GRADE_KEYS_MANUAL = GRADE_KEYS.filter(k => k !== 'attendance');   // what the teacher grades by hand from Dec 2026
+const rpAutoMonth = () => attAutoOn(currentMonthKey());
 const rpGradesGrid = (sid, i, m) => { const pf = rpPf(i);
   const noEx = !!m.grades?.noExam;
   const examCell = `<div class="form-group" style="margin:0"><label class="label">${RP_GRADE_LABELS.exam}</label>
     <input id="rp-${sid}-${pf}g-exam" data-rp="1" type="number" min="0" max="10" step="0.5" placeholder="0-10" value="${noEx||m.grades?.exam===undefined||m.grades?.exam===null?'':_esc(m.grades.exam)}" ${noEx?'disabled':''}/>
     <label class="f12 muted" style="display:flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer"><input type="checkbox" id="rp-${sid}-${pf}g-noexam" data-rp="1" style="width:auto;margin:0;padding:0;accent-color:var(--gold)" ${noEx?'checked':''} onchange="rpToggleExam('${sid}','${pf}')"/> لا يوجد امتحان هذا الشهر · No exam this month</label></div>`;
-  return `<div class="rp-grid3">${GRADE_KEYS.map(k=>rpGrade(sid,k,m.grades?.[k],pf)).join('')}${examCell}</div>`; };
+  const autoNote = rpAutoMonth() ? `<div class="f12 muted" style="grid-column:1/-1">📅 درجة الحضور بيحسبها النظام تلقائيًا من سجل الحصص · Attendance is calculated automatically by the system</div>` : '';
+  return `<div class="rp-grid3">${(rpAutoMonth()?GRADE_KEYS_MANUAL:GRADE_KEYS).map(k=>rpGrade(sid,k,m.grades?.[k],pf)).join('')}${examCell}${autoNote}</div>`; };
 // "No exam this month": disables the exam box (and empties it) so no made-up grade is saved
 const rpSyncExam = (sid,pf) => { const cb = rpEl(sid,pf+'g-noexam'), inp = rpEl(sid,pf+'g-exam'); if (!cb || !inp) return; inp.disabled = cb.checked; if (cb.checked) inp.value = ''; };
 const rpToggleExam = (sid,pf) => rpSyncExam(sid,pf);
@@ -6888,7 +6905,8 @@ const rpCollect = sid => {
   idxs.forEach(i => { const pf = i ? `x${i}-` : '', gr = {};
     const noExam = !!rpEl(sid,pf+'g-noexam')?.checked;
     if (noExam) gr.noExam = true;
-    [...GRADE_KEYS,'exam'].forEach(k => {
+    if (rpAutoMonth()) gr.autoAtt = true;   // attendance grade is added by the system, not typed by the teacher
+    [...(rpAutoMonth()?GRADE_KEYS_MANUAL:GRADE_KEYS),'exam'].forEach(k => {
       if (k==='exam' && noExam) return;   // no exam this month: nothing is required or saved for it
       const raw = val(pf+'g-'+k), n = parseFloat(raw);
       if (raw === '' || isNaN(n) || n < 0 || n > 10) missing.push(`rp-${sid}-${pf}g-${k}`);
@@ -7067,7 +7085,7 @@ const submitStudentReport = async sid => {
   btn.disabled = true;
   try {
     let saved;
-    try { data.progress = await attAttachToProgress({ student_id: sid, month_key: currentMonthKey(), created_at: new Date().toISOString(), progress: data.progress }); } catch(e) { /* non-fatal: report still saves */ }
+    try { data.progress = await attAttachToProgress({ student_id: sid, month_key: currentMonthKey(), created_at: new Date().toISOString(), progress: data.progress }); const gs = attSyncGrades(data.grades, data.progress); if (gs) data.grades = gs; } catch(e) { /* non-fatal: report still saves */ }
     if (existing) {
       // Edit: goes back to "pending" so the admin sees the change / re-approves.
       const patch = {
@@ -7173,7 +7191,9 @@ const rpMonthKey = r => { if (r.month_key) return r.month_key; const d=new Date(
 const rpMonthNum = k => { const [y,m]=String(k).split('-').map(Number); return (y||0)*100+(m||0); };
 const RP_ARCH = { all:false, months:{} };   // remembers which archive sections are open across re-renders
 const rpKeys = [...GRADE_KEYS,'exam'];
-const rpKeysFor = g => g?.noExam ? GRADE_KEYS : rpKeys;   // reports flagged "no exam this month" leave the exam out everywhere
+const rpKeysFor = g => { let ks = g?.noExam ? GRADE_KEYS : rpKeys;
+  if (g?.autoAtt && (g.attendance === undefined || g.attendance === null)) ks = ks.filter(k => k !== 'attendance');   // no sessions logged → left out of the average
+  return ks; };   // reports flagged "no exam this month" leave the exam out everywhere
 const rpGAvg = g => { const ks = rpKeysFor(g); return ks.reduce((a,x)=>a+(parseFloat(g?.[x])||0),0)/ks.length; };
 // A report normally has one student; with progress.members it holds several (siblings) with separate grades
 const rpMembers = r => { const m = r?.progress?.members; return Array.isArray(m) && m.length>1 ? m : [{ name:r?.student_name||'', grades:r?.grades||{}, comment:'' }]; };
@@ -7221,7 +7241,7 @@ const approveAllReports = async () => {
     await Promise.all(ids.map(async rid => {
       const body = { status:'approved', admin_note:'', reviewed_at:nowIso };
       const rep0 = reportsCache.find(x=>x.id===rid);
-      if (rep0) { try { body.progress = await attAttachToProgress(rep0); } catch(e) {} }
+      if (rep0) { try { body.progress = await attAttachToProgress(rep0); const gs = attSyncGrades(rep0.grades, body.progress); if (gs) body.grades = gs; } catch(e) {} }
       return sbFetch(`monthly_reports?id=eq.${encodeURIComponent(rid)}`, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify(body) });
     }));
     reportsCache = null; notify(`✅ ${ids.length} reports approved`); logAction('Approved reports in bulk', ids.length+' reports'); loadReports(true);
@@ -7362,7 +7382,7 @@ const rcRender = async (r, prev, promoOverride, promoIdx) => {
     y += gh + (multi?18:26); });
 
   // attendance (sessions attended ÷ total sessions this month)
-  if (att && att.total) {
+  if (att && att.total && attAutoOn(rpMonthKey(r))) {
     const asOf = attAsOfLabel(att, rpMonthKey(r));
     y = sec('📅 Attendance' + (asOf ? '  ('+asOf+')' : ''), y+18) + 12;
     const ah = att.cancelledByStudent ? 226 : 196; card(60,y,960,ah);
@@ -7814,7 +7834,7 @@ const reviewReport = async (rid, status) => {
       method: 'PATCH',
       headers:{'Prefer':'return=minimal'},
       body: JSON.stringify(await (async () => { const body = {status, admin_note:note, reviewed_at:new Date().toISOString()};
-        if (status==='approved') { const rep0 = (reportsCache||[]).find(x=>x.id===rid); if (rep0) { try { body.progress = await attAttachToProgress(rep0); } catch(e) {} } }
+        if (status==='approved') { const rep0 = (reportsCache||[]).find(x=>x.id===rid); if (rep0) { try { body.progress = await attAttachToProgress(rep0); const gs = attSyncGrades(rep0.grades, body.progress); if (gs) body.grades = gs; } catch(e) {} } }
         return body; })())
     });
     reportsCache = null;
