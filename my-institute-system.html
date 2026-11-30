@@ -7540,6 +7540,63 @@ const dlCard = async id => {
 };
 
 // ── Admin: Reports review ─────────────────────────────────────────────────────
+// ── Admin: students whose report for THIS month is still missing, grouped by teacher ──
+const rpMissingGroups = () => {
+  const done = new Set((reportsCache||[]).filter(r=>rpMonthKey(r)===currentMonthKey()).map(r=>r.student_id));
+  const groups = {};
+  students.filter(s=>isActiveStudent(s) && !done.has(s.id)).forEach(s => { (groups[s.teacherId||''] = groups[s.teacherId||''] || []).push(s); });
+  return Object.entries(groups).map(([tid,list]) => ({ tid, name:(teachers.find(x=>x.id===tid)||{}).name || 'No teacher assigned', list:list.sort((a,b)=>a.name.localeCompare(b.name)) }))
+    .sort((a,b)=>b.list.length-a.list.length || a.name.localeCompare(b.name));
+};
+const rpMissingMsg = g => [`السلام عليكم أستاذ/ة ${g.name} 🌿`,
+  `برجاء إرسال التقارير الشهرية (${currentMonthLabel()}) للطلاب التالية أسماؤهم:`, '',
+  ...g.list.map((s,i)=>`${i+1}. ${s.name}`), '', 'جزاكم الله خيرًا 💛', `— ${INSTITUTE_NAME}`].join('\n');
+const rpRemindRow = g => ({ id: uid(), from_name: currentUser.displayName, to_teacher_id: g.tid, message: rpMissingMsg(g), created_at: new Date().toISOString(), read_at: null });
+const rpRemindTeacher = async tid => {
+  const g = rpMissingGroups().find(x=>x.tid===tid);
+  if (!g || !tid) return notify('No pending reports for this teacher', false);
+  try {
+    await sbFetch('notifications', { method:'POST', body: JSON.stringify([rpRemindRow(g)]) });
+    notifsCache = null;
+    logAction('Sent missing-reports reminder', `${g.name} · ${g.list.length} students`);
+    notify(`✅ Reminder sent to ${g.name}`);
+  } catch(e) { notify('⚠️ '+e.message, false); }
+};
+const rpRemindAllMissing = async () => {
+  const gs = rpMissingGroups().filter(g=>g.tid && (!RPF.t || g.name===RPF.t));
+  if (!gs.length || !confirm(`Send a reminder to ${gs.length} teacher(s) about their missing reports?`)) return;
+  try {
+    await sbFetch('notifications', { method:'POST', body: JSON.stringify(gs.map(rpRemindRow)) });
+    notifsCache = null;
+    logAction('Sent missing-reports reminders', `${gs.length} teachers`);
+    notify(`✅ Reminder sent to ${gs.length} teacher(s)`);
+  } catch(e) { notify('⚠️ '+e.message, false); }
+};
+const rpCopyMissing = async tid => {
+  const g = rpMissingGroups().find(x=>x.tid===tid); if (!g) return;
+  (await copyText(rpMissingMsg(g))) ? notify('Message copied ✓') : notify('Could not copy automatically', false);
+};
+const rpMissingHTML = () => {
+  if (RPF.s) return '';
+  const gs = rpMissingGroups().filter(g=>!RPF.t || g.name===RPF.t);
+  const total = gs.reduce((a,g)=>a+g.list.length,0);
+  if (!total) return `<div class="card mb12" style="border-color:var(--green)"><span class="green bold">✅ كل الطلاب اتعمل تقريرهم لهذا الشهر · All reports submitted</span></div>`;
+  const remindable = gs.filter(g=>g.tid).length;
+  return `<details class="rm-card rejected" open style="margin-bottom:14px">
+    <summary class="rm-sum">
+      <div class="rm-who"><div class="bold f14">⚠️ لم يتم عمل تقريرهم بعد · Reports not submitted yet</div>
+      <div class="f12 muted">${total} طالب · ${gs.length} معلم</div></div>
+      ${remindable?`<button type="button" class="btn-gold rm-quick" onclick="event.preventDefault();event.stopPropagation();rpRemindAllMissing()">🔔 Remind all teachers (${remindable})</button>`:''}
+    </summary>
+    <div class="rm-body">${gs.map(g=>`<div class="rm-mem">
+      <div class="rm-mem-h">👨‍🏫 ${_esc(g.name)} <span class="badge badge-red">${g.list.length}</span></div>
+      <div class="f13" style="line-height:1.9">${g.list.map(s=>_esc(s.name)).join(' · ')}</div>
+      <div class="dl-actions">
+        ${g.tid?`<button class="dl-btn gold" onclick="rpRemindTeacher('${g.tid}')">🔔 Send reminder in app</button>`:''}
+        <button class="dl-btn" onclick="rpCopyMissing('${g.tid}')">📋 Copy message (WhatsApp)</button>
+      </div></div>`).join('')}</div></details>`;
+};
+
 const loadReports = async (forceRefresh=false) => {
   try { await _loadReportsImpl(forceRefresh); }
   catch(e) {
@@ -7559,7 +7616,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
     } catch(e) { el.innerHTML=`<div class="card" style="text-align:center;padding:40px;color:var(--red)">⚠️ ${e.message}</div>`; return; }
   }
 
-  if (!reportsCache.length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">No reports yet.</div>'; return; }
+  if (!reportsCache.length && !rpMissingGroups().length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">No reports yet.</div>'; return; }
 
   const teachersList = [...new Set(reportsCache.map(r=>r.teacher_name).filter(Boolean))].sort();
   const curKey = currentMonthKey();
@@ -7626,12 +7683,12 @@ const _loadReportsImpl = async (forceRefresh=false) => {
     </details>` : '';
 
   el.innerHTML = `<div class="f13 bold gold mb8">📅 ${_esc(currentMonthLabel())}</div>
-    <div class="dl-stats">${stat(cnt('pending'),'Pending',cnt('pending')?'gold':'')}${stat(cnt('approved'),'Approved','green')}${stat(cnt('rejected'),'Rejected',cnt('rejected')?'red':'')}${stat(curAll.length?(curAll.reduce((a,r)=>a+parseFloat(rpAvg(r)),0)/curAll.length).toFixed(1):'—','Avg grade')}</div>
+    <div class="dl-stats">${stat(cnt('pending'),'Pending',cnt('pending')?'gold':'')}${stat(cnt('approved'),'Approved','green')}${stat(cnt('rejected'),'Rejected',cnt('rejected')?'red':'')}${stat(rpMissingGroups().reduce((a,g)=>a+g.list.length,0),'Not submitted',rpMissingGroups().length?'red':'green')}${stat(curAll.length?(curAll.reduce((a,r)=>a+parseFloat(rpAvg(r)),0)/curAll.length).toFixed(1):'—','Avg grade')}</div>
     <div class="flex gap8 flex-wrap items-center mb12">
       <select style="width:auto" onchange="rpSetFilter('t',this.value)"><option value="">All teachers</option>${teachersList.map(t=>`<option ${RPF.t===t?'selected':''} value="${_esc(t)}">${_esc(t)}</option>`).join('')}</select>
       <select style="width:auto" onchange="rpSetFilter('s',this.value)">${[['','All statuses'],['pending','Pending'],['approved','Approved'],['rejected','Rejected']].map(([v,l])=>`<option value="${v}" ${RPF.s===v?'selected':''}>${l}</option>`).join('')}</select>
       ${pendInView?`<button class="btn-green" style="margin-inline-start:auto" onclick="approveAllReports()">✅ Approve all pending (${pendInView})</button>`:''}
-    </div>` + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + archHTML;
+    </div>` + rpMissingHTML() + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + archHTML;
 };
 
 const reviewReport = async (rid, status) => {
