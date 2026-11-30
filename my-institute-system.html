@@ -202,6 +202,10 @@ button:hover{opacity:.85}
 .dl-msg{margin-top:10px}.dl-msg summary{cursor:pointer;font-size:12px;color:var(--muted)}
 .dl-bubble{margin-top:8px;max-width:420px;background:#0b3d33;border:1px solid #14574a;border-radius:12px 12px 2px 12px;padding:10px 14px;font-size:13px;line-height:1.7;white-space:pre-wrap;color:#e6f4ef}
 .dl-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ie-star-row{display:flex;gap:2px;direction:ltr}
+button.ie-star{background:transparent;border:none;padding:0 3px;font-size:28px;line-height:1;color:var(--border);width:auto}
+button.ie-star.on{color:var(--gold)}
+.ie-cat{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)}
 .dl-btn{padding:5px 12px;font-size:12px;background:transparent;border:1px solid var(--border);color:var(--muted)}
 .dl-btn.gold{border-color:var(--gold);color:var(--gold)}.dl-btn.danger{border-color:var(--red-border);color:var(--red)}
 .dl-day{background:var(--surface);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden}
@@ -914,6 +918,13 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
       <div class="bold gold">📅 Time to submit monthly reports!</div>
       <div class="f12 muted mt4">It's past the 25th — please submit reports for all your students.</div>
     </div>
+    <details class="card mb16" id="ie-card">
+      <summary style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <span class="bold f14">🏛️ تقييم المعهد وإدارته · Rate the institute &amp; management <span class="muted f12" style="font-weight:400">(اختياري · optional)</span></span>
+        <span id="ie-badge"></span>
+      </summary>
+      <div id="ie-body" class="mt12"></div>
+    </details>
     <div class="srch-box">
       <span class="srch-ico">🔍</span>
       <input id="myreports-search" type="search" placeholder="🔎 ابحث عن طالب بالاسم... / Search student by name" autocomplete="off" oninput="stuSearch('myreports')"/>
@@ -6632,7 +6643,14 @@ const rpPf = i => i ? `x${i}-` : '';   // id prefix: '' for the first student, '
 const rpNameInput = (sid, i, m) => `<input class="rp-nm" id="rp-${sid}-${rpPf(i)}name" data-rp="1" value="${_esc(m.name||'')}" placeholder="اسم الطالب ${i+1} · Student ${i+1} name *"/>`;
 const rpAvgBadge = (sid, i) => `<span id="rp-${sid}-${rpPf(i)}avg" class="badge badge-amber">Avg —</span>`;
 const rpGradesGrid = (sid, i, m) => { const pf = rpPf(i);
-  return `<div class="rp-grid3">${GRADE_KEYS.map(k=>rpGrade(sid,k,m.grades?.[k],pf)).join('')}${rpGrade(sid,'exam',m.grades?.exam,pf)}</div>`; };
+  const noEx = !!m.grades?.noExam;
+  const examCell = `<div class="form-group" style="margin:0"><label class="label">${RP_GRADE_LABELS.exam}</label>
+    <input id="rp-${sid}-${pf}g-exam" data-rp="1" type="number" min="0" max="10" step="0.5" placeholder="0-10" value="${noEx||m.grades?.exam===undefined||m.grades?.exam===null?'':_esc(m.grades.exam)}" ${noEx?'disabled':''}/>
+    <label class="f12 muted" style="display:flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer"><input type="checkbox" id="rp-${sid}-${pf}g-noexam" data-rp="1" style="width:auto;margin:0;padding:0;accent-color:var(--gold)" ${noEx?'checked':''} onchange="rpToggleExam('${sid}','${pf}')"/> لا يوجد امتحان هذا الشهر · No exam this month</label></div>`;
+  return `<div class="rp-grid3">${GRADE_KEYS.map(k=>rpGrade(sid,k,m.grades?.[k],pf)).join('')}${examCell}</div>`; };
+// "No exam this month": disables the exam box (and empties it) so no made-up grade is saved
+const rpSyncExam = (sid,pf) => { const cb = rpEl(sid,pf+'g-noexam'), inp = rpEl(sid,pf+'g-exam'); if (!cb || !inp) return; inp.disabled = cb.checked; if (cb.checked) inp.value = ''; };
+const rpToggleExam = (sid,pf) => rpSyncExam(sid,pf);
 
 // ONE report (a single student, or several students sharing lessons + comment): names first → shared lessons → grades per student → shared comment
 const rpSharedHTML = (sid, mem, d) => { const multi = mem.length > 1;
@@ -6645,7 +6663,7 @@ const rpSharedHTML = (sid, mem, d) => { const multi = mem.length > 1;
       <div class="rp-mem-head">${multi?`<span class="rp-who bold f14" data-xi="${i}">👤 ${_esc(m.name||('Student '+(i+1)))}</span>`:'<span class="muted f13">Average</span>'}${rpAvgBadge(sid,i)}</div>
       ${rpGradesGrid(sid,i,m)}</div>`).join('')}</div>
     <div class="rp-sec">📝 Teacher's Comment *${multi?' <span class="f12 muted" style="font-weight:400">— shared by all students</span>':''}</div>
-    <textarea id="rp-${sid}-comment" data-rp="1" placeholder="Write your comments about the student's progress this month..." style="min-height:80px;resize:vertical">${_esc(d.comment)}</textarea>`; };
+    ${rpCmtTools(sid,'',!multi)}<textarea id="rp-${sid}-comment" data-rp="1" placeholder="Write your comments about the student's progress this month..." style="min-height:80px;resize:vertical">${_esc(d.comment)}</textarea>`; };
 
 // SEPARATE reports: every student is a complete block → name → own lessons → own grades → own comment
 const rpSepHTML = (sid, mem, d) => `<div id="rp-${sid}-members" class="rp-members" data-sep="1">${mem.map((m,i)=>{
@@ -6657,7 +6675,7 @@ const rpSepHTML = (sid, mem, d) => `<div id="rp-${sid}-members" class="rp-member
     <div class="rp-sec">📊 Grades (out of 10) *</div>
     ${rpGradesGrid(sid,i,m)}
     <div class="rp-sec">📝 Teacher's Comment *</div>
-    <textarea id="rp-${sid}-${rpPf(i)}comment" data-rp="1" placeholder="Note about this student's progress this month..." style="min-height:70px;resize:vertical">${_esc(i ? (m.comment||'') : d.comment)}</textarea>
+    ${rpCmtTools(sid,rpPf(i),true)}<textarea id="rp-${sid}-${rpPf(i)}comment" data-rp="1" placeholder="Note about this student's progress this month..." style="min-height:70px;resize:vertical">${_esc(i ? (m.comment||'') : d.comment)}</textarea>
   </div>`; }).join('')}</div>`;
 // Subjects + lesson ranges. pf = '' for the first student, 'x1-', 'x2-'… for the extra students of a separate report
 const rpProgHTML = (sid, pf, subs, q, ar, is) => {
@@ -6853,7 +6871,10 @@ const rpCollect = sid => {
   if (!idxs.length) idxs = [0];
   const multi = idxs.length > 1, sep = multi && document.getElementById(`rp-${sid}-members`)?.dataset.sep === '1', members = [];
   idxs.forEach(i => { const pf = i ? `x${i}-` : '', gr = {};
+    const noExam = !!rpEl(sid,pf+'g-noexam')?.checked;
+    if (noExam) gr.noExam = true;
     [...GRADE_KEYS,'exam'].forEach(k => {
+      if (k==='exam' && noExam) return;   // no exam this month: nothing is required or saved for it
       const raw = val(pf+'g-'+k), n = parseFloat(raw);
       if (raw === '' || isNaN(n) || n < 0 || n > 10) missing.push(`rp-${sid}-${pf}g-${k}`);
       else gr[k] = n;
@@ -6907,6 +6928,80 @@ document.addEventListener('change', e => {
   rpValidate(sid);
 });
 
+// ══ Comment helper: ready-made sentences + a guided English comment writer (works offline, no AI needed) ══
+const RP_CMT_PHRASES = [
+  { i:'🌟', l:'تشجيع',          t:"Masha'Allah, excellent effort this month — keep it up!" },
+  { i:'📈', l:'تحسّن ملحوظ',     t:"A noticeable improvement compared to last month, Masha'Allah." },
+  { i:'📖', l:'مراجعة أكثر',     t:"Please encourage regular revision of previous lessons at home — consistent revision is the key to firm memorisation." },
+  { i:'✍️', l:'الواجب',          t:"Completing the homework before each session will make a real difference to the progress." },
+  { i:'🎙️', l:'التجويد',         t:"Extra practice of the Tajweed rules covered in class is recommended." },
+  { i:'⏰', l:'الانتظام',        t:"Regular attendance and punctuality help maintain a steady pace of progress." },
+  { i:'🧠', l:'التركيز',         t:"Staying focused during the lesson will help even more." },
+  { i:'💪', l:'عدم الإحباط',     t:"Progress takes time — with patience and steady practice, in shaa Allah, improvement will come." },
+  { i:'🤝', l:'شكر الأهل',       t:"We truly appreciate your continued support at home — it makes a great difference." },
+  { i:'🤲', l:'دعاء',            t:"May Allah grant success and make learning easy. Ameen." } ];
+const RP_CMT_LEVELS = [
+  { id:'excellent', l:'🌟 ممتاز · Excellent' }, { id:'good', l:'👍 جيد · Good' },
+  { id:'review', l:'🔄 يحتاج مراجعة · Needs revision' }, { id:'weak', l:'⚠️ ضعيف · Weak' } ];
+const RP_CMT_OPEN = {
+  excellent: [n=>`${n} has had an outstanding month, Masha'Allah.`, n=>`Masha'Allah, ${n} has shown excellent progress this month.`],
+  good:      [n=>`${n} has made good progress this month, Masha'Allah.`, n=>`It has been a good month for ${n}, with steady progress.`],
+  review:    [n=>`${n} has made some progress this month, though there is room to improve.`, n=>`This month ${n} needs a little more consistency to reach the expected level.`],
+  weak:      [n=>`${n} found this month challenging and needs some extra support to keep up.`, n=>`${n}'s progress this month was below the expected level.`] };
+const RP_CMT_CLOSE = {
+  excellent: [n=>`Keep up the great work — Barakallahu feek, and may Allah increase ${n} in knowledge.`, n=>`Excellent effort — Barakallahu feek, keep going!`],
+  good:      [n=>`Keep going — with a little more effort, in shaa Allah, the progress will be even greater.`, n=>`Well done so far — keep it up, in shaa Allah.`],
+  review:    [n=>`With regular revision and steady effort, in shaa Allah, ${n} will improve. We are here to support every step of the way.`],
+  weak:      [n=>`Please don't be discouraged — progress takes time, and with regular practice and revision, in shaa Allah, improvement will come. We are here to help.`] };
+const RP_CMT_POINTS = [
+  { id:'revise',        l:'المراجعة · Revision',        s:n=>`${n} revises previous lessons regularly, which keeps the memorisation strong.`,
+    w:n=>`Please encourage ${n} to revise previous lessons more often at home — regular revision is the key to firm memorisation.` },
+  { id:'homework',      l:'الواجب · Homework',          s:n=>`${n} completes homework consistently and comes well prepared to the sessions.`,
+    w:n=>`Completing the assigned homework before each session would make a real difference to ${n}'s progress.` },
+  { id:'tajweed',       l:'التجويد · Tajweed',          s:n=>`${n}'s Tajweed is improving steadily, with the rules applied carefully.`,
+    w:n=>`${n} would benefit from extra practice of the Tajweed rules covered in class.` },
+  { id:'memorise',      l:'الحفظ · Memorisation',       s:n=>`${n}'s memorisation is firm and well retained.`,
+    w:n=>`${n} should give more time to memorisation and recitation practice between sessions.` },
+  { id:'attendance',    l:'الحضور · Attendance',        s:n=>`${n}'s attendance and punctuality have been excellent.`,
+    w:n=>`More regular attendance would help ${n} keep a steady pace.` },
+  { id:'participation', l:'المشاركة · Participation',   s:n=>`${n} participates actively and engages well during lessons.`,
+    w:n=>`We would love to see ${n} take part and ask questions more during lessons.` },
+  { id:'focus',         l:'التركيز · Focus',            s:n=>`${n} listens attentively and stays focused throughout the lesson.`,
+    w:n=>`Helping ${n} stay focused during the lesson will bring further progress.` } ];
+const rpCmtName = (sid, pf) => { const v = (rpEl(sid, pf+'name')?.value||'').trim() || (students.find(x=>x.id===sid)||{}).name || 'The student'; return v.split(/\s+/)[0]; };
+const rpCmtSet = (sid, pf, text) => { const ta = rpEl(sid, pf+'comment'); if (!ta) return;
+  ta.value = text; ta.dispatchEvent(new Event('input', { bubbles:true })); ta.focus(); };   // 'input' keeps validation + draft autosave working
+const rpCmtAdd = (sid, pf, i) => { const ta = rpEl(sid, pf+'comment'); if (!ta) return;
+  const cur = ta.value.trim(); rpCmtSet(sid, pf, (cur ? cur+' ' : '') + RP_CMT_PHRASES[i].t); };
+const rpCmtCompose = (sid, pf) => {
+  const root = document.getElementById(`rpct-${sid}-${pf||'0'}`), ta = rpEl(sid, pf+'comment'); if (!root || !ta) return;
+  const lvl = root.querySelector('input[type=radio]:checked')?.value;
+  if (!lvl) return notify("اختر مستوى الطالب أولًا · Pick the student's level first", false);
+  const chosen = [...root.querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value);
+  const n = rpCmtName(sid, pf), pick = a => a[Math.floor(Math.random()*a.length)];
+  const parts = [ pick(RP_CMT_OPEN[lvl])(n),
+    ...RP_CMT_POINTS.filter(p=>chosen.includes('s:'+p.id)).map(p=>p.s(n)),
+    ...RP_CMT_POINTS.filter(p=>chosen.includes('w:'+p.id)).map(p=>p.w(n)),
+    pick(RP_CMT_CLOSE[lvl])(n) ];
+  if (ta.value.trim() && !root.dataset.wrote && !confirm('سيتم استبدال التعليق الحالي · Replace the current comment?')) return;
+  root.dataset.wrote = '1';   // pressing the button again just gives another wording, no more questions
+  rpCmtSet(sid, pf, parts.join(' '));
+};
+const rpCmtTools = (sid, pf, single) => {
+  const chk = (v,l) => `<label class="f12" style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" value="${v}" style="width:auto;margin:0;padding:0;accent-color:var(--gold)"/> ${l}</label>`;
+  const rad = l => `<label class="f12" style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="radio" name="rpl-${sid}-${pf||'0'}" value="${l.id}" style="width:auto;margin:0;padding:0;accent-color:var(--gold)"/> ${l.l}</label>`;
+  return `<details class="rp-cmt-tools" id="rpct-${sid}-${pf||'0'}" style="margin:0 0 8px;border:1px dashed var(--border);border-radius:10px;padding:8px 12px">
+    <summary class="f12 gold" style="cursor:pointer">✨ مساعد كتابة التعليق · Comment helper <span class="muted">(اختياري · optional)</span></summary>
+    <div class="f12 muted mt8">جمل جاهزة — اضغط لإضافتها ثم عدّل النص كما تحب · Tap to add a ready sentence, then edit freely</div>
+    <div class="flex gap8 flex-wrap mt8">${RP_CMT_PHRASES.map((p,i)=>`<button type="button" class="dl-btn" onclick="rpCmtAdd('${sid}','${pf}',${i})">${p.i} ${p.l}</button>`).join('')}</div>
+    ${single ? `<div class="f12 bold mt12">✍️ أو اختر وخلّي النظام يكتب التعليق بالإنجليزية · Or let the system write it in English</div>
+      <div class="flex gap12 flex-wrap mt8">${RP_CMT_LEVELS.map(rad).join('')}</div>
+      <div class="f12 muted mt8">✅ نقاط القوة · Strengths</div><div class="flex gap12 flex-wrap mt4">${RP_CMT_POINTS.map(p=>chk('s:'+p.id,p.l)).join('')}</div>
+      <div class="f12 muted mt8">📌 للتحسين · To improve</div><div class="flex gap12 flex-wrap mt4">${RP_CMT_POINTS.map(p=>chk('w:'+p.id,p.l)).join('')}</div>
+      <div class="flex gap8 items-center flex-wrap mt12"><button type="button" class="btn-gold" onclick="rpCmtCompose('${sid}','${pf}')">✍️ اكتب التعليق · Write comment</button>
+        <span class="f12 muted">اضغط مرة أخرى لصياغة مختلفة · Press again for different wording</span></div>` : ''}
+  </details>`; };
+
 // ── Draft autosave: unsent report text survives re-renders, reloads and disconnects ──
 const RP_DIRTY = new Set();   // students whose form has unsaved typing
 const rpDraftKey = sid => `mit_rpdraft:${currentUser?.teacherId||''}:${currentMonthKey()}:${sid}`;
@@ -6934,6 +7029,7 @@ const rpApplyDrafts = students => {
     });
     const card = document.getElementById('rp-card-'+stu.id);
     card?.querySelectorAll('input[type=checkbox][id*="-subj-"]').forEach(cb => document.getElementById(cb.id.replace(/-subj-(quran|arabic|islamic)$/, '-box-$1'))?.classList.toggle('show', cb.checked));
+    card?.querySelectorAll('input[type=checkbox][id$="g-noexam"]').forEach(cb => { const m = cb.id.match(/^rp-(.+?)-((?:x\d+-)?)g-noexam$/); if (m) rpSyncExam(m[1], m[2]); });
     rpSyncNames(stu.id);
     RP_DIRTY.add(stu.id); RP_OPEN.add(stu.id);
     if (card) { card.classList.add('open'); const m = card.querySelector('.rp-head .muted'); if (m) m.textContent = '▲'; }
@@ -6960,7 +7056,7 @@ const submitStudentReport = async sid => {
     if (existing) {
       // Edit: goes back to "pending" so the admin sees the change / re-approves.
       const patch = {
-        subjects: data.subjects, progress: data.progress, grades: data.grades, exam_grade: data.grades.exam,
+        subjects: data.subjects, progress: data.progress, grades: data.grades, exam_grade: data.grades.noExam ? 0 : data.grades.exam,
         status: 'pending', admin_note: '', reviewed_at: '', teacher_name: currentUser.displayName
       };
       const res = await sbFetch(`monthly_reports?id=eq.${existing.id}`, {
@@ -6972,7 +7068,7 @@ const submitStudentReport = async sid => {
         id: uid(), student_id: sid, student_name: stu.name,
         teacher_id: currentUser.teacherId||null, teacher_name: currentUser.displayName,
         month_key: currentMonthKey(), month_label: currentMonthLabel(),
-        subjects: data.subjects, progress: data.progress, grades: data.grades, exam_grade: data.grades.exam,
+        subjects: data.subjects, progress: data.progress, grades: data.grades, exam_grade: data.grades.noExam ? 0 : data.grades.exam,
         status: 'pending', admin_note: '', created_at: new Date().toISOString(), reviewed_at: ''
       };
       await sbFetch('monthly_reports', { method:'POST', body: JSON.stringify([report]) });
@@ -7016,6 +7112,7 @@ const renderMyReports = async () => {
   const mySeq = ++rpRenderSeq;
   rpSnapshotDirty();   // save whatever the teacher has typed before anything is rebuilt
   checkReportReminder();
+  ieLoadMine();
   document.getElementById('myreports-month').textContent = currentMonthLabel();
   const mine = students.filter(s=>s.teacherId===currentUser.teacherId && isActiveStudent(s)).sort((a,b)=>a.name.localeCompare(b.name));
   if (!mine.length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">You have no students assigned yet.</div>'; rpUpdateCounter(); return; }
@@ -7061,7 +7158,8 @@ const rpMonthKey = r => { if (r.month_key) return r.month_key; const d=new Date(
 const rpMonthNum = k => { const [y,m]=String(k).split('-').map(Number); return (y||0)*100+(m||0); };
 const RP_ARCH = { all:false, months:{} };   // remembers which archive sections are open across re-renders
 const rpKeys = [...GRADE_KEYS,'exam'];
-const rpGAvg = g => rpKeys.reduce((a,x)=>a+(parseFloat(g?.[x])||0),0)/rpKeys.length;
+const rpKeysFor = g => g?.noExam ? GRADE_KEYS : rpKeys;   // reports flagged "no exam this month" leave the exam out everywhere
+const rpGAvg = g => { const ks = rpKeysFor(g); return ks.reduce((a,x)=>a+(parseFloat(g?.[x])||0),0)/ks.length; };
 // A report normally has one student; with progress.members it holds several (siblings) with separate grades
 const rpMembers = r => { const m = r?.progress?.members; return Array.isArray(m) && m.length>1 ? m : [{ name:r?.student_name||'', grades:r?.grades||{}, comment:'' }]; };
 const rpIsGroup = r => rpMembers(r).length > 1;
@@ -7082,14 +7180,14 @@ const rpSplit = r => { if (!rpIsSep(r)) return [r];
 const rpAvg = r => { const ms = rpMembers(r); return (ms.reduce((a,m)=>a+rpGAvg(m.grades),0)/ms.length).toFixed(1); };
 const rpTone = n => n>=7?'var(--green)':n>=5?'var(--gold)':'var(--red)';
 const rpBold = t => _esc(t).replace(/\*([^*\n]+)\*/g,'<b>$1</b>');
-const rpBars = g => [...GRADE_KEYS,'exam'].map(k => { const v=parseFloat(g?.[k])||0;
+const rpBars = g => rpKeysFor(g).map(k => { const v=parseFloat(g?.[k])||0;
   return `<div class="rm-bar"><span class="l">${RP_GRADE_LABELS[k]}</span><span class="t"><i style="width:${v*10}%;background:${rpTone(v)}"></i></span><span class="v">${v}</span></div>`; }).join('');
 const rpBarsR = r => rpIsGroup(r)
   ? rpMembers(r).map(m=>`<div class="rm-mem"><div class="rm-mem-h">👤 ${_esc(m.name)} <span class="badge badge-amber">Avg ${rpGAvg(m.grades).toFixed(1)}</span></div><div class="rm-bars">${rpBars(m.grades)}</div>${m.comment?`<div class="rm-comment">📝 ${_esc(m.comment)}</div>`:''}</div>`).join('')
   : `<div class="rm-bars">${rpBars(r.grades)}</div>`;
 const rpGradeLines = r => { const ms = rpMembers(r);
-  if (ms.length < 2) { const g = r.grades||{}; return ['', '📊 Grades', ...rpKeys.map(k=>`• ${RP_GRADE_LABELS[k]}: ${g[k]||0}/10`), `⭐ Average: ${rpAvg(r)}/10`]; }
-  return ms.flatMap(m => ['', `👤 ${m.name} — Grades`, ...rpKeys.map(k=>`• ${RP_GRADE_LABELS[k]}: ${m.grades?.[k]||0}/10`), `⭐ Average: ${rpGAvg(m.grades).toFixed(1)}/10`, m.comment?`📝 ${m.comment}`:'']); };
+  if (ms.length < 2) { const g = r.grades||{}; return ['', '📊 Grades', ...rpKeysFor(g).map(k=>`• ${RP_GRADE_LABELS[k]}: ${g[k]||0}/10`), `⭐ Average: ${rpAvg(r)}/10`]; }
+  return ms.flatMap(m => ['', `👤 ${m.name} — Grades`, ...rpKeysFor(m.grades).map(k=>`• ${RP_GRADE_LABELS[k]}: ${m.grades?.[k]||0}/10`), `⭐ Average: ${rpGAvg(m.grades).toFixed(1)}/10`, m.comment?`📝 ${m.comment}`:'']); };
 const rpProgressLines = p => [
   p.quran ? `📖 Quran: ${p.quran.fromSurah} ${p.quran.fromVerse} → ${p.quran.toSurah} ${p.quran.toVerse}${p.quran.tajweed?' · Tajweed: '+p.quran.tajweed:''}` : '',
   p.arabic ? `🌍 Arabic: ${p.arabic.from} → ${p.arabic.to}` : '',
@@ -7238,7 +7336,7 @@ const rcRender = async (r, prev, promoOverride, promoIdx) => {
       gh = top + 4*RH + 8 + (mcl.length?mcl.length*32+16:0);
     card(60,y,960,gh);
     if (multi) txt('👤  '+(m.name||''),92,y+42,30,EM,'800');
-    const cells = [...keys.map(k=>({ic:RC_ICONS[k],l:RP_GRADE_LABELS[k],v:parseFloat(mg[k])||0})), {ic:'⭐',l:'Average',v:ma,avg:true}];
+    const cells = [...rpKeysFor(mg).map(k=>({ic:RC_ICONS[k],l:RP_GRADE_LABELS[k],v:parseFloat(mg[k])||0})), {ic:'⭐',l:'Average',v:ma,avg:true}];
     cells.forEach((ce,i) => { const cx = 92 + (i%2)*470, cy = y + top + ((i/2)|0)*RH, cw = 428;
       if (ce.avg) { c.fillStyle='#fff3c4'; rr(cx-12,cy-8,cw+24,66,16); c.fill(); }
       txt(ce.ic+'  '+ce.l,cx,cy+22,24,INK,ce.avg?'800':'600');
@@ -7617,6 +7715,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
     } catch(e) { el.innerHTML=`<div class="card" style="text-align:center;padding:40px;color:var(--red)">⚠️ ${e.message}</div>`; return; }
   }
 
+  try { await ieLoadAll(forceRefresh); } catch(e) { /* feedback section is optional: reports still show */ }
   if (!reportsCache.length && !rpMissingGroups().length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">No reports yet.</div>'; return; }
 
   const teachersList = [...new Set(reportsCache.map(r=>r.teacher_name).filter(Boolean))].sort();
@@ -7689,7 +7788,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
       <select style="width:auto" onchange="rpSetFilter('t',this.value)"><option value="">All teachers</option>${teachersList.map(t=>`<option ${RPF.t===t?'selected':''} value="${_esc(t)}">${_esc(t)}</option>`).join('')}</select>
       <select style="width:auto" onchange="rpSetFilter('s',this.value)">${[['','All statuses'],['pending','Pending'],['approved','Approved'],['rejected','Rejected']].map(([v,l])=>`<option value="${v}" ${RPF.s===v?'selected':''}>${l}</option>`).join('')}</select>
       ${pendInView?`<button class="btn-green" style="margin-inline-start:auto" onclick="approveAllReports()">✅ Approve all pending (${pendInView})</button>`:''}
-    </div>` + rpMissingHTML() + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + archHTML;
+    </div>` + rpMissingHTML() + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + ieAdminHTML() + archHTML;
 };
 
 const reviewReport = async (rid, status) => {
@@ -7707,6 +7806,92 @@ const reviewReport = async (rid, status) => {
     logAction(status==='approved'?'Approved report':'Rejected report', rid);
     loadReports(true);
   } catch(e) { notify('⚠️ '+e.message, false); }
+};
+
+// ══ Institute & management feedback (teacher → admin, optional, once a month) ══════
+// Stored in the existing `settings` key/value table (key "inst:<month>:<teacherId>"), so NO database change is needed.
+const IE_CATS = [
+  { id:'management',  ar:'الإدارة والتواصل معها',            en:'Management & communication' },
+  { id:'support',     ar:'الدعم والاستجابة لاحتياجاتك',       en:'Support & responsiveness' },
+  { id:'schedule',    ar:'تنظيم الجدول والمواعيد',            en:'Scheduling & organisation' },
+  { id:'platform',    ar:'النظام والمنصة التي نعمل عليها',    en:'The system / platform' },
+  { id:'environment', ar:'بيئة العمل بشكل عام',               en:'Overall work environment' } ];
+const IE = { mine:null, draft:{ ratings:{}, suggestion:'' }, dirty:false, all:null, open:{} };
+const ieKey = (tid, mk) => `inst:${mk}:${tid}`;
+const ieParse = v => { if (typeof v==='string') { try { v = JSON.parse(v); } catch(e) { return null; } } return v && typeof v==='object' ? v : null; };
+
+// ── Teacher side ──
+const ieLoadMine = async () => {
+  if (!currentUser?.teacherId) return;
+  try {
+    const rows = await sbFetch(`settings?key=eq.${encodeURIComponent(ieKey(currentUser.teacherId, currentMonthKey()))}&select=key,value`) || [];
+    IE.mine = rows.length ? ieParse(rows[0].value) : null;
+  } catch(e) { /* keep what is on screen */ }
+  ieRenderMine();
+};
+const ieRenderMine = () => {
+  const body = document.getElementById('ie-body'), badge = document.getElementById('ie-badge'); if (!body) return;
+  if (!IE.dirty) IE.draft = { ratings:{ ...(IE.mine?.ratings||{}) }, suggestion: IE.mine?.suggestion||'' };
+  const d = IE.draft, sent = !!IE.mine;
+  if (badge) badge.innerHTML = sent ? '<span class="badge badge-green">✔ تم الإرسال · Sent</span>' : '';
+  body.innerHTML = `<div class="f12 muted mb8">رأيك يهمّنا ويساعدنا نتطوّر — كل الخانات اختيارية، وتقدر تعدّل إجابتك بعد الإرسال خلال نفس الشهر. · Everything here is optional, and you can edit your answers later this month.</div>
+    ${IE_CATS.map(c => `<div class="ie-cat"><div class="f13">${c.ar} <span class="muted f12">· ${c.en}</span></div>
+      <div class="ie-star-row">${[1,2,3,4,5].map(n=>`<button type="button" class="ie-star ${(d.ratings[c.id]||0)>=n?'on':''}" onclick="ieSetRating('${c.id}',${n})" title="${n}/5">★</button>`).join('')}</div></div>`).join('')}
+    <div class="rp-sec" style="margin-top:14px">💡 مقترحات أو ملاحظات <span class="muted f12" style="font-weight:400">· Suggestions (optional)</span></div>
+    <textarea id="ie-suggestion" style="min-height:90px;resize:vertical" placeholder="اكتب أي مقترح أو ملاحظة لتحسين العمل... · Any suggestion or comment to improve things..." oninput="IE.draft.suggestion=this.value;IE.dirty=true">${_esc(d.suggestion)}</textarea>
+    <div class="flex gap8 items-center mt12"><button type="button" class="btn-gold" onclick="ieSubmit()">${sent?'💾 تحديث · Update':'📤 إرسال · Send'}</button></div>`;
+};
+const ieSetRating = (id, n) => {
+  const ta = document.getElementById('ie-suggestion'); if (ta) IE.draft.suggestion = ta.value;
+  if (IE.draft.ratings[id] === n) delete IE.draft.ratings[id]; else IE.draft.ratings[id] = n;   // tap the same star again to clear it
+  IE.dirty = true; ieRenderMine();
+};
+const ieSubmit = async () => {
+  if (!currentUser?.teacherId) return;
+  const ta = document.getElementById('ie-suggestion'); if (ta) IE.draft.suggestion = ta.value;
+  const ratings = {}; IE_CATS.forEach(c => { const v = IE.draft.ratings[c.id]; if (v>=1 && v<=5) ratings[c.id] = v; });
+  const suggestion = (IE.draft.suggestion||'').trim();
+  if (!Object.keys(ratings).length && !suggestion) return notify('اختر تقييمًا أو اكتب مقترحًا أولًا · Add a rating or a suggestion first', false);
+  const mk = currentMonthKey();
+  const row = { teacher_id: currentUser.teacherId, teacher_name: currentUser.displayName, month_key: mk, month_label: currentMonthLabel(), ratings, suggestion, at: new Date().toISOString() };
+  try {
+    await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify([{ key: ieKey(currentUser.teacherId, mk), value: JSON.stringify(row) }]) });
+    IE.mine = row; IE.dirty = false; IE.all = null;
+    notify('✅ شكرًا لك — تم إرسال تقييمك · Thank you, your feedback was sent');
+    logAction('Submitted institute feedback', currentMonthLabel());
+    ieRenderMine();
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+
+// ── Admin side (inside the Monthly Reports page) ──
+const ieLoadAll = async (force=false) => {
+  if (IE.all && !force) return;
+  const rows = await sbFetch('settings?key=like.inst:*&select=key,value&limit=3000') || [];
+  IE.all = rows.map(r => ieParse(r.value)).filter(v => v && v.teacher_id && v.month_key);
+};
+const ieAvg = (list, id) => { const v = list.map(e=>+(e.ratings||{})[id]).filter(n=>n>0); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : 0; };
+const ieStars = v => v ? `<span style="color:var(--gold);letter-spacing:1px">${'★'.repeat(Math.round(v))}${'☆'.repeat(5-Math.round(v))}</span> <span class="muted f12">${v.toFixed(1)}</span>` : '<span class="muted f12">—</span>';
+const ieAdminHTML = () => {
+  const all = IE.all || [];
+  const head = (t, sub, extra='') => `<summary class="rm-sum"><div class="rm-who"><div class="bold f14">${t}</div><div class="f12 muted">${sub}</div></div>${extra}</summary>`;
+  if (!all.length) return `<details class="rm-card" style="margin-top:14px">${head('🏛️ تقييمات المعهد من المعلمين · Institute feedback','لا توجد تقييمات بعد · None yet')}</details>`;
+  const groups = {}; all.forEach(e => (groups[e.month_key] = groups[e.month_key] || []).push(e));
+  const keys = Object.keys(groups).sort((a,b)=>rpMonthNum(b)-rpMonthNum(a)), cur = currentMonthKey(), totalT = teachers.length;
+  return `<div class="f13 bold gold" style="margin:18px 0 8px">🏛️ تقييمات المعهد من المعلمين · Institute feedback</div>` + keys.map(k => {
+    const list = groups[k].sort((a,b)=>String(a.teacher_name).localeCompare(String(b.teacher_name)));
+    const overall = (c => c.length ? c.reduce((a,b)=>a+b,0)/c.length : 0)(IE_CATS.map(c=>ieAvg(list,c.id)).filter(Boolean));
+    const isOpen = IE.open[k] === undefined ? k === cur : IE.open[k];
+    return `<details class="rm-card" ${isOpen?'open':''} ontoggle="IE.open['${k}']=this.open">
+      ${head('📅 '+_esc(list[0].month_label||k), `${list.length} / ${totalT} معلم · teachers`, `<span>${ieStars(overall)}</span>`)}
+      <div class="rm-body">
+        <div class="rm-mem"><div class="rm-mem-h">📊 المتوسط العام · Average across teachers</div>
+          ${IE_CATS.map(c=>`<div class="ie-cat"><div class="f13">${c.ar} <span class="muted f12">· ${c.en}</span></div><div>${ieStars(ieAvg(list,c.id))}</div></div>`).join('')}</div>
+        ${list.map(e => `<div class="rm-mem"><div class="rm-mem-h">👨‍🏫 ${_esc(e.teacher_name)}</div>
+          <div class="f12" style="line-height:2">${IE_CATS.filter(c=>e.ratings?.[c.id]).map(c=>`${c.ar}: ${ieStars(+e.ratings[c.id])}`).join('<br>') || '<span class="muted">بدون تقييم بالنجوم · No star ratings</span>'}</div>
+          ${e.suggestion ? `<div class="rm-comment" style="white-space:pre-wrap">💡 ${_esc(e.suggestion)}</div>` : ''}</div>`).join('')}
+      </div></details>`;
+  }).join('');
 };
 
 // ── Notifications / Reminders ─────────────────────────────────────────────────
