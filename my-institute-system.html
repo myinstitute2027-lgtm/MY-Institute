@@ -1876,7 +1876,7 @@ const afterLogin = async () => {
   applyRoleUI();
   if (isStudentRole()) { document.getElementById('loading-state').style.display='none'; showPage('stureports'); return; }
   await init(); // loads all data, runs monthly reset, calls renderAll()
-  if (isAdmin()) { refreshBellCount(); refreshAdminCommentBadge(true); }
+  if (isAdmin()) { refreshBellCount(); refreshAdminCommentBadge(true); tlRunWarnings().catch(()=>{}); }
   if (isTeacherRole()) refreshNotifBadge();
   // Auto-refresh every 30s so admin sees teacher attendance without manual reload
   if (isAdmin()) {
@@ -2878,7 +2878,7 @@ const salaryReport = tid => {
     });
   }
   lines.push('');
-  lines.push(...attLines(attTeacherCached(tid, currentMonthKey()), ' (to date)'));
+  lines.push(...attLines(attTShow(attTeacherCached(tid, currentMonthKey()), currentMonthKey()), ' (to date)'));
   lines.push('─── Salary Calculation ────────');
   lines.push('  Total Hours   : '+hrs+'h');
   lines.push('  Rate / Hour   : $'+rate.toFixed(2));
@@ -2916,7 +2916,7 @@ const buildHistoryReportText = (t, entry) => {
     t.students.forEach(s => lines.push('  • '+s.name+': '+s.hoursUsed+'h  →  $'+s.amount.toFixed(2)));
   }
   lines.push('');
-  lines.push(...attLines(t.attendance));
+  lines.push(...attLines(attTShow(t.attendance, entry.key)));
   lines.push('─── Salary Calculation ────────');
   lines.push('  Total Hours   : '+t.hours+'h');
   lines.push('  Rate / Hour   : $'+t.rate.toFixed(2));
@@ -3790,7 +3790,7 @@ const renderSalaryPrevious = () => {
             <div class="flex gap8 flex-wrap">
               <span class="badge badge-amber">${t.hours}h taught</span>
               <span class="badge badge-red">Base: $${t.baseSalary.toFixed(2)}</span>
-              ${attBadgeHTML(t.attendance)}
+              ${attBadgeHTML(attTShow(t.attendance, snap.key))}
               ${t.bonus>0?`<span class="badge badge-blue">Bonus: +$${t.bonus.toFixed(2)}</span>`:''}
               <span class="badge badge-red" style="font-weight:700">Total: $${t.total.toFixed(2)}</span>
               ${usdRate>0?`<span class="badge badge-green">£E ${(t.total*usdRate).toFixed(2)}</span>`:''}
@@ -3874,7 +3874,7 @@ const renderSalaryCurrent = () => {
           <div class="flex gap8 flex-wrap">
             <span class="badge badge-amber">${hrs}h taught</span>
             <span class="badge badge-red">Base: $${baseSalary}</span>
-            <span data-att-tid="${t.id}">${attBadgeHTML(attTeacherCached(t.id, currentMonthKey()))}</span>
+            <span data-att-tid="${t.id}">${attBadgeHTML(attTShow(attTeacherCached(t.id, currentMonthKey()), currentMonthKey()))}</span>
             ${bonus>0?`<span class="badge badge-blue">Bonus: +$${bonus.toFixed(2)}</span>`:''}
             <span class="badge badge-red" style="font-weight:700">Total: $${totalUsd}</span>
             ${usdRate>0?`<span class="badge badge-green">£E ${(parseFloat(totalUsd)*usdRate).toFixed(2)}</span>`:''}
@@ -3978,7 +3978,7 @@ const renderHistory=()=>{
           `👤 Teacher: ${t.name}`,
           `💵 Rate: $${t.rate}/h`,
           `⏱️ Hours taught: ${t.hours}h`,
-          (t.attendance&&t.attendance.total) ? `📅 Attendance: ${t.attendance.held}/${t.attendance.total} sessions (${t.attendance.pct}%)` : undefined,
+          (t.attendance&&t.attendance.total&&attAutoOn(entry.key)) ? `📅 Attendance: ${t.attendance.held}/${t.attendance.total} sessions (${t.attendance.pct}%)` : undefined,
           `💰 Base salary: $${t.baseSalary.toFixed(2)}`,
           t.bonus>0 ? `🎁 Bonus: +$${t.bonus.toFixed(2)}${t.bonusNote?' ('+t.bonusNote+')':''}` : '',
           `✅ Total: $${t.total.toFixed(2)}`,
@@ -3997,7 +3997,7 @@ const renderHistory=()=>{
           <div class="flex gap8 flex-wrap items-center">
             <span class="badge badge-amber">${t.hours}h taught</span>
             <span class="badge badge-red">Base: $${t.baseSalary.toFixed(2)}</span>
-              ${attBadgeHTML(t.attendance)}
+              ${attBadgeHTML(attTShow(t.attendance, entry.key))}
             ${t.bonus>0?`<span class="badge badge-blue">Bonus: +$${t.bonus.toFixed(2)}</span>`:''}
             <span class="badge badge-red" style="font-weight:700">Total: $${t.total.toFixed(2)}</span>
             <button id="${reportId}" onclick="copyTeacherReport('${reportId}')"
@@ -4220,6 +4220,8 @@ const attAsOfLabel = (a, mk) => { if (!a || !a.asOf) return ''; const b = attMon
 //    and replaces the teacher's manual "Attendance" grade. (Older reports keep whatever they already have.)
 const ATT_AUTO_FROM = 202612;
 const attAutoOn = mk => rpMonthNum(mk) >= ATT_AUTO_FROM;
+// Teacher attendance (badges, salary reports) follows the same start month: nothing is shown for earlier months.
+const attTShow = (a, mk) => attAutoOn(mk) ? a : null;
 const attGradeFromStats = a => (a && a.total) ? Math.round(a.pct) / 10 : undefined;   // 0–10 scale, 1 decimal
 // Re-computes the automatic attendance grade (only for reports flagged autoAtt) from fresh stats in progress.attendance.
 // Returns the new main grades object, or null when the report is not an auto-attendance report.
@@ -4244,11 +4246,11 @@ const attMySalaryPaint = () => {
   const el = document.getElementById('mysalary-content'), mk = currentMonthKey();
   if (!el || !currentUser || !currentUser.teacherId) return;
   const put = () => { let box = document.getElementById('mysalary-att'); if (!box) { box = document.createElement('div'); box.id = 'mysalary-att'; el.appendChild(box); }
-    box.innerHTML = attMySalaryHTML(attTeacherCached(currentUser.teacherId, mk)); };
+    box.innerHTML = attMySalaryHTML(attTShow(attTeacherCached(currentUser.teacherId, mk), mk)); };
   put(); attPrime(mk).then(put).catch(()=>{});
 };
 const attPaintSalaryBadges = () => { const mk = currentMonthKey();
-  document.querySelectorAll('[data-att-tid]').forEach(el => { el.innerHTML = attBadgeHTML(attTeacherCached(el.dataset.attTid, mk)); }); };
+  document.querySelectorAll('[data-att-tid]').forEach(el => { el.innerHTML = attBadgeHTML(attTShow(attTeacherCached(el.dataset.attTid, mk), mk)); }); };
 const attSalaryKick = () => {
   if (!isAdmin() || !document.getElementById('page-salary')?.classList.contains('active')) return;
   attPrime(currentMonthKey(), false, 120000).then(attPaintSalaryBadges).catch(()=>{});
@@ -4257,6 +4259,7 @@ const attSalaryKick = () => {
 const ATT_SNAP_TRIED = {};
 const attEnsureSnapshot = async () => {
   const snap = prevMonthSnapshot; if (!snap || !snap.key) return false;
+  if (!attAutoOn(snap.key)) return false;   // months before Dec 2026 never get attendance
   if (!snap.teachers.some(t => !t.attendance) || ATT_SNAP_TRIED[snap.key] === 'done') return false;
   ATT_SNAP_TRIED[snap.key] = 'done';
   try {
@@ -5414,6 +5417,7 @@ const renderMySalary = () => {
     <div class="salary-row" style="border-bottom:none"><span class="bold f15">Total (so far this month)</span><span class="bold f15 gold">$${total}</span></div>
   </div>`;
   attMySalaryPaint();
+  tlMyPaint();
 };
 
 const renderAll=()=>{
@@ -7731,6 +7735,126 @@ const rpMissingHTML = () => {
       </div></div>`).join('')}</div></details>`;
 };
 
+// ══ Teacher reporting punctuality (information only — never touches salary or student hours) ═════════
+// Daily report  = the attendance log a teacher saves after a lesson. Measured against the lesson's scheduled END (Cairo time):
+//                 ≤ 30 min → 10/10 · ≥ 3 h → 0/10 · in between it falls in a straight line.
+// Monthly report = ALL of the teacher's active students must have a report created before the month ends: 10/10, otherwise 0/10
+//                 (a warning is then written to the teacher). Starts from Dec 2026.
+const TL_FROM = 202612, TL_FULL_MIN = 30, TL_ZERO_MIN = 180;
+const tlOn = mk => rpMonthNum(mk) >= TL_FROM;
+const tlCairoMin = iso => { const p = new Intl.DateTimeFormat('en-GB',{ timeZone:'Africa/Cairo', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(new Date(iso));
+  return (+p.find(x=>x.type==='hour').value % 24) * 60 + (+p.find(x=>x.type==='minute').value); };
+const tlScore = delayMin => delayMin <= TL_FULL_MIN ? 10 : delayMin >= TL_ZERO_MIN ? 0 : Math.round(10 * (TL_ZERO_MIN - delayMin) / (TL_ZERO_MIN - TL_FULL_MIN) * 10) / 10;
+const tlMonths = () => { const out = [], now = new Date(); let y = 2026, m = 12;
+  while (y*12+m <= now.getFullYear()*12+now.getMonth()+1 && out.length < 24) { out.push(`${y}-${m}`); m++; if (m > 12) { m = 1; y++; } }
+  return out; };
+const tlMonthLabelOf = mk => { const b = attMonthInfo(mk); return b ? new Date(b.y, b.m-1, 1).toLocaleString('en-GB',{month:'long',year:'numeric'}) : mk; };
+
+// Daily: { tid: { n, avg, onTime, late, zero } } — only logged, non-absent lessons that were on the student's schedule that day
+const tlDailyFrom = rows => {
+  const per = {};
+  (rows||[]).forEach(r => {
+    if ((r.note||'').startsWith('❌ ABSENT') || !r.student_id || !r.logged_at) return;
+    const stu = students.find(x => x.id === r.student_id), tid = r.teacher_id || (stu && stu.teacherId); if (!tid) return;
+    const dk = dayKeyOf(r.logged_at), [y,m,d] = dk.split('-').map(Number), wd = ATT_WD[new Date(Date.UTC(y, m-1, d)).getUTCDay()];
+    const slots = schedules.filter(p => p.studentId === r.student_id).flatMap(p => p.days||[]).filter(x => x.day === wd);
+    if (!slots.length) return;   // not a scheduled lesson (extra / rescheduled) → can't be measured
+    const logMin = tlCairoMin(r.logged_at);
+    let best = null; slots.forEach(x => { const end = timeToMins(x.start) + (x.dur||60); if (best === null || Math.abs(logMin-end) < Math.abs(logMin-best)) best = end; });
+    const delay = logMin - best, sc = tlScore(delay), o = per[tid] || (per[tid] = { n:0, sum:0, onTime:0, late:0, zero:0 });
+    o.n++; o.sum += sc; if (delay <= TL_FULL_MIN) o.onTime++; else o.late++; if (delay >= TL_ZERO_MIN) o.zero++;
+  });
+  Object.values(per).forEach(o => { o.avg = Math.round(o.sum / o.n * 10) / 10; });
+  return per;
+};
+// Monthly: { tid: { required, ok, late[], missing[], score } } — score is null until the month has ended
+const tlMonthlyFrom = (mk, reportRows) => {
+  const b = attMonthInfo(mk), ended = !!b && todayDateKey() > b.to, per = {};
+  students.filter(s => s.teacherId && isActiveStudent(s)).forEach(s => {
+    const o = per[s.teacherId] || (per[s.teacherId] = { required:0, ok:0, late:[], missing:[], ended, score:null });
+    const mine = (reportRows||[]).filter(r => r.student_id === s.id && r.created_at).map(r => dayKeyOf(r.created_at)).sort();
+    o.required++;
+    if (!mine.length) o.missing.push(s.name); else if (mine[0] > b.to) o.late.push(s.name); else o.ok++;
+  });
+  Object.values(per).forEach(o => { o.score = ended ? ((o.missing.length + o.late.length) ? 0 : 10) : null; });
+  return per;
+};
+const TL_CACHE = {};
+const tlStatsFor = async (mk, force) => {
+  const c = TL_CACHE[mk]; if (!force && c && Date.now() - c.at < 60000) return c.v;
+  if (sremCache === null) { try { await loadSchedReminders(); } catch(e) {} }
+  const mine = isAdmin() ? null : students.filter(x => x.teacherId === currentUser.teacherId).map(x => encodeURIComponent(x.id));
+  const sf = mine ? (mine.length ? `&student_id=in.(${mine.join(',')})` : null) : '';
+  let dRows = [], rRows = [];
+  if (sf !== null) {
+    dRows = await attFetchRows(mk, sf);
+    rRows = await sbFetch(`monthly_reports?select=student_id,month_key,created_at&month_key=eq.${encodeURIComponent(mk)}${sf}&limit=5000`) || [];
+  }
+  const v = { daily: tlDailyFrom(dRows), monthly: tlMonthlyFrom(mk, rRows) };
+  TL_CACHE[mk] = { at: Date.now(), v }; return v;
+};
+const tlTone = n => n >= 8 ? 'badge-green' : n >= 5 ? 'badge-amber' : 'badge-red';
+const tlDailyCell = d => d ? `<span class="badge ${tlTone(d.avg)}">⏱️ ${d.avg}/10</span> <span class="f12 muted">${d.onTime}/${d.n} within 30 min${d.zero?` · <span class="red">${d.zero} over 3h</span>`:''}</span>` : '<span class="f12 muted">no lessons measured yet</span>';
+const tlMonthlyCell = (m, mk) => !m ? '<span class="f12 muted">—</span>'
+  : m.score === null ? `<span class="badge badge-amber">⏳ ${m.ok}/${m.required} submitted · due by end of month</span>`
+  : m.score === 10 ? `<span class="badge badge-green">✅ 10/10 · all ${m.required} on time</span>`
+  : `<span class="badge badge-red">❌ 0/10</span> <span class="f12 red">${m.missing.length?m.missing.length+' missing':''}${m.missing.length&&m.late.length?' · ':''}${m.late.length?m.late.length+' late':''}</span>`;
+
+// ── Admin card on the Reports page ──
+let TL_SEL = null, TL_OPEN = false;
+const tlAdminHTML = () => `<details class="rm-card" id="tl-admin" style="margin:14px 0" ${TL_OPEN?'open':''} ontoggle="TL_OPEN=this.open">
+  <summary class="rm-sum"><div class="rm-who"><div class="bold f14">⏱️ التزام المعلمين بتسليم التقارير · Teachers' reporting punctuality</div>
+  <div class="f12 muted">Information only — not part of salary</div></div></summary>
+  <div class="rm-body" id="tl-admin-body"><div class="muted f13">Loading…</div></div></details>`;
+const tlSetMonth = mk => { TL_SEL = mk; tlAdminPaint(); };
+const tlAdminPaint = async () => {
+  const box = document.getElementById('tl-admin-body'); if (!box) return;
+  const months = tlMonths();
+  if (!months.length) { box.innerHTML = '<div class="f13 muted">📅 يبدأ التقييم من ديسمبر 2026 · Scoring starts in December 2026.</div>'; return; }
+  const mk = months.includes(TL_SEL) ? TL_SEL : months[months.length-1];
+  try {
+    const st = await tlStatsFor(mk, true);
+    const rows = teachers.filter(t => st.daily[t.id] || st.monthly[t.id]).sort((a,b)=>a.name.localeCompare(b.name));
+    box.innerHTML = `<div class="flex gap8 items-center flex-wrap mb12"><select style="width:auto" onchange="tlSetMonth(this.value)">${months.slice().reverse().map(k=>`<option value="${k}" ${k===mk?'selected':''}>${_esc(tlMonthLabelOf(k))}</option>`).join('')}</select>
+      <span class="f12 muted">Daily: full mark ≤ 30 min after the lesson, zero at 3 h+ · Monthly: all reports before month end = 10, otherwise 0</span></div>`
+      + (rows.length ? rows.map(t => { const m = st.monthly[t.id];
+        return `<div class="rm-mem"><div class="rm-mem-h">👨‍🏫 ${_esc(t.name)}</div>
+          <div class="salary-row"><span class="muted">Daily reports</span><span>${tlDailyCell(st.daily[t.id])}</span></div>
+          <div class="salary-row" style="border-bottom:none"><span class="muted">Monthly reports</span><span>${tlMonthlyCell(m, mk)}</span></div>
+          ${m && m.score===0 ? `<div class="f12 muted mt8">${m.missing.length?'Missing: '+m.missing.map(_esc).join('، ')+' ':''}${m.late.length?'Late: '+m.late.map(_esc).join('، '):''}</div>` : ''}</div>`; }).join('')
+        : '<div class="f13 muted">No data for this month yet.</div>');
+  } catch(e) { box.innerHTML = `<div class="f13 red">⚠️ ${_esc(e.message||e)}</div>`; }
+};
+
+// ── Teacher's own card (My Salary page) ──
+const tlMyPaint = () => {
+  const el = document.getElementById('mysalary-content'); if (!el || !currentUser || !currentUser.teacherId) return;
+  const mk = currentMonthKey(), put = html => { let box = document.getElementById('mysalary-tl'); if (!box) { box = document.createElement('div'); box.id = 'mysalary-tl'; el.appendChild(box); } box.innerHTML = html; };
+  if (!tlOn(mk)) return;
+  tlStatsFor(mk).then(st => { const d = st.daily[currentUser.teacherId], m = st.monthly[currentUser.teacherId];
+    put(`<div class="card mt16"><div class="f12 muted mb12" style="text-transform:uppercase;letter-spacing:.5px">Reporting punctuality (to date)</div>
+      <div class="salary-row"><span class="muted">Daily reports</span><span>${tlDailyCell(d)}</span></div>
+      <div class="salary-row" style="border-bottom:none"><span class="muted">Monthly reports</span><span>${tlMonthlyCell(m, mk)}</span></div>
+      <div class="f12 muted mt8">⏱️ Daily report within 30 min after the lesson = full mark; 3 hours or more = zero. Monthly reports must all be sent before the month ends.</div></div>`); }).catch(()=>{});
+};
+
+// ── Warning to the teacher when the monthly reports were not all in on time (once per teacher per month) ──
+const tlWarnRow = (t, mk, m) => ({ id: `tlw_${t.id}_${mk}`.replace(/[^\w-]/g,'_'), from_name: ADMIN_SENDER_NAME, to_teacher_id: t.id, created_at: new Date().toISOString(), read_at: null,
+  message: [`⚠️ تنبيه من ${ADMIN_SENDER_NAME}`, `لم يتم تسليم جميع التقارير الشهرية لشهر ${tlMonthLabelOf(mk)} قبل نهاية الشهر، وبناءً عليه تم احتساب درجة التزام التقارير الشهرية (0/10).`,
+    m.missing.length ? `لم تُرسل: ${m.missing.join('، ')}` : '', m.late.length ? `أُرسلت متأخرة: ${m.late.join('، ')}` : '', '',
+    `Warning: not all monthly reports for ${tlMonthLabelOf(mk)} were submitted before the month ended, so your monthly-report punctuality score is 0/10.`, 'يرجى الالتزام بالموعد في الشهور القادمة 💛'].filter((x,i)=>x||i===4).join('\n') });
+const tlRunWarnings = async () => {
+  if (!isAdmin()) return;
+  const done = tlMonths().filter(k => attMonthInfo(k) && todayDateKey() > attMonthInfo(k).to);
+  for (const mk of done) {
+    const rRows = await sbFetch(`monthly_reports?select=student_id,month_key,created_at&month_key=eq.${encodeURIComponent(mk)}&limit=5000`) || [];
+    const per = tlMonthlyFrom(mk, rRows);
+    for (const t of teachers) { const m = per[t.id]; if (!m || m.score !== 0) continue;
+      try { await sbFetch('notifications', { method:'POST', body: JSON.stringify([tlWarnRow(t, mk, m)]) }); notifsCache = null; }
+      catch(e) { /* the fixed id makes a second attempt fail with 409 → the teacher already has this warning */ } }
+  }
+};
+
 const RM_OPEN = new Set();   // report cards the admin has expanded (survive re-render)
 const loadReports = async (forceRefresh=false) => {
   try { await _loadReportsImpl(forceRefresh); }
@@ -7824,7 +7948,8 @@ const _loadReportsImpl = async (forceRefresh=false) => {
       <select style="width:auto" onchange="rpSetFilter('t',this.value)"><option value="">All teachers</option>${teachersList.map(t=>`<option ${RPF.t===t?'selected':''} value="${_esc(t)}">${_esc(t)}</option>`).join('')}</select>
       <select style="width:auto" onchange="rpSetFilter('s',this.value)">${[['','All statuses'],['pending','Pending'],['approved','Approved'],['rejected','Rejected']].map(([v,l])=>`<option value="${v}" ${RPF.s===v?'selected':''}>${l}</option>`).join('')}</select>
       ${pendInView?`<button class="btn-green" style="margin-inline-start:auto" onclick="approveAllReports()">✅ Approve all pending (${pendInView})</button>`:''}
-    </div>` + rpMissingHTML() + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + ieAdminHTML() + archHTML;
+    </div>` + rpMissingHTML() + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + tlAdminHTML() + ieAdminHTML() + archHTML;
+  try { tlAdminPaint(); } catch(e) {}
 };
 
 const reviewReport = async (rid, status) => {
