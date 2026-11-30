@@ -1858,6 +1858,18 @@ const applyRoleUI = () => {
     `👤 <span class="bold">${currentUser.displayName}</span> <span class="muted">(${isAdmin()?'Admin':'Teacher'})</span>`;
 };
 
+// ── Auto-refresh guard: never re-render under the admin's hands ──
+let _isPrinting = false;
+window.addEventListener('beforeprint', () => { _isPrinting = true; });
+window.addEventListener('afterprint',  () => { _isPrinting = false; });
+const adminIsBusy = () => {
+  if (_isPrinting) return true;
+  if (document.querySelector('.overlay-base.open, #modal-overlay.open')) return true;      // any popup is open
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && document.getElementById('app-shell')?.contains(a)) return true; // typing
+  if (document.getElementById('page-reports')?.classList.contains('active')) return true;  // Reports page: manual refresh only
+  return false;
+};
 const afterLogin = async () => {
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app-shell').style.display = '';
@@ -1869,7 +1881,10 @@ const afterLogin = async () => {
   // Auto-refresh every 30s so admin sees teacher attendance without manual reload
   if (isAdmin()) {
     setInterval(async () => {
+      // Don't rebuild the screen while the admin is working: open popup, typing, printing, or on the Reports page
+      if (adminIsBusy()) { refreshBellCount(); refreshAdminCommentBadge(); return; }
       await refreshCoreData();
+      if (adminIsBusy()) return;   // something was opened while the data was loading
       renderAll();
       refreshBellCount();
       refreshAdminCommentBadge();
@@ -7696,6 +7711,7 @@ const rpMissingHTML = () => {
       </div></div>`).join('')}</div></details>`;
 };
 
+const RM_OPEN = new Set();   // report cards the admin has expanded (survive re-render)
 const loadReports = async (forceRefresh=false) => {
   try { await _loadReportsImpl(forceRefresh); }
   catch(e) {
@@ -7748,7 +7764,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
           <button class="dl-btn" onclick="copyAttendanceMsg('${msgId}')">📋 Copy${who}</button>
         </div>${sep?'</div>':''}`;
     };
-    return `<details class="rm-card ${r.status}">
+    return `<details class="rm-card ${r.status}" ${RM_OPEN.has(r.id)?'open':''} ontoggle="this.open?RM_OPEN.add('${r.id}'):RM_OPEN.delete('${r.id}')">
       <summary class="rm-sum">
         <div class="rm-avg" style="--p:${avg*10}"><span>${avg}</span></div>
         <div class="rm-who"><div class="bold f14">${_esc(r.student_name)}${sep?` <span class="badge badge-amber" style="margin-inline-start:6px">📄 ${parts.length} separate reports</span>`:''}</div><div class="f12 muted">${_esc(r.teacher_name)} · ${_esc(r.month_label)}</div></div>${sb}
