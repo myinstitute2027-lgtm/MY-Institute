@@ -454,10 +454,13 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
       <div class="login-logo" role="img" aria-label="MY Institute"></div>
       <div class="logo-sub">Management System</div>
     </div>
-    <div class="form-group"><label class="label">Username</label><input id="login-username" placeholder="username" onkeydown="if(event.key==='Enter')document.getElementById('login-password').focus()"/></div>
-    <div class="form-group"><label class="label">Password</label><input id="login-password" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()"/></div>
+    <form id="login-form" autocomplete="on" onsubmit="event.preventDefault();doLogin();return false;">
+    <div class="form-group"><label class="label">Username</label><input id="login-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="username" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('login-password').focus();}"/></div>
+    <div class="form-group"><label class="label">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="••••••••"/></div>
+    <label class="f13 muted" style="display:flex;align-items:center;gap:8px;margin-bottom:12px;cursor:pointer"><input type="checkbox" id="login-remember" style="width:auto;margin:0;padding:0;accent-color:var(--gold)"/> تذكرني على هذا الجهاز · Keep me signed in on this device</label>
     <div id="login-error" class="f12 red mb12" style="display:none">Invalid username or password.</div>
-    <button class="btn-gold" style="width:100%" onclick="doLogin()">Log In</button>
+    <button type="submit" class="btn-gold" style="width:100%">Log In</button>
+    </form>
   </div>
 </div>
 
@@ -1545,6 +1548,8 @@ let users = [];           // all user accounts (loaded after login, admin only n
 let currentUser = null;   // {id, username, role, teacherId, displayName}
 
 const SESSION_KEY = 'mit_session';
+const REMEMBER_KEY = 'mit_remember';        // saved session on this device (NO password is ever stored)
+const REMEMBER_USER_KEY = 'mit_remember_user'; // saved username, to pre-fill the login box
 
 const isAdmin = () => currentUser && currentUser.role === 'admin';
 const isTeacherRole = () => currentUser && currentUser.role === 'teacher';
@@ -1569,6 +1574,10 @@ const doLogin = async () => {
     const user = userFromDb(row);
     currentUser = { id:user.id, username:user.username, role:user.role, teacherId:user.teacherId, studentId:user.studentId, displayName:user.displayName };
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+    try {
+      if (document.getElementById('login-remember')?.checked) { localStorage.setItem(REMEMBER_KEY, JSON.stringify(currentUser)); localStorage.setItem(REMEMBER_USER_KEY, user.username); }
+      else { localStorage.removeItem(REMEMBER_KEY); localStorage.removeItem(REMEMBER_USER_KEY); }
+    } catch(e) {}
     await afterLogin();
   } catch(e) {
     errEl.textContent = 'Could not connect: ' + e.message;
@@ -1829,10 +1838,12 @@ const showTeacherWelcome = async () => {
 const doLogout = () => {
   twReset();
   sessionStorage.removeItem(SESSION_KEY);
+  let rememberedUser = ''; try { localStorage.removeItem(REMEMBER_KEY); rememberedUser = localStorage.getItem(REMEMBER_USER_KEY) || ''; } catch(e) {}
   currentUser = null;
   document.getElementById('app-shell').style.display = 'none';
   document.getElementById('login-screen').style.display = 'flex';
-  document.getElementById('login-username').value = '';
+  document.getElementById('login-username').value = rememberedUser;
+  const rb = document.getElementById('login-remember'); if (rb) rb.checked = !!rememberedUser;
   document.getElementById('login-password').value = '';
   document.getElementById('login-error').style.display = 'none';
 };
@@ -8956,13 +8967,27 @@ const init = async () => {
 };
 
 // Restore session if present (stays logged in until explicit logout), otherwise show login screen
-(() => {
-  const saved = sessionStorage.getItem(SESSION_KEY);
+(async () => {
+  let saved = sessionStorage.getItem(SESSION_KEY), fromDevice = false;
+  if (!saved) { try { saved = localStorage.getItem(REMEMBER_KEY); fromDevice = !!saved; } catch(e) {} }
   if (saved) {
     try {
-      currentUser = JSON.parse(saved);
+      let u = JSON.parse(saved);
+      if (fromDevice) {
+        // "Keep me signed in": make sure the account still exists and refresh its role/name before letting the person in
+        let row = null, reachable = true;
+        try { const rows = await sbSelect('users', `&id=eq.${encodeURIComponent(u.id)}`); row = rows && rows[0]; } catch(e) { reachable = false; }
+        if (!reachable) { const un = document.getElementById('login-username'); if (un) un.value = u.username || ''; const rb = document.getElementById('login-remember'); if (rb) rb.checked = true; return; }   // offline: show login, keep the saved session for next time
+        if (!row) throw new Error('account removed');
+        const f = userFromDb(row);
+        u = { id:f.id, username:f.username, role:f.role, teacherId:f.teacherId, studentId:f.studentId, displayName:f.displayName };
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(u)); localStorage.setItem(REMEMBER_KEY, JSON.stringify(u));
+      }
+      currentUser = u;
       afterLogin();
     } catch(e) { doLogout(); }
+  } else {
+    try { const ru = localStorage.getItem(REMEMBER_USER_KEY); if (ru) { document.getElementById('login-username').value = ru; document.getElementById('login-remember').checked = true; } } catch(e) {}
   }
 })();
 </script>
