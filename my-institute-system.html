@@ -6978,59 +6978,70 @@ document.addEventListener('change', e => {
 
 // ══ Comment helper: ready-made sentences + a guided English comment writer (works offline, no AI needed) ══
 const RP_CMT_PHRASES = [
-  { i:'🌟', l:'تشجيع',          t:"Masha'Allah, excellent effort this month — keep it up!" },
-  { i:'📈', l:'تحسّن ملحوظ',     t:"A noticeable improvement compared to last month, Masha'Allah." },
-  { i:'📖', l:'مراجعة أكثر',     t:"Please encourage regular revision of previous lessons at home — consistent revision is the key to firm memorisation." },
-  { i:'✍️', l:'الواجب',          t:"Completing the homework before each session will make a real difference to the progress." },
-  { i:'🎙️', l:'التجويد',         t:"Extra practice of the Tajweed rules covered in class is recommended." },
-  { i:'⏰', l:'الانتظام',        t:"Regular attendance and punctuality help maintain a steady pace of progress." },
-  { i:'🧠', l:'التركيز',         t:"Staying focused during the lesson will help even more." },
-  { i:'💪', l:'عدم الإحباط',     t:"Progress takes time — with patience and steady practice, in shaa Allah, improvement will come." },
-  { i:'🤝', l:'شكر الأهل',       t:"We truly appreciate your continued support at home — it makes a great difference." },
-  { i:'🤲', l:'دعاء',            t:"May Allah grant success and make learning easy. Ameen." } ];
+  { i:'🌟', l:'تشجيع',          t:["Excellent effort this month, Masha'Allah. Keep it up!", "A great month, Masha'Allah. Well done."] },
+  { i:'📈', l:'تحسّن ملحوظ',     t:["There has been a noticeable improvement compared with last month, Masha'Allah.", "Clear progress since last month, Masha'Allah."] },
+  { i:'📖', l:'مراجعة أكثر',     t:["Regular revision of previous lessons at home would help the memorisation become firm.", "Revising earlier lessons a little each day makes a big difference to retention."] },
+  { i:'✍️', l:'الواجب',          t:["Completing the homework before each session will make a real difference to progress.", "Having the homework ready before each session helps us make the best use of the lesson time."] },
+  { i:'🎙️', l:'التجويد',         t:["A little extra practice of the Tajweed rules covered in class is recommended.", "Practising the Tajweed rules from class for a few minutes each day will help."] },
+  { i:'⏰', l:'الانتظام',        t:["Regular attendance and punctuality help maintain a steady pace.", "Keeping to the lesson times consistently will support steady progress."] },
+  { i:'🧠', l:'التركيز',         t:["Staying focused throughout the lesson will help even more.", "A little more focus during the lesson will bring further progress."] },
+  { i:'💪', l:'عدم الإحباط',     t:["Progress takes time. With patience and steady practice, in shaa Allah, improvement will come.", "There is no need to be discouraged; steady practice will bring improvement, in shaa Allah."] },
+  { i:'🤝', l:'شكر الأهل',       t:["Thank you for your continued support at home; it makes a real difference.", "We appreciate your support at home, which helps a great deal."] },
+  { i:'🤲', l:'دعاء',            t:["May Allah grant success and make learning easy. Ameen.", "May Allah bless the effort and increase in knowledge. Ameen."] } ];
 const RP_CMT_LEVELS = [
   { id:'excellent', l:'🌟 ممتاز · Excellent' }, { id:'good', l:'👍 جيد · Good' },
   { id:'review', l:'🔄 يحتاج مراجعة · Needs revision' }, { id:'weak', l:'⚠️ ضعيف · Weak' } ];
 const RP_CMT_OPEN = {
-  excellent: [n=>`${n} has had an outstanding month, Masha'Allah.`, n=>`Masha'Allah, ${n} has shown excellent progress this month.`],
-  good:      [n=>`${n} has made good progress this month, Masha'Allah.`, n=>`It has been a good month for ${n}, with steady progress.`],
-  review:    [n=>`${n} has made some progress this month, though there is room to improve.`, n=>`This month ${n} needs a little more consistency to reach the expected level.`],
-  weak:      [n=>`${n} found this month challenging and needs some extra support to keep up.`, n=>`${n}'s progress this month was below the expected level.`] };
+  excellent: [n=>`${n} has had an outstanding month, Masha'Allah.`, n=>`Masha'Allah, ${n} has made excellent progress this month.`, n=>`This has been a very strong month for ${n}.`],
+  good:      [n=>`${n} has made good progress this month, Masha'Allah.`, n=>`It has been a good month for ${n}, with steady progress throughout.`, n=>`${n} has continued to progress well this month.`],
+  review:    [n=>`${n} has made some progress this month, though there is still room to improve.`, n=>`This month ${n} needs a little more consistency to reach the expected level.`, n=>`${n} is moving forward, but a bit more consistency would help reach the expected level.`],
+  weak:      [n=>`${n} found this month challenging and needs some extra support to keep pace.`, n=>`${n}'s progress this month was below the expected level, and a little extra support will help.`, n=>`This was a difficult month for ${n}, and some extra support is needed to keep up.`] };
 const RP_CMT_CLOSE = {
-  excellent: [n=>`Keep up the great work — Barakallahu feek, and may Allah increase ${n} in knowledge.`, n=>`Excellent effort — Barakallahu feek, keep going!`],
-  good:      [n=>`Keep going — with a little more effort, in shaa Allah, the progress will be even greater.`, n=>`Well done so far — keep it up, in shaa Allah.`],
-  review:    [n=>`With regular revision and steady effort, in shaa Allah, ${n} will improve. We are here to support every step of the way.`],
-  weak:      [n=>`Please don't be discouraged — progress takes time, and with regular practice and revision, in shaa Allah, improvement will come. We are here to help.`] };
+  excellent: ["Keep up the great work, Barakallahu feek.", "Excellent effort. May Allah bless it and increase in knowledge.", "Well done, and keep going, in shaa Allah."],
+  good:      ["With a little more effort, in shaa Allah, the progress will be even greater.", "Well done so far. Keep it up, in shaa Allah.", "A steady month. Keep going and the results will keep growing, in shaa Allah."],
+  review:    ["With regular revision and steady effort, in shaa Allah, improvement will follow, and I am here to support every step of the way.", "Regular revision and steady effort will help, in shaa Allah, and we will support every step of the way."],
+  weak:      ["Please do not be discouraged. Progress takes time, and with regular practice and revision, in shaa Allah, improvement will come. We are here to help.", "With patience, regular practice and revision, in shaa Allah, things will improve, and we are here to support throughout."] };
+// s = strengths, w = things to improve. Written without the student's name or pronouns, so the name is used once only (in the opening).
 const RP_CMT_POINTS = [
-  { id:'revise',        l:'المراجعة · Revision',        s:n=>`${n} revises previous lessons regularly, which keeps the memorisation strong.`,
-    w:n=>`Please encourage ${n} to revise previous lessons more often at home — regular revision is the key to firm memorisation.` },
-  { id:'homework',      l:'الواجب · Homework',          s:n=>`${n} completes homework consistently and comes well prepared to the sessions.`,
-    w:n=>`Completing the assigned homework before each session would make a real difference to ${n}'s progress.` },
-  { id:'tajweed',       l:'التجويد · Tajweed',          s:n=>`${n}'s Tajweed is improving steadily, with the rules applied carefully.`,
-    w:n=>`${n} would benefit from extra practice of the Tajweed rules covered in class.` },
-  { id:'memorise',      l:'الحفظ · Memorisation',       s:n=>`${n}'s memorisation is firm and well retained.`,
-    w:n=>`${n} should give more time to memorisation and recitation practice between sessions.` },
-  { id:'attendance',    l:'الحضور · Attendance',        s:n=>`${n}'s attendance and punctuality have been excellent.`,
-    w:n=>`More regular attendance would help ${n} keep a steady pace.` },
-  { id:'participation', l:'المشاركة · Participation',   s:n=>`${n} participates actively and engages well during lessons.`,
-    w:n=>`We would love to see ${n} take part and ask questions more during lessons.` },
-  { id:'focus',         l:'التركيز · Focus',            s:n=>`${n} listens attentively and stays focused throughout the lesson.`,
-    w:n=>`Helping ${n} stay focused during the lesson will bring further progress.` } ];
+  { id:'revise',        l:'المراجعة · Revision',
+    s:["Revision of earlier lessons is done regularly, and it shows in how firmly the memorisation holds.", "Previous lessons are revised consistently, which keeps the memorisation strong."],
+    w:["Regular revision of previous lessons at home will help the memorisation become firm.", "More frequent revision between sessions would make a real difference to retention."] },
+  { id:'homework',      l:'الواجب · Homework',
+    s:["Homework is completed consistently and sessions are approached well prepared.", "Assigned homework is done on time, which makes our lesson time much more productive."],
+    w:["Completing the assigned homework before each session would help us make faster progress.", "Making sure the homework is ready before each session would make a real difference."] },
+  { id:'tajweed',       l:'التجويد · Tajweed',
+    s:["Tajweed is improving steadily, with the rules applied carefully.", "The Tajweed rules covered so far are being applied more accurately each week."],
+    w:["A little extra practice of the Tajweed rules covered in class would help.", "Practising the Tajweed rules from class, even for a few minutes a day, will improve accuracy."] },
+  { id:'memorise',      l:'الحفظ · Memorisation',
+    s:["Memorisation is firm and well retained.", "What has been memorised is retained well and recited with confidence."],
+    w:["More time for memorisation and recitation between sessions would help consolidate progress.", "Setting aside a short daily slot for memorisation would strengthen retention."] },
+  { id:'attendance',    l:'الحضور · Attendance',
+    s:["Attendance and punctuality have been excellent.", "Sessions are attended regularly and on time."],
+    w:["More regular attendance would help maintain a steady pace.", "Keeping to the lesson times more consistently would support steadier progress."] },
+  { id:'participation', l:'المشاركة · Participation',
+    s:["Participation in lessons is active, with good engagement throughout.", "Questions and contributions during lessons have been a real strength."],
+    w:["More participation and questions during lessons would be welcome.", "Taking a more active part in the lesson would bring further progress."] },
+  { id:'focus',         l:'التركيز · Focus',
+    s:["Focus during the lesson is excellent.", "Attention stays steady from the start of the lesson to the end."],
+    w:["Staying focused for the whole lesson would bring further progress.", "A little more focus during the lesson will help carry the progress further."] } ];
 const rpCmtName = (sid, pf) => { const v = (rpEl(sid, pf+'name')?.value||'').trim() || (students.find(x=>x.id===sid)||{}).name || 'The student'; return v.split(/\s+/)[0]; };
 const rpCmtSet = (sid, pf, text) => { const ta = rpEl(sid, pf+'comment'); if (!ta) return;
   ta.value = text; ta.dispatchEvent(new Event('input', { bubbles:true })); ta.focus(); };   // 'input' keeps validation + draft autosave working
+const rpPick = a => a[Math.floor(Math.random()*a.length)];
 const rpCmtAdd = (sid, pf, i) => { const ta = rpEl(sid, pf+'comment'); if (!ta) return;
-  const cur = ta.value.trim(); rpCmtSet(sid, pf, (cur ? cur+' ' : '') + RP_CMT_PHRASES[i].t); };
+  const cur = ta.value.trim(), t = RP_CMT_PHRASES[i].t, txt = Array.isArray(t) ? rpPick(t) : t; rpCmtSet(sid, pf, (cur ? cur+' ' : '') + txt); };
+const rpLcFirst = t => /^(Tajweed|Quran|Qur'an|I\b|Allah|May|Masha)/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
 const rpCmtCompose = (sid, pf) => {
   const root = document.getElementById(`rpct-${sid}-${pf||'0'}`), ta = rpEl(sid, pf+'comment'); if (!root || !ta) return;
   const lvl = root.querySelector('input[type=radio]:checked')?.value;
   if (!lvl) return notify("اختر مستوى الطالب أولًا · Pick the student's level first", false);
   const chosen = [...root.querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value);
-  const n = rpCmtName(sid, pf), pick = a => a[Math.floor(Math.random()*a.length)];
-  const parts = [ pick(RP_CMT_OPEN[lvl])(n),
-    ...RP_CMT_POINTS.filter(p=>chosen.includes('s:'+p.id)).map(p=>p.s(n)),
-    ...RP_CMT_POINTS.filter(p=>chosen.includes('w:'+p.id)).map(p=>p.w(n)),
-    pick(RP_CMT_CLOSE[lvl])(n) ];
+  const n = rpCmtName(sid, pf);
+  // the name appears only in the opening sentence; everything after it is written without the name
+  const link = (sentence, i, leads) => { const c = i ? rpPick(leads) : ''; return c ? c + rpLcFirst(sentence) : sentence; };
+  const strengths = RP_CMT_POINTS.filter(p=>chosen.includes('s:'+p.id)).map((p,i) => link(rpPick(p.s), i, ['', 'Also, ', 'In addition, ']));
+  const improve   = RP_CMT_POINTS.filter(p=>chosen.includes('w:'+p.id)).map((p,i) => i ? link(rpPick(p.w), i, ['', 'Also, ']) : rpPick(['For next month, ', 'Going forward, ', 'To keep improving, ']) + rpLcFirst(rpPick(p.w)));
+  const parts = [ rpPick(RP_CMT_OPEN[lvl])(n), ...strengths, ...improve, rpPick(RP_CMT_CLOSE[lvl]) ];
   if (ta.value.trim() && !root.dataset.wrote && !confirm('سيتم استبدال التعليق الحالي · Replace the current comment?')) return;
   root.dataset.wrote = '1';   // pressing the button again just gives another wording, no more questions
   rpCmtSet(sid, pf, parts.join(' '));
