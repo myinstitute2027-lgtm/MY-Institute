@@ -1429,6 +1429,7 @@ function isVolunteer(s){ return !!s && s.status === 'volunteer'; }
 function payingHours(){ return students.filter(s=>!isVolunteer(s)).reduce((a,s)=>a+(s.hoursUsed||0),0); }
 const currSymbol = c => c==='USD'?'$':c==='EUR'?'€':'£';
 const INSTITUTE_NAME = 'MY Institute';
+const ADMIN_SENDER_NAME = 'إدارة المعهد';   // reminders to teachers are sent in the institute's name, not the admin's personal name
 const INSTITUTE_WEBSITE = 'my-institute.com';
 const INSTITUTE_WHATSAPP = '+20 XXX XXX XXXX'; // TODO: replace with your WhatsApp number
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
@@ -1679,7 +1680,7 @@ const twRemHtml = it => {
   const when = isNaN(d) ? '' : d.toLocaleString('ar-EG',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const body = n.kind==='salary' ? `<pre>${_esc(n.message)}</pre>` : `<div dir="auto">${_esc(n.message).replace(/\n/g,'<br>')}</div>`;
   return `<div class="tw-rem tw-fade" id="tw-rem-${n.id}">
-    <div class="tw-rem-h">${n.kind==='salary'?'<span class="badge badge-green">💵 راتب</span>':''}<span>من ${_esc(n.from_name||'الإدارة')}</span>${when?`<span>· ${when}</span>`:''}</div>
+    <div class="tw-rem-h">${n.kind==='salary'?'<span class="badge badge-green">💵 راتب</span>':''}<span>من ${_esc(ADMIN_SENDER_NAME)}</span>${when?`<span>· ${when}</span>`:''}</div>
     <div class="tw-rem-b">${body}</div>
     <div class="tw-rem-act"><button type="button" class="btn-green tw-done" onclick="twDoneRem('${n.id}',this)">✅ تم</button></div>
   </div>`;
@@ -7551,7 +7552,7 @@ const rpMissingGroups = () => {
 const rpMissingMsg = g => [`السلام عليكم أستاذ/ة ${g.name} 🌿`,
   `برجاء إرسال التقارير الشهرية (${currentMonthLabel()}) للطلاب التالية أسماؤهم:`, '',
   ...g.list.map((s,i)=>`${i+1}. ${s.name}`), '', 'جزاكم الله خيرًا 💛', `— ${INSTITUTE_NAME}`].join('\n');
-const rpRemindRow = g => ({ id: uid(), from_name: currentUser.displayName, to_teacher_id: g.tid, message: rpMissingMsg(g), created_at: new Date().toISOString(), read_at: null });
+const rpRemindRow = g => ({ id: uid(), from_name: ADMIN_SENDER_NAME, to_teacher_id: g.tid, message: rpMissingMsg(g), created_at: new Date().toISOString(), read_at: null });
 const rpRemindTeacher = async tid => {
   const g = rpMissingGroups().find(x=>x.tid===tid);
   if (!g || !tid) return notify('No pending reports for this teacher', false);
@@ -7907,7 +7908,7 @@ const loadMyNotifs = async (forceRefresh=false) => {
             : (isNew ? '<span class="badge badge-amber">🔔 New</span>' : '<span class="badge badge-blue">👁 Seen</span>')}
           <span class="f12 muted">${when}</span>
           ${n.kind==='salary'?'<span class="badge badge-green">💵 Salary</span>':''}
-          <span class="f12 muted">from ${_esc(n.from_name)}</span>
+          <span class="f12 muted">from ${_esc(ADMIN_SENDER_NAME)}</span>
         </div>
         ${!isDone ? `<button class="btn-green" style="padding:5px 14px;font-size:12px" onclick="markNotifDone('${n.id}')">✅ Done</button>` : ''}
       </div>
@@ -7979,7 +7980,7 @@ const sendNotification = async () => {
       method: 'POST',
       body: JSON.stringify([{
         id: uid(),
-        from_name: currentUser.displayName,
+        from_name: ADMIN_SENDER_NAME,
         to_teacher_id: toTeacher,
         message,
         created_at: new Date().toISOString(),
@@ -8150,7 +8151,7 @@ const buildSalaryNotifRow = (tid, mode) => {
     label = currentMonthLabel(); name = t.name;
   }
   return { label, name, row: {
-    id: uid() + Math.random().toString(36).slice(2,5), from_name: currentUser.displayName, to_teacher_id: tid,
+    id: uid() + Math.random().toString(36).slice(2,5), from_name: ADMIN_SENDER_NAME, to_teacher_id: tid,
     message, created_at: new Date().toISOString(), read_at: null,
     kind: 'salary', period_key: salaryKeyFor(mode)
   }};
