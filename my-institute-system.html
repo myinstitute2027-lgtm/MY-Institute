@@ -7241,7 +7241,14 @@ const renderMyReports = async () => {
 };
 
 // ── Monthly report helpers (shared by teacher / admin / student views) ─────────
-const RPF = { t:'', s:'' };
+const RPF = { t:'', s:'' };   // t = 't:<teacherId>' (a teacher from the Teachers page) or 'n:<name>' (a name that only exists inside old reports)
+const rpTeacherOk = r => !RPF.t || (RPF.t.startsWith('t:') ? r.teacher_id === RPF.t.slice(2) : r.teacher_name === RPF.t.slice(2));
+const rpGroupOk = g => !RPF.t || (RPF.t.startsWith('t:') && g.tid === RPF.t.slice(2));
+const rpTeacherOptions = () => {
+  const ids = new Set(teachers.map(t => t.id));
+  const opts = teachers.map(t => ({ v:'t:'+t.id, l:t.name }));
+  [...new Set((reportsCache||[]).filter(r => r.teacher_name && !ids.has(r.teacher_id)).map(r => r.teacher_name))].forEach(n => opts.push({ v:'n:'+n, l:n+' (old reports)' }));
+  return opts.sort((a,b)=>a.l.localeCompare(b.l)); };
 // Month of a report (falls back to created_at for old rows without month_key)
 const rpMonthKey = r => { if (r.month_key) return r.month_key; const d=new Date(r.created_at); return isNaN(d)?'unknown':`${d.getFullYear()}-${d.getMonth()+1}`; };
 const rpMonthNum = k => { const [y,m]=String(k).split('-').map(Number); return (y||0)*100+(m||0); };
@@ -7290,7 +7297,7 @@ const rpReportMsg = r => { const p=r.progress||{}, g=r.grades||{};
     '', `💛 ${INSTITUTE_NAME} 🌟`, rcBrand().website||''].join('\n'); };
 const rpSetFilter = (k,v) => { RPF[k]=v; loadReports(); };
 const approveAllReports = async () => {
-  const ids = reportsCache.filter(r=>r.status==='pending' && rpMonthKey(r)===currentMonthKey() && (!RPF.t||r.teacher_name===RPF.t)).map(r=>r.id);
+  const ids = reportsCache.filter(r=>r.status==='pending' && rpMonthKey(r)===currentMonthKey() && rpTeacherOk(r)).map(r=>r.id);
   if (!ids.length || !confirm(`Approve ${ids.length} pending report(s)?`)) return;
   try {
     const nowIso = new Date().toISOString();
@@ -7759,7 +7766,7 @@ const rpRemindTeacher = async tid => {
   } catch(e) { notify('⚠️ '+e.message, false); }
 };
 const rpRemindAllMissing = async () => {
-  const gs = rpMissingGroups().filter(g=>g.tid && (!RPF.t || g.name===RPF.t));
+  const gs = rpMissingGroups().filter(g=>g.tid && rpGroupOk(g));
   if (!gs.length || !confirm(`Send a reminder to ${gs.length} teacher(s) about their missing reports?`)) return;
   try {
     await sbFetch('notifications', { method:'POST', body: JSON.stringify(gs.map(rpRemindRow)) });
@@ -7777,7 +7784,7 @@ const rpMissingHTML = () => {
   const mk = rpMissMk(), isCur = mk === currentMonthKey(), prev = rpPrevMonthKey();
   const sel = `<select style="width:auto" onclick="event.stopPropagation()" onchange="RP_MISS_MK=this.value===currentMonthKey()?null:this.value;loadReports()">${[currentMonthKey(),prev].map(k=>`<option value="${k}" ${k===mk?'selected':''}>${rpMkLabel(k)}${k===currentMonthKey()?' (current)':''}</option>`).join('')}</select>`;
   if (!rpMissingActive()) return `<div class="card mb12 flex items-center gap8 flex-wrap"><span class="muted f13">⏳ تنبيه التقارير الناقصة بيبدأ يوم ${RP_MISSING_FROM_DAY} من الشهر</span><span style="margin-inline-start:auto">${sel}</span></div>`;
-  const gs = rpMissingGroups().filter(g=>!RPF.t || g.name===RPF.t);
+  const gs = rpMissingGroups().filter(rpGroupOk);
   const total = gs.reduce((a,g)=>a+g.list.length,0);
   if (!total) return `<div class="card mb12 flex items-center gap8 flex-wrap" style="border-color:var(--green)"><span class="green bold">✅ كل الطلاب اتعمل تقريرهم · All reports submitted</span><span style="margin-inline-start:auto">${sel}</span></div>`;
   const remindable = isCur ? gs.filter(g=>g.tid).length : 0;
@@ -7992,11 +7999,11 @@ const _loadReportsImpl = async (forceRefresh=false) => {
   try { await ieLoadAll(forceRefresh); } catch(e) { /* feedback section is optional: reports still show */ }
   if (!reportsCache.length && !rpMissingGroups().length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">No reports yet.</div>'; return; }
 
-  const teachersList = [...new Set(reportsCache.map(r=>r.teacher_name).filter(Boolean))].sort();
+  const teacherOpts = rpTeacherOptions();
   const curKey = currentMonthKey();
   const curAll = reportsCache.filter(r=>rpMonthKey(r)===curKey);          // this month only
   const oldAll = reportsCache.filter(r=>rpMonthKey(r)!==curKey);          // previous months → archive
-  const passes = r => (!RPF.t||r.teacher_name===RPF.t)&&(!RPF.s||r.status===RPF.s);
+  const passes = r => rpTeacherOk(r)&&(!RPF.s||r.status===RPF.s);
   const list = curAll.filter(passes).sort((a,b)=>(a.status==='pending'?0:1)-(b.status==='pending'?0:1));
   const oldList = oldAll.filter(passes);
   const cnt = s => curAll.filter(r=>r.status===s).length;
@@ -8059,7 +8066,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
   el.innerHTML = `<div class="f13 bold gold mb8">📅 ${_esc(currentMonthLabel())}</div>
     <div class="dl-stats">${stat(cnt('pending'),'Pending',cnt('pending')?'gold':'')}${stat(cnt('approved'),'Approved','green')}${stat(cnt('rejected'),'Rejected',cnt('rejected')?'red':'')}${rpMissingActive()?stat(rpMissingGroups().reduce((a,g)=>a+g.list.length,0),'Not submitted',rpMissingGroups().length?'red':'green'):stat('—','Not submitted')}${stat(curAll.length?(curAll.reduce((a,r)=>a+parseFloat(rpAvg(r)),0)/curAll.length).toFixed(1):'—','Avg grade')}</div>
     <div class="flex gap8 flex-wrap items-center mb12">
-      <select style="width:auto" onchange="rpSetFilter('t',this.value)"><option value="">All teachers</option>${teachersList.map(t=>`<option ${RPF.t===t?'selected':''} value="${_esc(t)}">${_esc(t)}</option>`).join('')}</select>
+      <select style="width:auto" onchange="rpSetFilter('t',this.value)"><option value="">All teachers</option>${teacherOpts.map(o=>`<option ${RPF.t===o.v?'selected':''} value="${_esc(o.v)}">${_esc(o.l)}</option>`).join('')}</select>
       <select style="width:auto" onchange="rpSetFilter('s',this.value)">${[['','All statuses'],['pending','Pending'],['approved','Approved'],['rejected','Rejected']].map(([v,l])=>`<option value="${v}" ${RPF.s===v?'selected':''}>${l}</option>`).join('')}</select>
       ${pendInView?`<button class="btn-green" style="margin-inline-start:auto" onclick="approveAllReports()">✅ Approve all pending (${pendInView})</button>`:''}
     </div>` + rpMissingHTML() + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + ieAdminHTML() + archHTML;
