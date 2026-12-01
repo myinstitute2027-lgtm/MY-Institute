@@ -7948,13 +7948,16 @@ const tlIdealMsg = (s, mk) => [`🏆 مبروك يا أستاذ/ة ${s.name}!`, 
   `⭐ تقييم الالتزام: ${s.overall}/10`,
   s.dN ? `⏱️ التقارير اليومية: ${s.dAvg}/10 (${s.dOn} من ${s.dN} خلال 30 دقيقة)` : '',
   s.mScore === 10 ? `📅 التقارير الشهرية: 10/10 — كل التقارير (${s.mReq}) في موعدها` : '', '',
-  'جزاك الله خيرًا على التزامك وإخلاصك، وبارك الله في جهدك مع طلابنا 💛', '', `— ${ADMIN_SENDER_NAME}`].filter((x,i,a) => x || (a[i-1] && a[i+1])).join('\n');
+  'لم يكن اختيارك صدفة؛ فما يظهر في التقارير أرقامًا هو في حقيقته أمانةٌ وإتقان. وراء كل تقرير سلّمته في موعده حصةٌ أعددتها بعناية، وطالبٌ فكّرت في حاله ولم تكتفِ بأداء الواجب.', '',
+  'أنت لا تعلّم حروفًا فحسب، بل تقرّب لسانَ طالبٍ بعيدٍ عن لغة القرآن من كلام الله، وتفتح له بابًا لعله لم يتخيل يومًا أن يدخله. وسيبقى أثر ذلك في بيته وأسرته بإذن الله، وهو علمٌ يُنتفع به وصدقة جارية لك.', '',
+  'قال ﷺ: «خيرُكم من تعلّم القرآن وعلّمه»، فهنيئًا لك هذه الخيرية. نسأل الله أن يتقبّل منك، وأن يرزقك الإخلاص فيما مضى وفيما هو آتٍ، وأن يجعل ما تقدّمه في ميزان حسناتك.', '',
+  'ونحن في المعهد نعدّ وجودك فضلًا من الله علينا، ونفخر بأن تكون أنت وجهَنا أمام طلابنا 💛', '', `— ${ADMIN_SENDER_NAME}`].filter((x,i,a) => x || (a[i-1] && a[i+1])).join('\n');
 const tlIdealHTML = () => { const T = TL_CUR, s = T && T.ideal;
   if (!s) return `<div class="card mb12" style="border-style:dashed"><span class="f13 muted">🏆 المعلم المثالي: لا يوجد معلم حقق شروط الترشح هذا الشهر (تقييم عام 8/10 فأعلى وتقارير شهرية غير صفرية)</span></div>`;
   return `<div class="card mb12" style="border-color:var(--gold);background:linear-gradient(135deg,rgba(242,201,76,.12),transparent)"><div class="flex items-center gap8 flex-wrap">
     <span style="font-size:36px">🏆</span><div><div class="f12 muted">المعلم المثالي لشهر ${_esc(tlArMonth(T.mk))}${T.ended ? '' : ' (حتى الآن)'}</div>
     <div class="bold f16 gold">${_esc(s.name)} <span class="badge ${tlTone(s.overall)}">⭐ ${s.overall}/10</span></div>${T.pub && T.pub.id !== s.id ? `<div class="f12 red">⚠️ Currently shown on the page: ${_esc(T.pub.name)}</div>` : ''}</div>
-    <div class="flex gap8 flex-wrap" style="margin-inline-start:auto"><button class="btn-gold" onclick="tlIdealCard()">🖼️ Certificate image</button>${T.pub && T.pub.id === s.id ? `<span class="badge badge-green">📌 Shown on teacher's page</span><button class="btn-ghost" onclick="tlIdealUnpublish()">✖ Remove</button>` : `<button class="btn-gold" onclick="tlIdealPublish()">📌 Show on teacher's page</button>`}<button class="btn-ghost" onclick="tlIdealSend()">📨 Send to teacher</button><button class="btn-ghost" onclick="tlIdealCopy()">📋 Copy message</button></div></div></div>`; };
+    <div class="flex gap8 flex-wrap" style="margin-inline-start:auto"><button class="btn-gold" onclick="tlIdealCard()">🖼️ Certificate image</button>${T.pub && T.pub.id === s.id ? `<span class="badge badge-green">📌 Shown on teacher's page</span><button class="btn-ghost" onclick="tlIdealUnpublish()">✖ Remove</button>` : `<button class="btn-gold" onclick="tlIdealPublish()">📌 Show on teacher's page</button>`}<button class="btn-ghost" onclick="tlIdealEdit()">✍️ Write / edit message</button><button class="btn-ghost" onclick="tlIdealSend()">📨 Send to teacher</button><button class="btn-ghost" onclick="tlIdealCopy()">📋 Copy message</button></div></div></div>`; };
 const tlIdealKey = mk => 'ideal_teacher:' + mk;
 const tlIdealPublish = async () => { const T = TL_CUR, s = T && T.ideal; if (!s) return;
   if (T.pub && T.pub.id !== s.id && !confirm(`${T.pub.name} is currently shown as Ideal Teacher. Replace with ${s.name}?`)) return;
@@ -7975,13 +7978,36 @@ const tlIdealBannerPaint = async () => {
     <div style="font-size:46px;line-height:1">🏆</div>
     <div class="f18 bold gold mt8">مبروك! أنت المعلم المثالي لشهر ${_esc(tlArMonth(hit.mk))}</div>
     <div class="f13 mt8">⭐ ${hit.v.overall}/10${hit.v.dN ? ` · ⏱️ التقارير اليومية ${hit.v.dAvg}/10 (${hit.v.dOn} من ${hit.v.dN} خلال 30 دقيقة)` : ''}${hit.v.mScore === 10 ? ` · 📅 كل التقارير الشهرية (${hit.v.mReq}) في موعدها` : ''}</div>
-    <div class="f13 muted mt8">جزاك الله خيرًا على التزامك وإخلاصك، وبارك الله في جهدك مع طلابنا 💛</div></div>` : ''; };
+    <div class="f13 muted mt8" style="line-height:1.9;max-width:560px;margin-inline:auto">ما تقدّمه ليس أداءً لواجب، بل أمانةٌ وإتقان؛ وأنت تقرّب طلابًا بعيدين عن لغة القرآن من كلام الله، وأثر ذلك علمٌ يُنتفع به وصدقة جارية لك.<br>«خيرُكم من تعلّم القرآن وعلّمه» — نسأل الله أن يتقبّل منك ويبارك في جهدك 💛</div></div>` : ''; };
+let TL_IDEAL_CUSTOM = null;   // { key, text } — manually edited message for the current teacher/month
+const tlIdealText = (s, mk) => (TL_IDEAL_CUSTOM && TL_IDEAL_CUSTOM.key === s.id + ':' + mk) ? TL_IDEAL_CUSTOM.text : tlIdealMsg(s, mk);
+const tlIdealEdit = () => { const T = TL_CUR, s = T && T.ideal; if (!s) return;
+  let ov = document.getElementById('ideal-edit-overlay');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'ideal-edit-overlay'; ov.className = 'overlay-base'; ov.onclick = () => ov.classList.remove('open'); document.body.appendChild(ov); }
+  ov.innerHTML = `<div class="modal-base" style="width:620px;max-width:94vw" onclick="event.stopPropagation()">
+    <div class="f15 bold gold mb12">✍️ رسالة المعلم المثالي — ${_esc(s.name)}</div>
+    <div class="f12 muted mb8">عدّل الرسالة أو اكتب رسالتك بنفسك، ثم أرسلها أو انسخها. التعديل يُستخدم أيضًا عند نسخ الرسالة من الشهادة.</div>
+    <textarea id="ideal-edit-text" dir="rtl" style="width:100%;min-height:340px;line-height:1.9;font-size:14px;resize:vertical">${_esc(tlIdealText(s, T.mk))}</textarea>
+    <div class="flex gap8 flex-wrap mt12">
+      <button class="btn-gold flex1" onclick="tlIdealEditDo('send')">📨 حفظ وإرسال للمعلم</button>
+      <button class="btn-green" onclick="tlIdealEditDo('copy')">📋 حفظ ونسخ</button>
+      <button class="btn-ghost" onclick="tlIdealEditReset()">↺ الرسالة الافتراضية</button>
+      <button class="btn-ghost" onclick="document.getElementById('ideal-edit-overlay').classList.remove('open')">إغلاق</button>
+    </div></div>`;
+  ov.classList.add('open'); };
+const tlIdealEditReset = () => { const T = TL_CUR, s = T && T.ideal; if (!s) return; TL_IDEAL_CUSTOM = null; const ta = document.getElementById('ideal-edit-text'); if (ta) ta.value = tlIdealMsg(s, T.mk); };
+const tlIdealEditDo = async act => { const T = TL_CUR, s = T && T.ideal; if (!s) return;
+  const ta = document.getElementById('ideal-edit-text'), txt = ta ? ta.value.trim() : '';
+  if (!txt) { notify('الرسالة فارغة', false); return; }
+  TL_IDEAL_CUSTOM = { key: s.id + ':' + T.mk, text: txt };
+  document.getElementById('ideal-edit-overlay').classList.remove('open');
+  if (act === 'send') await tlIdealSend(); else await tlIdealCopy(); };
 const tlIdealSend = async () => { const T = TL_CUR, s = T && T.ideal; if (!s || !confirm(`Send the Ideal Teacher message to ${s.name}?`)) return;
-  try { await sbFetch('notifications', { method:'POST', body: JSON.stringify([{ id: uid(), from_name: ADMIN_SENDER_NAME, to_teacher_id: s.id, message: tlIdealMsg(s, T.mk), created_at: new Date().toISOString(), read_at: null }]) });
+  try { await sbFetch('notifications', { method:'POST', body: JSON.stringify([{ id: uid(), from_name: ADMIN_SENDER_NAME, to_teacher_id: s.id, message: tlIdealText(s, T.mk), created_at: new Date().toISOString(), read_at: null }]) });
     notifsCache = null; logAction('Sent Ideal Teacher message', `${s.name} — ${tlMonthLabelOf(T.mk)}`); notify('✅ Sent to ' + s.name); }
   catch(e) { notify('⚠️ ' + (e.message||e), false); } };
 const tlIdealCopy = async () => { const T = TL_CUR, s = T && T.ideal; if (!s) return;
-  (await copyText(tlIdealMsg(s, T.mk))) ? notify('Message copied ✓') : notify('Could not copy automatically', false); };
+  (await copyText(tlIdealText(s, T.mk))) ? notify('Message copied ✓') : notify('Could not copy automatically', false); };
 const tlIdealCard = async () => {
   const T = TL_CUR, s = T && T.ideal; if (!s) return; notify('🎨 Preparing the certificate…');
   const B = rcBrand(), W = 1080, [logo, stamp, sign] = await Promise.all([rcImg(B.logo), rcImg(B.stamp), rcImg(B.sign)]);
@@ -8003,11 +8029,11 @@ const tlIdealCard = async () => {
   tile(390, 'DAILY REPORTS', s.dN ? `${s.dAvg}/10` : '—', s.dN ? `${s.dOn}/${s.dN} within 30 min` : '', k.tone(s.dAvg || 0));
   tile(720, 'MONTHLY REPORTS', s.mScore === null ? '…' : `${s.mScore}/10`, s.mScore === 10 ? `all ${s.mReq} on time` : '', k.tone(s.mScore || 0));
   y += 240;
-  const lines = wrap(`جزاك الله خيرًا يا أستاذ/ة ${s.name} على التزامك وإخلاصك في تسليم التقارير في موعدها، بارك الله في جهدك مع طلابنا 💛`, 860, 31, '700'), h = 70 + lines.length * 52;
+  const lines = wrap(`يا أستاذ/ة ${s.name}، التزامك في موعد كل تقرير أمانةٌ وإتقان، وأنت تقرّب طلابًا بعيدين عن لغة القرآن من كلام الله، فأثرك علمٌ يُنتفع به وصدقة جارية. «خيرُكم من تعلّم القرآن وعلّمه» — تقبّل الله منك وبارك في جهدك 💛`, 860, 31, '700'), h = 70 + lines.length * 52;
   card(60, y, 960, h, '#eaf7f1'); lines.forEach((t, i) => txt(t, 540, y + 62 + i * 52, 31, EM, '700', 'center')); y += h + 70;
   const H = rcBottom(c, k, W, B, stamp, sign, logo, y);
   const out = document.createElement('canvas'); out.width = W; out.height = H; out.getContext('2d').drawImage(cv, 0, 0, W, H, 0, 0, W, H);
-  rcShow(out, `Ideal-Teacher-${s.name}-${T.mk}`.replace(/[^\w\u0600-\u06FF-]+/g, '_') + '.png', tlIdealMsg(s, T.mk)); };
+  rcShow(out, `Ideal-Teacher-${s.name}-${T.mk}`.replace(/[^\w\u0600-\u06FF-]+/g, '_') + '.png', tlIdealText(s, T.mk)); };
 const tlSendReports = async tid => {
   const T = TL_CUR; if (!T) return;
   const ids = (tid ? [tid] : Object.keys(T.cur)).filter(id => T.cur[id]);
