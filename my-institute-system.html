@@ -6694,6 +6694,13 @@ const checkReportReminder = () => {
 };
 
 // ── Teacher: all students listed together, one inline report each ───────────
+let RP_MK = null;   // null = current month; otherwise the previous month's key (late reports)
+const rpMk = () => RP_MK || currentMonthKey();
+// Admin-controlled: which month teachers' new reports are recorded under (default current; admin can open the previous month for late reports).
+// The stored value only counts while it is still the previous month, so it expires on its own.
+const RP_TARGET_KEY = 'rp_target_month';
+let RP_TARGET = null;
+const rpLoadTarget = async () => { const v = await getSetting(RP_TARGET_KEY); return v && v === rpPrevMonthKey() ? v : null; };
 let myReportsByStudent = {};   // studentId -> report row for the current month
 let myOldReports = [];
 const RP_OPEN = new Set();     // which student cards are expanded
@@ -6717,7 +6724,7 @@ const rpPf = i => i ? `x${i}-` : '';   // id prefix: '' for the first student, '
 const rpNameInput = (sid, i, m) => `<input class="rp-nm" id="rp-${sid}-${rpPf(i)}name" data-rp="1" value="${_esc(m.name||'')}" placeholder="اسم الطالب ${i+1} · Student ${i+1} name *"/>`;
 const rpAvgBadge = (sid, i) => `<span id="rp-${sid}-${rpPf(i)}avg" class="badge badge-amber">Avg —</span>`;
 const GRADE_KEYS_MANUAL = GRADE_KEYS.filter(k => k !== 'attendance');   // what the teacher grades by hand from Dec 2026
-const rpAutoMonth = () => attAutoOn(currentMonthKey());
+const rpAutoMonth = () => attAutoOn(rpMk());
 const rpGradesGrid = (sid, i, m) => { const pf = rpPf(i);
   const noEx = !!m.grades?.noExam;
   const examCell = `<div class="form-group" style="margin:0"><label class="label">${RP_GRADE_LABELS.exam}</label>
@@ -7093,7 +7100,7 @@ const rpCmtTools = (sid, pf, single) => {
 
 // ── Draft autosave: unsent report text survives re-renders, reloads and disconnects ──
 const RP_DIRTY = new Set();   // students whose form has unsaved typing
-const rpDraftKey = sid => `mit_rpdraft:${currentUser?.teacherId||''}:${currentMonthKey()}:${sid}`;
+const rpDraftKey = sid => `mit_rpdraft:${currentUser?.teacherId||''}:${rpMk()}:${sid}`;
 const rpReadForm = sid => {
   const card = document.getElementById('rp-card-'+sid); if (!card) return null;
   const o = {};
@@ -7141,7 +7148,7 @@ const submitStudentReport = async sid => {
   btn.disabled = true;
   try {
     let saved;
-    try { data.progress = await attAttachToProgress({ student_id: sid, month_key: currentMonthKey(), created_at: new Date().toISOString(), progress: data.progress }); const gs = attSyncGrades(data.grades, data.progress); if (gs) data.grades = gs; } catch(e) { /* non-fatal: report still saves */ }
+    try { data.progress = await attAttachToProgress({ student_id: sid, month_key: rpMk(), created_at: new Date().toISOString(), progress: data.progress }); const gs = attSyncGrades(data.grades, data.progress); if (gs) data.grades = gs; } catch(e) { /* non-fatal: report still saves */ }
     if (existing) {
       // Edit: goes back to "pending" so the admin sees the change / re-approves.
       const patch = {
@@ -7156,7 +7163,7 @@ const submitStudentReport = async sid => {
       const report = {
         id: uid(), student_id: sid, student_name: stu.name,
         teacher_id: currentUser.teacherId||null, teacher_name: currentUser.displayName,
-        month_key: currentMonthKey(), month_label: currentMonthLabel(),
+        month_key: rpMk(), month_label: rpMkLabel(rpMk()),
         subjects: data.subjects, progress: data.progress, grades: data.grades, exam_grade: data.grades.noExam ? 0 : data.grades.exam,
         status: 'pending', admin_note: '', created_at: new Date().toISOString(), reviewed_at: ''
       };
@@ -7166,7 +7173,7 @@ const submitStudentReport = async sid => {
     myReportsByStudent[sid] = saved;
     reportsCache = null;
     notify(existing ? '✅ Report updated and sent to admin' : '✅ Report sent to admin');
-    logAction(existing ? 'Edited monthly report' : 'Submitted monthly report', `${stu.name} — ${currentMonthLabel()}`);
+    logAction(existing ? 'Edited monthly report' : 'Submitted monthly report', `${stu.name} — ${rpMkLabel(rpMk())}`);
     RP_OPEN.delete(sid); rpClearDraft(sid); delete RP_SETUP[sid]; delete RP_PICK[sid];
     rpRefreshCard(stu); rpUpdateCounter();
   } catch(e) {
@@ -7200,14 +7207,16 @@ const renderMyReports = async () => {
   if (!el || !currentUser) return;
   const mySeq = ++rpRenderSeq;
   rpSnapshotDirty();   // save whatever the teacher has typed before anything is rebuilt
+  { let nk = null; try { nk = await rpLoadTarget(); } catch(e) {} if (nk !== RP_MK) { RP_DIRTY.clear(); RP_OPEN.clear(); } RP_MK = nk; }
   checkReportReminder();
   ieLoadMine();
-  document.getElementById('myreports-month').textContent = currentMonthLabel();
+  document.getElementById('myreports-month').innerHTML = _esc(rpMkLabel(rpMk()))
+    + (RP_MK ? `<div class="f12 gold mt8">⚠️ الإدارة فتحت إرسال تقارير ${_esc(rpMkLabel(RP_MK))} — التقارير هنا هتتسجل على هذا الشهر (متأخرة)، وتقارير ${_esc(rpMkLabel(currentMonthKey()))} منفصلة.</div>` : '');
   const mine = students.filter(s=>s.teacherId===currentUser.teacherId && isActiveStudent(s)).sort((a,b)=>a.name.localeCompare(b.name));
   if (!mine.length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">You have no students assigned yet.</div>'; rpUpdateCounter(); return; }
   try {
     const rows = await sbFetch(`monthly_reports?teacher_id=eq.${currentUser.teacherId}&order=created_at.desc&select=*`) || [];
-    const mk = currentMonthKey();
+    const mk = rpMk();
     myReportsByStudent = {};
     rows.filter(r=>r.month_key===mk).forEach(r => { if (!myReportsByStudent[r.student_id]) myReportsByStudent[r.student_id] = r; });
     myOldReports = rows.filter(r=>r.month_key!==mk);
@@ -7739,6 +7748,32 @@ const dlCard = async id => {
 // ── Admin: Reports review ─────────────────────────────────────────────────────
 // ── Admin: students whose report for THIS month is still missing, grouped by teacher ──
 let RP_MISS_MK = null;   // month shown in the "not submitted" panel (null = current month)
+const rpSetTarget = async v => {
+  try { await setSetting(RP_TARGET_KEY, v || ''); RP_TARGET = v || null; RP_MISS_MK = v || null;
+    logAction('Reports month for teachers', v ? rpMkLabel(v) + ' (late reports opened)' : 'back to current month');
+    notify(v ? `✅ Teachers can now write reports for ${rpMkLabel(v)}` : '✅ Back to the current month'); loadReports(); }
+  catch(e) { notify('⚠️ ' + (e.message||e), false); } };
+// Admin: move a report that was saved under the current month back to the previous month (late report saved on the wrong month)
+const rpMoveToPrev = async id => {
+  const r = (reportsCache||[]).find(x => x.id === id); if (!r) return;
+  const pk = rpPrevMonthKey(), pl = rpMkLabel(pk);
+  if ((reportsCache||[]).some(x => x.id !== id && x.student_id === r.student_id && rpMonthKey(x) === pk)) return notify(`⚠️ ${r.student_name} already has a ${pl} report`, false);
+  if (!confirm(`Move ${r.student_name}'s report to ${pl}?\nIt will no longer count as ${rpMkLabel(rpMonthKey(r))}, so the teacher can write that month's report again.`)) return;
+  const patch = { month_key: pk, month_label: pl };
+  if (r.grades && r.grades.autoAtt) {   // saved in auto-attendance mode: drop the attendance figures taken from the wrong month
+    const P = { ...(r.progress||{}) }; delete P.attendance;
+    if (Array.isArray(P.members)) P.members = P.members.map(m => { const n = { ...m }; delete n.attendance; if (n.grades) { n.grades = { ...n.grades }; delete n.grades.attendance; } return n; });
+    const g = { ...r.grades }; delete g.attendance; patch.progress = P; patch.grades = g; }
+  try {
+    const res = await sbFetch(`monthly_reports?id=eq.${encodeURIComponent(id)}`, { method:'PATCH', headers:{'Prefer':'return=representation'}, body: JSON.stringify(patch) });
+    if (!res || !res.length) throw new Error('Database did not confirm the update');
+    logAction('Moved report to previous month', `${r.student_name} → ${pl}`); notify(`✅ Moved to ${pl}`); loadReports(true);
+  } catch(e) { notify('⚠️ ' + (e.message||e), false); } };
+const rpTargetHTML = () => { const prv = rpPrevMonthKey(), cur = currentMonthKey(), on = RP_TARGET === prv;
+  return `<div class="card mb12 flex items-center gap8 flex-wrap" style="border-color:${on?'var(--gold)':'var(--border)'}">
+    <span class="bold f13">📝 Teachers are writing reports for:</span>
+    <select style="width:auto" onchange="rpSetTarget(this.value)"><option value="" ${on?'':'selected'}>${_esc(rpMkLabel(cur))} (current)</option><option value="${prv}" ${on?'selected':''}>${_esc(rpMkLabel(prv))} (previous — late reports)</option></select>
+    <span class="f12 ${on?'gold':'muted'}">${on ? '⚠️ Teachers can write new reports for ' + _esc(rpMkLabel(prv)) + ' now — switch back to the current month when done.' : 'Default. Pick the previous month to let teachers send late reports.'}</span></div>`; };
 const rpMissMk = () => RP_MISS_MK || currentMonthKey();
 const rpPrevMonthKey = () => { const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1); return `${d.getFullYear()}-${d.getMonth()+1}`; };
 const rpMkLabel = k => { const [y,m]=String(k).split('-').map(Number); return new Date(y,(m||1)-1,1).toLocaleString('en-GB',{month:'long',year:'numeric'}); };
@@ -8000,6 +8035,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
   if (!reportsCache.length && !rpMissingGroups().length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">No reports yet.</div>'; return; }
 
   const teacherOpts = rpTeacherOptions();
+  try { RP_TARGET = await rpLoadTarget(); } catch(e) {}
   const curKey = currentMonthKey();
   const curAll = reportsCache.filter(r=>rpMonthKey(r)===curKey);          // this month only
   const oldAll = reportsCache.filter(r=>rpMonthKey(r)!==curKey);          // previous months → archive
@@ -8042,6 +8078,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
           <button class="btn-gold" style="padding:6px 14px;font-size:13px" onclick="reviewReport('${r.id}','approved')">✅ Approve</button>
           <button class="btn-danger" style="padding:6px 14px;font-size:13px" onclick="reviewReport('${r.id}','rejected')">❌ Reject</button>
         </div>` : r.admin_note ? `<div class="f12 muted mt8">💬 Note: ${_esc(r.admin_note)}</div>` : ''}
+        ${rpMonthKey(r)===currentMonthKey() ? `<div class="flex gap8 items-center flex-wrap" style="border-top:1px solid var(--border);padding-top:12px;margin-top:12px"><button type="button" class="btn-ghost" style="padding:6px 14px;font-size:13px" onclick="rpMoveToPrev('${r.id}')">📅 Move to ${_esc(rpMkLabel(rpPrevMonthKey()))}</button><span class="f12 muted">For a late report that was saved under the wrong month</span></div>` : ''}
       </div></details>`;
   };
 
@@ -8069,7 +8106,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
       <select style="width:auto" onchange="rpSetFilter('t',this.value)"><option value="">All teachers</option>${teacherOpts.map(o=>`<option ${RPF.t===o.v?'selected':''} value="${_esc(o.v)}">${_esc(o.l)}</option>`).join('')}</select>
       <select style="width:auto" onchange="rpSetFilter('s',this.value)">${[['','All statuses'],['pending','Pending'],['approved','Approved'],['rejected','Rejected']].map(([v,l])=>`<option value="${v}" ${RPF.s===v?'selected':''}>${l}</option>`).join('')}</select>
       ${pendInView?`<button class="btn-green" style="margin-inline-start:auto" onclick="approveAllReports()">✅ Approve all pending (${pendInView})</button>`:''}
-    </div>` + rpMissingHTML() + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + ieAdminHTML() + archHTML;
+    </div>` + rpTargetHTML() + rpMissingHTML() + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + ieAdminHTML() + archHTML;
 };
 
 const reviewReport = async (rid, status) => {
