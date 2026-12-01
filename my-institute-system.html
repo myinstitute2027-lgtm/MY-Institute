@@ -815,6 +815,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
   <!-- TEACHER: MY STUDENTS (names only) -->
   <div class="page" id="page-mystudents">
     <div class="f18 bold mb16">My Students</div>
+    <div id="ideal-banner"></div>
     <div class="srch-box">
       <span class="srch-ico">🔍</span>
       <input id="mystudents-search" type="search" placeholder="🔎 ابحث عن طالب بالاسم... / Search student by name" autocomplete="off" oninput="stuSearch('mystudents')"/>
@@ -5357,6 +5358,7 @@ const stuSearchClear = key => { const i = document.getElementById(STU_SEARCH[key
 const renderMyStudents = async () => {
   const el = document.getElementById('mystudents-list');
   if (!el || !currentUser) return;
+  tlIdealBannerPaint().catch(()=>{});
   const myStudents = students.filter(s=>s.teacherId===currentUser.teacherId).sort((a,b)=>a.name.localeCompare(b.name));
   if (!myStudents.length) {
     el.innerHTML=`<div class="card muted" style="text-align:center;padding:40px">No students assigned yet.</div>`;
@@ -7937,7 +7939,75 @@ const tlReportMsg = (s, p, mk, pk) => {
     : weak ? '⚠️ نؤكد أن التقارير (اليومية والشهرية) من أهم أركان العمل في المعهد: عليها تعتمد متابعة تقدم الطالب وتواصلنا مع ولي الأمر. نرجو الالتزام بالموعد في الشهر القادم، ونحن بجانبك لأي مساعدة 💛'
     : 'جزاك الله خيرًا على جهدك 🌿 أنت في الطريق الصحيح — بقليل من الانتظام في تسليم التقارير بعد الحصة مباشرة ستصل للدرجة الكاملة 💪', '', `— ${ADMIN_SENDER_NAME}`);
   return L.join('\n'); };
-let TL_CUR = null;   // the month currently on screen: { mk, pk, cur, prev, saved }
+let TL_CUR = null;   // the month currently on screen: { mk, pk, cur, prev, saved, ended, ideal }
+// ── Ideal teacher of the month: highest overall score (must be committed: overall ≥ 8 and monthly reports not 0) ──
+const tlArMonth = mk => { const b = attMonthInfo(mk); return b ? new Date(b.y, b.m-1, 1).toLocaleString('ar-EG-u-nu-latn', { month:'long', year:'numeric' }) : mk; };
+const tlIdealOf = snap => Object.entries(snap).map(([id,s]) => ({ id, ...s })).filter(s => s.overall !== null && s.overall >= 8 && s.mScore !== 0)
+  .sort((a,b) => b.overall - a.overall || (b.dAvg||0) - (a.dAvg||0) || b.dN - a.dN || a.name.localeCompare(b.name))[0] || null;
+const tlIdealMsg = (s, mk) => [`🏆 مبروك يا أستاذ/ة ${s.name}!`, `تم اختيارك «المعلم المثالي» لشهر ${tlArMonth(mk)} ✨`, '',
+  `⭐ تقييم الالتزام: ${s.overall}/10`,
+  s.dN ? `⏱️ التقارير اليومية: ${s.dAvg}/10 (${s.dOn} من ${s.dN} خلال 30 دقيقة)` : '',
+  s.mScore === 10 ? `📅 التقارير الشهرية: 10/10 — كل التقارير (${s.mReq}) في موعدها` : '', '',
+  'جزاك الله خيرًا على التزامك وإخلاصك، وبارك الله في جهدك مع طلابنا 💛', '', `— ${ADMIN_SENDER_NAME}`].filter((x,i,a) => x || (a[i-1] && a[i+1])).join('\n');
+const tlIdealHTML = () => { const T = TL_CUR, s = T && T.ideal;
+  if (!s) return `<div class="card mb12" style="border-style:dashed"><span class="f13 muted">🏆 المعلم المثالي: لا يوجد معلم حقق شروط الترشح هذا الشهر (تقييم عام 8/10 فأعلى وتقارير شهرية غير صفرية)</span></div>`;
+  return `<div class="card mb12" style="border-color:var(--gold);background:linear-gradient(135deg,rgba(242,201,76,.12),transparent)"><div class="flex items-center gap8 flex-wrap">
+    <span style="font-size:36px">🏆</span><div><div class="f12 muted">المعلم المثالي لشهر ${_esc(tlArMonth(T.mk))}${T.ended ? '' : ' (حتى الآن)'}</div>
+    <div class="bold f16 gold">${_esc(s.name)} <span class="badge ${tlTone(s.overall)}">⭐ ${s.overall}/10</span></div>${T.pub && T.pub.id !== s.id ? `<div class="f12 red">⚠️ Currently shown on the page: ${_esc(T.pub.name)}</div>` : ''}</div>
+    <div class="flex gap8 flex-wrap" style="margin-inline-start:auto"><button class="btn-gold" onclick="tlIdealCard()">🖼️ Certificate image</button>${T.pub && T.pub.id === s.id ? `<span class="badge badge-green">📌 Shown on teacher's page</span><button class="btn-ghost" onclick="tlIdealUnpublish()">✖ Remove</button>` : `<button class="btn-gold" onclick="tlIdealPublish()">📌 Show on teacher's page</button>`}<button class="btn-ghost" onclick="tlIdealSend()">📨 Send to teacher</button><button class="btn-ghost" onclick="tlIdealCopy()">📋 Copy message</button></div></div></div>`; };
+const tlIdealKey = mk => 'ideal_teacher:' + mk;
+const tlIdealPublish = async () => { const T = TL_CUR, s = T && T.ideal; if (!s) return;
+  if (T.pub && T.pub.id !== s.id && !confirm(`${T.pub.name} is currently shown as Ideal Teacher. Replace with ${s.name}?`)) return;
+  const v = { id:s.id, name:s.name, overall:s.overall, dAvg:s.dAvg, dN:s.dN, dOn:s.dOn, mScore:s.mScore, mReq:s.mReq, at:new Date().toISOString() };
+  try { await setSetting(tlIdealKey(T.mk), JSON.stringify(v)); T.pub = v; logAction('Ideal Teacher shown on page', `${s.name} — ${tlMonthLabelOf(T.mk)}`); notify(`✅ Now shown on ${s.name}'s page`); tlAdminPaint(); }
+  catch(e) { notify('⚠️ ' + (e.message||e), false); } };
+const tlIdealUnpublish = async () => { const T = TL_CUR; if (!T || !T.pub || !confirm('Remove the Ideal Teacher banner from the teacher\'s page?')) return;
+  try { await setSetting(tlIdealKey(T.mk), ''); T.pub = null; logAction('Ideal Teacher removed from page', tlMonthLabelOf(T.mk)); notify('✅ Removed'); tlAdminPaint(); }
+  catch(e) { notify('⚠️ ' + (e.message||e), false); } };
+// Teacher's own page: the banner shows only to the teacher the admin published (current or previous month)
+let TL_IDEAL_SEEN = 0;
+const tlIdealBannerPaint = async () => {
+  const box = document.getElementById('ideal-banner'); if (!box || !currentUser || !currentUser.teacherId || !isTeacherRole()) return;
+  if (Date.now() - TL_IDEAL_SEEN < 120000) return; TL_IDEAL_SEEN = Date.now();
+  let hit = null;
+  for (const mk of [currentMonthKey(), rpPrevMonthKey()]) { try { const raw = await getSetting(tlIdealKey(mk)); const v = raw ? JSON.parse(raw) : null; if (v && v.id === currentUser.teacherId) { hit = { mk, v }; break; } } catch(e) {} }
+  box.innerHTML = hit ? `<div class="card mb16" style="border:2px solid var(--gold);background:linear-gradient(135deg,rgba(242,201,76,.16),rgba(18,144,124,.08));text-align:center;padding:22px 16px">
+    <div style="font-size:46px;line-height:1">🏆</div>
+    <div class="f18 bold gold mt8">مبروك! أنت المعلم المثالي لشهر ${_esc(tlArMonth(hit.mk))}</div>
+    <div class="f13 mt8">⭐ ${hit.v.overall}/10${hit.v.dN ? ` · ⏱️ التقارير اليومية ${hit.v.dAvg}/10 (${hit.v.dOn} من ${hit.v.dN} خلال 30 دقيقة)` : ''}${hit.v.mScore === 10 ? ` · 📅 كل التقارير الشهرية (${hit.v.mReq}) في موعدها` : ''}</div>
+    <div class="f13 muted mt8">جزاك الله خيرًا على التزامك وإخلاصك، وبارك الله في جهدك مع طلابنا 💛</div></div>` : ''; };
+const tlIdealSend = async () => { const T = TL_CUR, s = T && T.ideal; if (!s || !confirm(`Send the Ideal Teacher message to ${s.name}?`)) return;
+  try { await sbFetch('notifications', { method:'POST', body: JSON.stringify([{ id: uid(), from_name: ADMIN_SENDER_NAME, to_teacher_id: s.id, message: tlIdealMsg(s, T.mk), created_at: new Date().toISOString(), read_at: null }]) });
+    notifsCache = null; logAction('Sent Ideal Teacher message', `${s.name} — ${tlMonthLabelOf(T.mk)}`); notify('✅ Sent to ' + s.name); }
+  catch(e) { notify('⚠️ ' + (e.message||e), false); } };
+const tlIdealCopy = async () => { const T = TL_CUR, s = T && T.ideal; if (!s) return;
+  (await copyText(tlIdealMsg(s, T.mk))) ? notify('Message copied ✓') : notify('Could not copy automatically', false); };
+const tlIdealCard = async () => {
+  const T = TL_CUR, s = T && T.ideal; if (!s) return; notify('🎨 Preparing the certificate…');
+  const B = rcBrand(), W = 1080, [logo, stamp, sign] = await Promise.all([rcImg(B.logo), rcImg(B.stamp), rcImg(B.sign)]);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = 1800; const c = cv.getContext('2d'), k = rcKit(c);
+  const { rr, txt, wrap, card, EM, GOLD, GOLD2, INK, MUTED } = k;
+  c.fillStyle = '#fffaf0'; c.fillRect(0, 0, W, 1800);
+  rcTop(c, k, W, B, logo, '🏆 Ideal Teacher of the Month');
+  let y = 372; card(60, y, 960, 600, '#fff'); c.strokeStyle = GOLD; c.lineWidth = 4; rr(60, y, 960, 600, 24); c.stroke();
+  txt('👑', 540, y + 112, 84, INK, '400', 'center');
+  const g = c.createLinearGradient(440, y + 150, 640, y + 350); g.addColorStop(0, GOLD2); g.addColorStop(1, GOLD);
+  c.fillStyle = g; c.beginPath(); c.arc(540, y + 250, 92, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 6; c.stroke();
+  txt((s.name || '?').replace(/^(Mr|Ms|Mrs|Sheikh|Ustadh|Ustadha)\s+/i, '').trim().charAt(0).toUpperCase(), 540, y + 282, 92, EM, '800', 'center');
+  txt(s.name, 540, y + 395, 58, INK, '800', 'center');
+  txt('المعلم المثالي لشهر ' + tlArMonth(T.mk), 540, y + 458, 36, EM, '800', 'center');
+  txt('⭐⭐⭐⭐⭐', 540, y + 535, 38, GOLD, '400', 'center');
+  y += 650;
+  const tile = (x, label, val, sub, col) => { card(x, y, 300, 180); txt(label, x + 150, y + 46, 22, MUTED, '700', 'center'); txt(val, x + 150, y + 112, 58, col, '800', 'center'); if (sub) txt(sub, x + 150, y + 152, 20, MUTED, '600', 'center'); };
+  tile(60, 'OVERALL', `${s.overall}/10`, 'commitment score', GOLD);
+  tile(390, 'DAILY REPORTS', s.dN ? `${s.dAvg}/10` : '—', s.dN ? `${s.dOn}/${s.dN} within 30 min` : '', k.tone(s.dAvg || 0));
+  tile(720, 'MONTHLY REPORTS', s.mScore === null ? '…' : `${s.mScore}/10`, s.mScore === 10 ? `all ${s.mReq} on time` : '', k.tone(s.mScore || 0));
+  y += 240;
+  const lines = wrap(`جزاك الله خيرًا يا أستاذ/ة ${s.name} على التزامك وإخلاصك في تسليم التقارير في موعدها، بارك الله في جهدك مع طلابنا 💛`, 860, 31, '700'), h = 70 + lines.length * 52;
+  card(60, y, 960, h, '#eaf7f1'); lines.forEach((t, i) => txt(t, 540, y + 62 + i * 52, 31, EM, '700', 'center')); y += h + 70;
+  const H = rcBottom(c, k, W, B, stamp, sign, logo, y);
+  const out = document.createElement('canvas'); out.width = W; out.height = H; out.getContext('2d').drawImage(cv, 0, 0, W, H, 0, 0, W, H);
+  rcShow(out, `Ideal-Teacher-${s.name}-${T.mk}`.replace(/[^\w\u0600-\u06FF-]+/g, '_') + '.png', tlIdealMsg(s, T.mk)); };
 const tlSendReports = async tid => {
   const T = TL_CUR; if (!T) return;
   const ids = (tid ? [tid] : Object.keys(T.cur)).filter(id => T.cur[id]);
@@ -7963,11 +8033,13 @@ const tlAdminPaint = async () => {
     const c = snaps[mk], p = pk ? (snaps[pk] || await tlSnapFor(pk)) : { snap:{}, saved:false };
     TL_CUR = { mk, pk, cur:c.snap, prev:p.snap, saved:c.saved };
     const b = attMonthInfo(mk), ended = !!b && todayDateKey() > b.to;
+    TL_CUR.ended = ended; TL_CUR.ideal = tlIdealOf(c.snap);
+    try { const raw = await getSetting(tlIdealKey(mk)); TL_CUR.pub = raw ? JSON.parse(raw) : null; } catch(e) { TL_CUR.pub = null; }
     const ids = Object.keys(c.snap).sort((x,y)=>c.snap[x].name.localeCompare(c.snap[y].name));
     box.innerHTML = `<div class="flex gap8 items-center flex-wrap mb12"><select style="width:auto" onchange="tlSetMonth(this.value)">${months.slice().reverse().map(k=>`<option value="${k}" ${k===mk?'selected':''}>${_esc(tlMonthLabelOf(k))}</option>`).join('')}</select>
       ${c.saved ? '<span class="badge badge-green">🗂️ Saved in history</span>' : (ended ? '<button class="btn-gold" onclick="tlSaveHistory()">🗂️ Send month to history</button>' : '<span class="badge badge-amber">⏳ Month in progress — live figures</span>')}
       ${ids.length ? `<button class="btn-ghost" style="margin-inline-start:auto" onclick="tlSendReports()">📨 Send report to all (${ids.length})</button>` : ''}</div>
-      <div class="f12 muted mb12">Daily: full mark ≤ 30 min after the lesson, zero at 3 h+ · Monthly: all reports before month end = 10, otherwise 0 · Overall = average of the two</div>`
+      <div class="f12 muted mb12">Daily: full mark ≤ 30 min after the lesson, zero at 3 h+ · Monthly: all reports before month end = 10, otherwise 0 · Overall = average of the two</div>` + tlIdealHTML()
       + (ids.length ? ids.map(id => { const s = c.snap[id], pv = p.snap[id], { d, m } = tlPseudo(s);
         const dl = pv && pv.overall !== null && s.overall !== null ? Math.round((s.overall - pv.overall)*10)/10 : null;
         const trend = win.map(k => `${_esc(tlMonthLabelOf(k).slice(0,3))} ${snaps[k].snap[id] && snaps[k].snap[id].overall !== null ? snaps[k].snap[id].overall : '—'}`).join(' → ');
