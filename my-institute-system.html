@@ -501,6 +501,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
   <button class="nav-btn" id="nav-backup" onclick="showPage('backup')">💾 Backup</button>
   <button class="nav-btn" id="nav-attendance" onclick="showPage('attendance')">✅ Attendance</button>
   <button class="nav-btn" id="nav-reports" onclick="showPage('reports')">📝 Reports</button>
+  <button class="nav-btn" id="nav-punctuality" onclick="showPage('punctuality')">⏱️ Teacher Punctuality</button>
   <button class="nav-btn" id="nav-accounts" onclick="showPage('accounts')">👥 Accounts</button>
   <button class="nav-btn" id="nav-phrases" onclick="showPage('phrases')">💬 Message Phrases</button>
   <button class="nav-btn" id="nav-qbank" onclick="showPage('qbank')">🏦 Question Bank</button>
@@ -847,6 +848,16 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
       <div class="flex gap8"><button class="btn-ghost" onclick="rcBrandModal()">🎨 Brand</button><button class="btn-ghost" onclick="loadReports(true)">🔄 Refresh</button></div>
     </div>
     <div id="reports-content"></div>
+  </div>
+
+  <!-- TEACHER REPORTING PUNCTUALITY (admin view) -->
+  <div class="page" id="page-punctuality">
+    <div class="flex justify-between items-center mb16 flex-wrap gap8">
+      <div class="f18 bold">⏱️ التزام المعلمين بتسليم التقارير · Teachers' reporting punctuality</div>
+      <div class="flex gap8"><button class="btn-ghost" onclick="tlAdminPaint()">🔄 Refresh</button></div>
+    </div>
+    <div class="f12 muted mb12">Information only — not part of salary</div>
+    <div class="card" id="tl-admin-body"><div class="muted f13">Loading…</div></div>
   </div>
 
   <!-- ADMIN: MESSAGE PHRASES -->
@@ -1850,7 +1861,7 @@ const doLogout = () => {
 
 // Apply role-based visibility of nav items and pages
 const applyRoleUI = () => {
-  const adminNav = ['nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-reports','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
+  const adminNav = ['nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
   const teacherNav = ['nav-mystudents','nav-myschedule','nav-mysalary','nav-myreports','nav-mynotifs'];
   if (isStudentRole()) {
     [...adminNav,...teacherNav].forEach(id=>document.getElementById(id).style.display='none');
@@ -2334,7 +2345,7 @@ const notify = (msg, ok=true) => {
 };
 
 // ── Navigation ────────────────────────────────────────────────────────────────
-const ADMIN_ONLY_PAGES = ['dashboard','teachers','students','volunteers','salary','schedule','history','snapshots','auditlog','backup','attendance','reports','accounts','addTeacher','addStudent','phrases','qbank','sendnotifs'];
+const ADMIN_ONLY_PAGES = ['dashboard','teachers','students','volunteers','salary','schedule','history','snapshots','auditlog','backup','attendance','reports','punctuality','accounts','addTeacher','addStudent','phrases','qbank','sendnotifs'];
 const TEACHER_ONLY_PAGES = ['mystudents','myschedule','mysalary','mynotifs'];
 
 const showPage = async id => {
@@ -2364,6 +2375,7 @@ const showPage = async id => {
     return;
   }
   if (id === 'qbank') { loadQuestionBank(true); return; }
+  if (id === 'punctuality') { tlAdminPaint(); return; }
   if (id === 'mynotifs') { loadMyNotifs(true); return; }
 
   // Render immediately with whatever is cached, so navigation feels instant...
@@ -8050,8 +8062,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
       <select style="width:auto" onchange="rpSetFilter('t',this.value)"><option value="">All teachers</option>${teachersList.map(t=>`<option ${RPF.t===t?'selected':''} value="${_esc(t)}">${_esc(t)}</option>`).join('')}</select>
       <select style="width:auto" onchange="rpSetFilter('s',this.value)">${[['','All statuses'],['pending','Pending'],['approved','Approved'],['rejected','Rejected']].map(([v,l])=>`<option value="${v}" ${RPF.s===v?'selected':''}>${l}</option>`).join('')}</select>
       ${pendInView?`<button class="btn-green" style="margin-inline-start:auto" onclick="approveAllReports()">✅ Approve all pending (${pendInView})</button>`:''}
-    </div>` + rpMissingHTML() + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + tlAdminHTML() + ieAdminHTML() + archHTML;
-  try { tlAdminPaint(); } catch(e) {}
+    </div>` + rpMissingHTML() + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + ieAdminHTML() + archHTML;
 };
 
 const reviewReport = async (rid, status) => {
