@@ -2086,7 +2086,8 @@ const setSetting = async (key, value) => {
 };
 
 // ── Monthly Reset ─────────────────────────────────────────────────────────────
-const currentMonthKey = () => { const d=new Date(); return `${d.getFullYear()}-${d.getMonth()+1}`; };
+// The month always rolls over at 00:00 Cairo time (not the device's local clock)
+const currentMonthKey = () => { const p = new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Cairo'}).split('-'); return `${+p[0]}-${+p[1]}`; };
 
 // ── Daily Snapshots ────────────────────────────────────────────────────────────
 // On every admin login, we check if a snapshot for yesterday already exists.
@@ -2234,15 +2235,32 @@ const checkMonthlyReset = async () => {
     // Admin will manually send to history after calculating salaries
     const savedRate = await getSetting('mit_usd_rate');
     const usdRate = parseFloat(document.getElementById('usd-rate')?.value) || parseFloat(savedRate) || 0;
+
+    // The reset only runs when the admin first opens the app, which can be hours/days after midnight.
+    // Anything logged on a Cairo date of the NEW month before then already sits in the old counters:
+    // take it out of the old month's snapshot and carry it into the new month instead.
+    const lateByStudent = {};
+    if (last) {
+      try {
+        (await attFetchRows(key)).forEach(r => { if (r.student_id) lateByStudent[r.student_id] = (lateByStudent[r.student_id]||0) + (parseFloat(r.hours)||0); });
+      } catch(e) {
+        notify('⚠️ مقدرتش أتأكد من حضور الشهر الجديد — اتأجل ترحيل الشهر. افتح الصفحة تاني بعد ما النت يثبت.', false);
+        return;   // nothing was changed; the reset retries on the next admin load
+      }
+    }
+    const lateOf = s => Math.min(s.hoursUsed||0, Math.round((lateByStudent[s.id]||0)*1000)/1000);
+    const realStudents = students;
+    students = students.map(s => ({ ...s, hoursUsed: Math.max(0,(s.hoursUsed||0) - lateOf(s)) }));   // old month only
     let attMap = {}; try { if (last) attMap = await attPrime(last, true); } catch(e) {}
     prevMonthSnapshot = buildMonthSnapshot(last, usdRate, attMap);
+    students = realStudents;
     await setSetting('mit_prev_month_snapshot', JSON.stringify(prevMonthSnapshot));
 
-    // Carry over remaining hours to new month
+    // Carry over remaining hours to new month (new-month logs already made count from 0:00 Cairo)
     students = students.map(s=>({
       ...s,
-      hoursBought: isVolunteer(s)?0:(s.hoursBought||0)-(s.hoursUsed||0),
-      hoursUsed: 0
+      hoursBought: isVolunteer(s)?0:(s.hoursBought||0)-((s.hoursUsed||0)-lateOf(s)),
+      hoursUsed: lateOf(s)
     }));
     teachers = teachers.map(t=>({...t, hoursOverride:null, bonus:0, bonusNote:''}));
     await persist();
@@ -6655,7 +6673,7 @@ let reportsCache = null;
 const GRADE_KEYS = ['attendance','homework','interaction','behaviour','comprehension','participation'];
 const SUBJECTS = [{id:'quran',label:'Quran'},{id:'arabic',label:'Arabic'},{id:'islamic',label:'Islamic Studies'}];
 
-const currentMonthLabel = () => new Date().toLocaleString('en-GB',{month:'long',year:'numeric'});
+const currentMonthLabel = () => { const [y,m] = currentMonthKey().split('-').map(Number); return new Date(y,m-1,1).toLocaleString('en-GB',{month:'long',year:'numeric'}); };
 
 const checkReportReminder = () => {
   const el = document.getElementById('report-reminder');
@@ -7701,15 +7719,21 @@ const dlCard = async id => {
 
 // ── Admin: Reports review ─────────────────────────────────────────────────────
 // ── Admin: students whose report for THIS month is still missing, grouped by teacher ──
+let RP_MISS_MK = null;   // month shown in the "not submitted" panel (null = current month)
+const rpMissMk = () => RP_MISS_MK || currentMonthKey();
+const rpPrevMonthKey = () => { const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1); return `${d.getFullYear()}-${d.getMonth()+1}`; };
+const rpMkLabel = k => { const [y,m]=String(k).split('-').map(Number); return new Date(y,(m||1)-1,1).toLocaleString('en-GB',{month:'long',year:'numeric'}); };
+const RP_MISSING_FROM_DAY = 25;   // the current month's "not submitted" warning only starts on this day (Cairo date)
+const rpMissingActive = () => rpMissMk() !== currentMonthKey() || (+todayDateKey().slice(8,10)) >= RP_MISSING_FROM_DAY;
 const rpMissingGroups = () => {
-  const done = new Set((reportsCache||[]).filter(r=>rpMonthKey(r)===currentMonthKey()).map(r=>r.student_id));
+  const done = new Set((reportsCache||[]).filter(r=>rpMonthKey(r)===rpMissMk()).map(r=>r.student_id));
   const groups = {};
   students.filter(s=>isActiveStudent(s) && !done.has(s.id)).forEach(s => { (groups[s.teacherId||''] = groups[s.teacherId||''] || []).push(s); });
   return Object.entries(groups).map(([tid,list]) => ({ tid, name:(teachers.find(x=>x.id===tid)||{}).name || 'No teacher assigned', list:list.sort((a,b)=>a.name.localeCompare(b.name)) }))
     .sort((a,b)=>b.list.length-a.list.length || a.name.localeCompare(b.name));
 };
 const rpMissingMsg = g => [`السلام عليكم أستاذ/ة ${g.name} 🌿`,
-  `برجاء إرسال التقارير الشهرية (${currentMonthLabel()}) للطلاب التالية أسماؤهم:`, '',
+  `برجاء إرسال التقارير الشهرية (${rpMkLabel(rpMissMk())}) للطلاب التالية أسماؤهم:`, '',
   ...g.list.map((s,i)=>`${i+1}. ${s.name}`), '', 'جزاكم الله خيرًا 💛', `— ${INSTITUTE_NAME}`].join('\n');
 const rpRemindRow = g => ({ id: uid(), from_name: ADMIN_SENDER_NAME, to_teacher_id: g.tid, message: rpMissingMsg(g), created_at: new Date().toISOString(), read_at: null });
 const rpRemindTeacher = async tid => {
@@ -7738,21 +7762,25 @@ const rpCopyMissing = async tid => {
 };
 const rpMissingHTML = () => {
   if (RPF.s) return '';
+  const mk = rpMissMk(), isCur = mk === currentMonthKey(), prev = rpPrevMonthKey();
+  const sel = `<select style="width:auto" onclick="event.stopPropagation()" onchange="RP_MISS_MK=this.value===currentMonthKey()?null:this.value;loadReports()">${[currentMonthKey(),prev].map(k=>`<option value="${k}" ${k===mk?'selected':''}>${rpMkLabel(k)}${k===currentMonthKey()?' (current)':''}</option>`).join('')}</select>`;
+  if (!rpMissingActive()) return `<div class="card mb12 flex items-center gap8 flex-wrap"><span class="muted f13">⏳ تنبيه التقارير الناقصة بيبدأ يوم ${RP_MISSING_FROM_DAY} من الشهر</span><span style="margin-inline-start:auto">${sel}</span></div>`;
   const gs = rpMissingGroups().filter(g=>!RPF.t || g.name===RPF.t);
   const total = gs.reduce((a,g)=>a+g.list.length,0);
-  if (!total) return `<div class="card mb12" style="border-color:var(--green)"><span class="green bold">✅ كل الطلاب اتعمل تقريرهم لهذا الشهر · All reports submitted</span></div>`;
-  const remindable = gs.filter(g=>g.tid).length;
+  if (!total) return `<div class="card mb12 flex items-center gap8 flex-wrap" style="border-color:var(--green)"><span class="green bold">✅ كل الطلاب اتعمل تقريرهم · All reports submitted</span><span style="margin-inline-start:auto">${sel}</span></div>`;
+  const remindable = isCur ? gs.filter(g=>g.tid).length : 0;
   return `<details class="rm-card rejected" open style="margin-bottom:14px">
     <summary class="rm-sum">
       <div class="rm-who"><div class="bold f14">⚠️ لم يتم عمل تقريرهم بعد · Reports not submitted yet</div>
-      <div class="f12 muted">${total} طالب · ${gs.length} معلم</div></div>
+      <div class="f12 muted">${total} طالب · ${gs.length} معلم · ${rpMkLabel(mk)}</div></div>
+      ${sel}
       ${remindable?`<button type="button" class="btn-gold rm-quick" onclick="event.preventDefault();event.stopPropagation();rpRemindAllMissing()">🔔 Remind all teachers (${remindable})</button>`:''}
     </summary>
     <div class="rm-body">${gs.map(g=>`<div class="rm-mem">
       <div class="rm-mem-h">👨‍🏫 ${_esc(g.name)} <span class="badge badge-red">${g.list.length}</span></div>
       <div class="f13" style="line-height:1.9">${g.list.map(s=>_esc(s.name)).join(' · ')}</div>
       <div class="dl-actions">
-        ${g.tid?`<button class="dl-btn gold" onclick="rpRemindTeacher('${g.tid}')">🔔 Send reminder in app</button>`:''}
+        ${g.tid&&isCur?`<button class="dl-btn gold" onclick="rpRemindTeacher('${g.tid}')">🔔 Send reminder in app</button>`:''}
         <button class="dl-btn" onclick="rpCopyMissing('${g.tid}')">📋 Copy message (WhatsApp)</button>
       </div></div>`).join('')}</div></details>`;
 };
@@ -7965,7 +7993,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
     </details>` : '';
 
   el.innerHTML = `<div class="f13 bold gold mb8">📅 ${_esc(currentMonthLabel())}</div>
-    <div class="dl-stats">${stat(cnt('pending'),'Pending',cnt('pending')?'gold':'')}${stat(cnt('approved'),'Approved','green')}${stat(cnt('rejected'),'Rejected',cnt('rejected')?'red':'')}${stat(rpMissingGroups().reduce((a,g)=>a+g.list.length,0),'Not submitted',rpMissingGroups().length?'red':'green')}${stat(curAll.length?(curAll.reduce((a,r)=>a+parseFloat(rpAvg(r)),0)/curAll.length).toFixed(1):'—','Avg grade')}</div>
+    <div class="dl-stats">${stat(cnt('pending'),'Pending',cnt('pending')?'gold':'')}${stat(cnt('approved'),'Approved','green')}${stat(cnt('rejected'),'Rejected',cnt('rejected')?'red':'')}${rpMissingActive()?stat(rpMissingGroups().reduce((a,g)=>a+g.list.length,0),'Not submitted',rpMissingGroups().length?'red':'green'):stat('—','Not submitted')}${stat(curAll.length?(curAll.reduce((a,r)=>a+parseFloat(rpAvg(r)),0)/curAll.length).toFixed(1):'—','Avg grade')}</div>
     <div class="flex gap8 flex-wrap items-center mb12">
       <select style="width:auto" onchange="rpSetFilter('t',this.value)"><option value="">All teachers</option>${teachersList.map(t=>`<option ${RPF.t===t?'selected':''} value="${_esc(t)}">${_esc(t)}</option>`).join('')}</select>
       <select style="width:auto" onchange="rpSetFilter('s',this.value)">${[['','All statuses'],['pending','Pending'],['approved','Approved'],['rejected','Rejected']].map(([v,l])=>`<option value="${v}" ${RPF.s===v?'selected':''}>${l}</option>`).join('')}</select>
