@@ -7857,21 +7857,73 @@ const tlAdminHTML = () => `<details class="rm-card" id="tl-admin" style="margin:
   <div class="f12 muted">Information only — not part of salary</div></div></summary>
   <div class="rm-body" id="tl-admin-body"><div class="muted f13">Loading…</div></div></details>`;
 const tlSetMonth = mk => { TL_SEL = mk; tlAdminPaint(); };
+// ── Punctuality report: overall score, comparison with last month, send to teacher, save to history ──
+const tlOverall = (d,m) => { const a = [d && d.n ? d.avg : null, m && m.score !== null && m.score !== undefined ? m.score : null].filter(x => x !== null);
+  return a.length ? Math.round(a.reduce((x,y)=>x+y,0)/a.length*10)/10 : null; };
+const tlSnapOf = st => { const out = {}; teachers.forEach(t => { const d = st.daily[t.id], m = st.monthly[t.id]; if (!d && !m) return;
+  out[t.id] = { name:t.name, dAvg:d?d.avg:null, dN:d?d.n:0, dOn:d?d.onTime:0, dZero:d?d.zero:0, mScore:m?m.score:null, mOk:m?m.ok:0, mReq:m?m.required:0, miss:m?m.missing:[], late:m?m.late:[], overall:tlOverall(d,m) }; });
+  return out; };
+const tlHistKey = mk => 'tl_hist_' + mk;
+// A month saved to history stays frozen; otherwise it is computed live from the database.
+const tlSnapFor = async mk => { try { const raw = await getSetting(tlHistKey(mk)); if (raw) return { snap: JSON.parse(raw), saved: true }; } catch(e) {}
+  return { snap: tlSnapOf(await tlStatsFor(mk, true)), saved: false }; };
+const tlPseudo = s => ({ d: s.dN ? { avg:s.dAvg, onTime:s.dOn, n:s.dN, zero:s.dZero } : null,
+  m: s.mScore !== undefined ? { score:s.mScore, ok:s.mOk, required:s.mReq, missing:s.miss||[], late:s.late||[] } : null });
+const tlReportMsg = (s, p, mk, pk) => {
+  const good = s.overall !== null && s.overall >= 8 && s.mScore !== 0, weak = s.mScore === 0 || (s.overall !== null && s.overall < 5);
+  const mTxt = s.mScore === null ? 'قيد التسليم' : s.mScore === 10 ? `10/10 — كل التقارير (${s.mReq}) اتسلمت في موعدها`
+    : '0/10 — ' + [s.miss.length ? 'لم تُرسل: ' + s.miss.join('، ') : '', s.late.length ? 'أُرسلت متأخرة: ' + s.late.join('، ') : ''].filter(Boolean).join(' | ');
+  const L = [`📊 تقرير التزامك بالتقارير — ${tlMonthLabelOf(mk)}`, '',
+    `⏱️ التقارير اليومية: ${s.dN ? `${s.dAvg}/10 (${s.dOn} من ${s.dN} خلال 30 دقيقة${s.dZero ? ` · ${s.dZero} تأخرت 3 ساعات أو أكثر` : ''})` : 'لا توجد حصص مقاسة'}`,
+    `📅 التقارير الشهرية: ${mTxt}`];
+  if (s.overall !== null) L.push(`⭐ التقييم العام: ${s.overall}/10`);
+  if (p && p.overall !== null && s.overall !== null) { const d = Math.round((s.overall - p.overall) * 10) / 10;
+    L.push(`📈 مقارنة بـ ${tlMonthLabelOf(pk)}: ${p.overall}/10 ← ${s.overall}/10 (${d > 0 ? 'تحسّن +' + d : d < 0 ? 'تراجع ' + d : 'ثابت'})`); }
+  L.push('', good ? 'ما شاء الله، التزام ممتاز 🌟 جزاك الله خيرًا — استمر على هذا المستوى، فانتظامك في التقارير يصنع فرقًا حقيقيًا مع الطلاب وأولياء الأمور 💛'
+    : weak ? '⚠️ نؤكد أن التقارير (اليومية والشهرية) من أهم أركان العمل في المعهد: عليها تعتمد متابعة تقدم الطالب وتواصلنا مع ولي الأمر. نرجو الالتزام بالموعد في الشهر القادم، ونحن بجانبك لأي مساعدة 💛'
+    : 'جزاك الله خيرًا على جهدك 🌿 أنت في الطريق الصحيح — بقليل من الانتظام في تسليم التقارير بعد الحصة مباشرة ستصل للدرجة الكاملة 💪', '', `— ${ADMIN_SENDER_NAME}`);
+  return L.join('\n'); };
+let TL_CUR = null;   // the month currently on screen: { mk, pk, cur, prev, saved }
+const tlSendReports = async tid => {
+  const T = TL_CUR; if (!T) return;
+  const ids = (tid ? [tid] : Object.keys(T.cur)).filter(id => T.cur[id]);
+  if (!ids.length || (!tid && !confirm(`Send the ${tlMonthLabelOf(T.mk)} punctuality report to ${ids.length} teacher(s)?`))) return;
+  const rows = ids.map(id => ({ id: uid(), from_name: ADMIN_SENDER_NAME, to_teacher_id: id, message: tlReportMsg(T.cur[id], T.prev[id], T.mk, T.pk), created_at: new Date().toISOString(), read_at: null }));
+  try { await sbFetch('notifications', { method:'POST', body: JSON.stringify(rows) }); notifsCache = null;
+    logAction('Sent punctuality report', `${tlMonthLabelOf(T.mk)} · ${rows.length} teacher(s)`); notify(`✅ Report sent to ${rows.length} teacher(s)`); }
+  catch(e) { notify('⚠️ ' + (e.message||e), false); } };
+const tlCopyReport = async tid => { const T = TL_CUR; if (!T || !T.cur[tid]) return;
+  (await copyText(tlReportMsg(T.cur[tid], T.prev[tid], T.mk, T.pk))) ? notify('Report copied ✓') : notify('Could not copy automatically', false); };
+const tlSaveHistory = async () => { const T = TL_CUR; if (!T || T.saved) return;
+  if (!confirm(`Save ${tlMonthLabelOf(T.mk)} punctuality to history? It will be frozen and used for comparisons.`)) return;
+  try { await setSetting(tlHistKey(T.mk), JSON.stringify(T.cur)); logAction('Punctuality sent to history', tlMonthLabelOf(T.mk)); notify('✅ Saved to history'); tlAdminPaint(); }
+  catch(e) { notify('⚠️ ' + (e.message||e), false); } };
 const tlAdminPaint = async () => {
   const box = document.getElementById('tl-admin-body'); if (!box) return;
   const months = tlMonths();
   if (!months.length) { box.innerHTML = '<div class="f13 muted">📅 يبدأ التقييم من ديسمبر 2026 · Scoring starts in December 2026.</div>'; return; }
-  const mk = months.includes(TL_SEL) ? TL_SEL : months[months.length-1];
+  const mk = months.includes(TL_SEL) ? TL_SEL : months[months.length-1], i = months.indexOf(mk), pk = i > 0 ? months[i-1] : null;
   try {
-    const st = await tlStatsFor(mk, true);
-    const rows = teachers.filter(t => st.daily[t.id] || st.monthly[t.id]).sort((a,b)=>a.name.localeCompare(b.name));
+    const win = [...new Set([...months.slice(-6), mk])].sort((x,y)=>rpMonthNum(x)-rpMonthNum(y)), snaps = {};
+    await Promise.all(win.map(async k => { snaps[k] = await tlSnapFor(k); }));
+    const c = snaps[mk], p = pk ? (snaps[pk] || await tlSnapFor(pk)) : { snap:{}, saved:false };
+    TL_CUR = { mk, pk, cur:c.snap, prev:p.snap, saved:c.saved };
+    const b = attMonthInfo(mk), ended = !!b && todayDateKey() > b.to;
+    const ids = Object.keys(c.snap).sort((x,y)=>c.snap[x].name.localeCompare(c.snap[y].name));
     box.innerHTML = `<div class="flex gap8 items-center flex-wrap mb12"><select style="width:auto" onchange="tlSetMonth(this.value)">${months.slice().reverse().map(k=>`<option value="${k}" ${k===mk?'selected':''}>${_esc(tlMonthLabelOf(k))}</option>`).join('')}</select>
-      <span class="f12 muted">Daily: full mark ≤ 30 min after the lesson, zero at 3 h+ · Monthly: all reports before month end = 10, otherwise 0</span></div>`
-      + (rows.length ? rows.map(t => { const m = st.monthly[t.id];
-        return `<div class="rm-mem"><div class="rm-mem-h">👨‍🏫 ${_esc(t.name)}</div>
-          <div class="salary-row"><span class="muted">Daily reports</span><span>${tlDailyCell(st.daily[t.id])}</span></div>
+      ${c.saved ? '<span class="badge badge-green">🗂️ Saved in history</span>' : (ended ? '<button class="btn-gold" onclick="tlSaveHistory()">🗂️ Send month to history</button>' : '<span class="badge badge-amber">⏳ Month in progress — live figures</span>')}
+      ${ids.length ? `<button class="btn-ghost" style="margin-inline-start:auto" onclick="tlSendReports()">📨 Send report to all (${ids.length})</button>` : ''}</div>
+      <div class="f12 muted mb12">Daily: full mark ≤ 30 min after the lesson, zero at 3 h+ · Monthly: all reports before month end = 10, otherwise 0 · Overall = average of the two</div>`
+      + (ids.length ? ids.map(id => { const s = c.snap[id], pv = p.snap[id], { d, m } = tlPseudo(s);
+        const dl = pv && pv.overall !== null && s.overall !== null ? Math.round((s.overall - pv.overall)*10)/10 : null;
+        const trend = win.map(k => `${_esc(tlMonthLabelOf(k).slice(0,3))} ${snaps[k].snap[id] && snaps[k].snap[id].overall !== null ? snaps[k].snap[id].overall : '—'}`).join(' → ');
+        return `<div class="rm-mem"><div class="rm-mem-h">👨‍🏫 ${_esc(s.name)} ${s.overall !== null ? `<span class="badge ${tlTone(s.overall)}">⭐ ${s.overall}/10</span>` : ''}
+            ${dl !== null ? `<span class="badge ${dl>0?'badge-green':dl<0?'badge-red':'badge-amber'}">${dl>0?'▲ +'+dl:dl<0?'▼ '+dl:'＝'} vs ${_esc(tlMonthLabelOf(pk).slice(0,3))}</span>` : ''}</div>
+          <div class="salary-row"><span class="muted">Daily reports</span><span>${tlDailyCell(d)}</span></div>
           <div class="salary-row" style="border-bottom:none"><span class="muted">Monthly reports</span><span>${tlMonthlyCell(m, mk)}</span></div>
-          ${m && m.score===0 ? `<div class="f12 muted mt8">${m.missing.length?'Missing: '+m.missing.map(_esc).join('، ')+' ':''}${m.late.length?'Late: '+m.late.map(_esc).join('، '):''}</div>` : ''}</div>`; }).join('')
+          ${m && m.score===0 ? `<div class="f12 muted mt8">${m.missing.length?'Missing: '+m.missing.map(_esc).join('، ')+' ':''}${m.late.length?'Late: '+m.late.map(_esc).join('، '):''}</div>` : ''}
+          ${win.length > 1 ? `<div class="f12 muted mt8">📈 ${trend}</div>` : ''}
+          <div class="dl-actions"><button class="dl-btn gold" onclick="tlSendReports('${id}')">📨 Send report to teacher</button><button class="dl-btn" onclick="tlCopyReport('${id}')">📋 Copy (WhatsApp)</button></div></div>`; }).join('')
         : '<div class="f13 muted">No data for this month yet.</div>');
   } catch(e) { box.innerHTML = `<div class="f13 red">⚠️ ${_esc(e.message||e)}</div>`; }
 };
