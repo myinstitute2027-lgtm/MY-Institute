@@ -816,6 +816,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
   <div class="page" id="page-mystudents">
     <div class="f18 bold mb16">My Students</div>
     <div id="ideal-banner"></div>
+    <div id="rating-banner"></div>
     <div class="srch-box">
       <span class="srch-ico">🔍</span>
       <input id="mystudents-search" type="search" placeholder="🔎 ابحث عن طالب بالاسم... / Search student by name" autocomplete="off" oninput="stuSearch('mystudents')"/>
@@ -5359,6 +5360,7 @@ const renderMyStudents = async () => {
   const el = document.getElementById('mystudents-list');
   if (!el || !currentUser) return;
   tlIdealBannerPaint().catch(()=>{});
+  tlMyRatingPaint('rating-banner').catch(()=>{});
   const myStudents = students.filter(s=>s.teacherId===currentUser.teacherId).sort((a,b)=>a.name.localeCompare(b.name));
   if (!myStudents.length) {
     el.innerHTML=`<div class="card muted" style="text-align:center;padding:40px">No students assigned yet.</div>`;
@@ -8080,16 +8082,46 @@ const tlAdminPaint = async () => {
   } catch(e) { box.innerHTML = `<div class="f13 red">⚠️ ${_esc(e.message||e)}</div>`; }
 };
 
-// ── Teacher's own card (My Salary page) ──
+// ── Teacher's own rating card: the SAME overall score the admin sees, labelled with its month ──
+// Shown on My Students (main page) and My Salary. Resets every month because it is computed per month key.
+const TL_MY_CACHE = {};
+const tlMyData = async mk => {
+  const c = TL_MY_CACHE[mk]; if (c && Date.now() - c.at < 60000) return c.v;
+  const tid = currentUser.teacherId; let v = null;
+  // A month the admin saved to history is frozen → show exactly what the admin sees
+  try { const raw = await getSetting(tlHistKey(mk)); const s = raw ? JSON.parse(raw)[tid] : null;
+    if (s) { const p = tlPseudo(s); v = { d:p.d, m:p.m, overall:s.overall }; } } catch(e) {}
+  if (!v) { const st = await tlStatsFor(mk), d = st.daily[tid], m = st.monthly[tid]; v = { d, m, overall: tlOverall(d, m) }; }
+  TL_MY_CACHE[mk] = { at: Date.now(), v }; return v;
+};
+const tlMyRatingHTML = (mk, x) => {
+  const ov = x.overall, d = x.d, m = x.m, mon = _esc(tlArMonth(mk));
+  const dTxt = d && d.n ? `${d.avg}/10 · ${d.onTime} من ${d.n} حصة خلال 30 دقيقة${d.zero ? ` · ${d.zero} تأخرت 3 ساعات أو أكثر` : ''}` : 'لا توجد حصص مقاسة بعد';
+  const mTxt = !m || !m.required ? '—'
+    : m.score === null ? `قيد التسليم · ${m.ok} من ${m.required} (تُحسب بنهاية الشهر)`
+    : m.score === 10 ? `10/10 · كل التقارير (${m.required}) في موعدها`
+    : `0/10 · ${m.missing.length ? m.missing.length + ' لم تُرسل' : ''}${m.missing.length && m.late.length ? ' · ' : ''}${m.late.length ? m.late.length + ' متأخرة' : ''}`;
+  return `<div class="card mb16" dir="rtl" style="text-align:right;border:1px solid var(--gold)">
+    <div class="flex items-center gap8 flex-wrap" style="justify-content:space-between">
+      <div style="flex:1;min-width:220px"><div class="bold f15">⭐ معدل سرعة أداء التقارير — ${mon}</div>
+        <div class="f12 muted mt4" style="line-height:1.9">هذا معدل سرعتك في تسليم التقارير اليومية والشهرية خلال شهر ${mon}، ويتغيّر من شهر إلى آخر (يبدأ من جديد مع بداية كل شهر).</div></div>
+      <span class="badge ${ov !== null && ov !== undefined ? tlTone(ov) : 'badge-amber'}" style="font-size:22px;padding:8px 18px">${ov !== null && ov !== undefined ? ov + '/10' : '—'}</span>
+    </div>
+    <div class="salary-row mt8"><span class="muted">⏱️ التقارير اليومية</span><span class="f13">${dTxt}</span></div>
+    <div class="salary-row" style="border-bottom:none"><span class="muted">📅 التقارير الشهرية</span><span class="f13">${mTxt}</span></div>
+    <div class="f12 muted mt8" style="line-height:1.9">التقرير اليومي خلال 30 دقيقة من نهاية الحصة = الدرجة الكاملة، و3 ساعات فأكثر = صفر. التقارير الشهرية يجب إرسالها كلها قبل نهاية الشهر. المعدل للمعلومية فقط ولا يؤثر على الراتب.</div></div>`;
+};
+const tlMyRatingPaint = async boxOrId => {
+  const box = typeof boxOrId === 'string' ? document.getElementById(boxOrId) : boxOrId;
+  if (!box || !currentUser || !currentUser.teacherId) return;
+  const mk = currentMonthKey(); if (!tlOn(mk)) { box.innerHTML = ''; return; }
+  box.innerHTML = tlMyRatingHTML(mk, await tlMyData(mk));
+};
+// My Salary page keeps its card, now the same shared rating card
 const tlMyPaint = () => {
   const el = document.getElementById('mysalary-content'); if (!el || !currentUser || !currentUser.teacherId) return;
-  const mk = currentMonthKey(), put = html => { let box = document.getElementById('mysalary-tl'); if (!box) { box = document.createElement('div'); box.id = 'mysalary-tl'; el.appendChild(box); } box.innerHTML = html; };
-  if (!tlOn(mk)) return;
-  tlStatsFor(mk).then(st => { const d = st.daily[currentUser.teacherId], m = st.monthly[currentUser.teacherId];
-    put(`<div class="card mt16"><div class="f12 muted mb12" style="text-transform:uppercase;letter-spacing:.5px">Reporting punctuality (to date)</div>
-      <div class="salary-row"><span class="muted">Daily reports</span><span>${tlDailyCell(d)}</span></div>
-      <div class="salary-row" style="border-bottom:none"><span class="muted">Monthly reports</span><span>${tlMonthlyCell(m, mk)}</span></div>
-      <div class="f12 muted mt8">⏱️ Daily report within 30 min after the lesson = full mark; 3 hours or more = zero. Monthly reports must all be sent before the month ends.</div></div>`); }).catch(()=>{});
+  let box = document.getElementById('mysalary-tl'); if (!box) { box = document.createElement('div'); box.id = 'mysalary-tl'; box.className = 'mt16'; el.appendChild(box); }
+  tlMyRatingPaint(box).catch(()=>{});
 };
 
 // ── Warning to the teacher when the monthly reports were not all in on time (once per teacher per month) ──
