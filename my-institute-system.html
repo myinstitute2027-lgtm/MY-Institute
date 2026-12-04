@@ -1343,6 +1343,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
           <input id="attendance-sib-n1" placeholder="اسم الطالب الأول · Student 1 *" oninput="attSibNames()" style="flex:1;min-width:0"/>
           <input id="attendance-sib-n2" placeholder="اسم الطالب الثاني · Student 2 *" oninput="attSibNames()" style="flex:1;min-width:0"/>
         </div>
+        <div class="f12 muted mt4">👫 الأسماء بتتحفظ للحساب ده تلقائي — المرة الجاية هتلاقيها جاهزة. <a href="#" onclick="attSibForget();return false" style="color:var(--red)">🗑️ نسيان الأسماء</a></div>
         <div class="f12 muted mt4">الساعات بتتخصم مرة واحدة من الحساب. التقرير بيطلع برسالة واحدة فيها الطالبين، لكل واحد واجبه وتقييمه.</div>
       </div>
     </div>
@@ -2910,17 +2911,41 @@ const attSibToggle = () => {
     attEvalChange();
   }
 };
-// If this account's last report was a siblings one, tick the box and pre-fill both names automatically
+// The sibling pair of an account is SAVED (settings key "sib:<studentId>"), so the teacher never has to type the names again.
+const attSibKey = sid => 'sib:' + sid;
+const attSibSave = async (sid, n1, n2) => {
+  try {
+    await sbFetch('settings?on_conflict=key', { method:'POST', headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},
+      body: JSON.stringify([{ key: attSibKey(sid), value: JSON.stringify({ n1, n2 }) }]) });
+  } catch(e) { /* non-fatal: the names are also read back from the last report */ }
+};
+const attSibForget = async () => {
+  const sid = document.getElementById('attendance-sid').value; if (!sid) return;
+  if (!confirm('نسيان أسماء الإخوة المحفوظة لهذا الحساب؟\nForget the saved sibling names for this account?')) return;
+  try { await sbFetch(`settings?key=eq.${encodeURIComponent(attSibKey(sid))}`, { method:'DELETE' }); } catch(_) {}
+  document.getElementById('attendance-sib-on').checked = false;
+  document.getElementById('attendance-sib-n1').value = ''; document.getElementById('attendance-sib-n2').value = '';
+  attSibToggle(); notify('تم نسيان أسماء الإخوة ✓');
+};
 const attSibPrefill = async sid => {
   try {
-    const rows = await sbFetch(`attendance_log?student_id=eq.${encodeURIComponent(sid)}&select=note,logged_at&order=logged_at.desc.nullslast&limit=5`);
-    const last = (rows||[]).find(r => !(r.note||'').startsWith('❌ ABSENT'));
-    const pn = last ? parseAttNote(last.note) : null;
-    if (!pn || !pn.sib || !pn.sib.n2) return;
+    let n1 = '', n2 = '';
+    const saved = await sbFetch(`settings?key=eq.${encodeURIComponent(attSibKey(sid))}&select=value`);
+    if (saved && saved[0]) {
+      let v = saved[0].value; if (typeof v === 'string') { try { v = JSON.parse(v); } catch(_) { v = null; } }
+      if (v && v.n2) { n1 = v.n1 || ''; n2 = v.n2; }
+    }
+    if (!n2) {   // fallback: the account's last report was a siblings one
+      const rows = await sbFetch(`attendance_log?student_id=eq.${encodeURIComponent(sid)}&select=note,logged_at&order=logged_at.desc.nullslast&limit=5`);
+      const last = (rows||[]).find(r => !(r.note||'').startsWith('❌ ABSENT'));
+      const pn = last ? parseAttNote(last.note) : null;
+      if (pn && pn.sib && pn.sib.n2) { n1 = pn.sib.n1 || ''; n2 = pn.sib.n2; }
+    }
+    if (!n2) return;
     if (document.getElementById('attendance-sid').value !== sid || attSibOn()) return;
     document.getElementById('attendance-sib-on').checked = true;
-    document.getElementById('attendance-sib-n1').value = pn.sib.n1 || attAcctName;
-    document.getElementById('attendance-sib-n2').value = pn.sib.n2;
+    document.getElementById('attendance-sib-n1').value = n1 || attAcctName;
+    document.getElementById('attendance-sib-n2').value = n2;
     attSibToggle();
   } catch(_) { /* non-fatal */ }
 };
@@ -4669,7 +4694,7 @@ const submitAttendance = async () => {
   const homework = hwRes.text;
 
   // Two siblings on one account → the 2nd student's homework / evaluation / names travel in a tail marker on the note
-  let sibMark = '', sibNames = '';
+  let sibMark = '', sibNames = '', sibPair = null;
   if (attSibOn()) {
     const n1 = (document.getElementById('attendance-sib-n1').value || '').trim() || attAcctName;
     const n2 = (document.getElementById('attendance-sib-n2').value || '').trim();
@@ -4680,7 +4705,7 @@ const submitAttendance = async () => {
     if (!hw2) { errEl.textContent = '⚠️ اكتب الواجب للطالب الثاني — homework for student 2 is required.'; errEl.style.display = 'block'; return; }
     const ev2 = ATT_EVAL_KEYS.includes(ev2k) ? `${ev2k}:${evAud}:${attEvalVariant2}` : '';
     sibMark = ' | Sib2: ' + encodeURIComponent(JSON.stringify({ a:n1, b:n2, h:hw2, e:ev2 }));
-    sibNames = `${n1} & ${n2}`;
+    sibNames = `${n1} & ${n2}`; sibPair = { n1, n2 };
   }
 
   const stu = students.find(s => s.id === sid);
@@ -4776,6 +4801,7 @@ const submitAttendance = async () => {
       return;
     }
 
+    if (sibPair) await attSibSave(sid, sibPair.n1, sibPair.n2);
     await saveQuestionsToBank(hwRes.items, stu, attId);
     if (isAdmin()) await logAction('Logged attendance (admin)', `${stu.name}: ${hours}h${stuTeacher ? ' — credited to ' + stuTeacher.name : ''}`);
     closeAttendanceModal();
