@@ -1333,6 +1333,19 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
     <div class="f15 bold gold mb4">✅ Log Attendance</div>
     <div class="f13 bold mb16" id="attendance-student-name-display"></div>
     <input type="hidden" id="attendance-sid"/>
+    <div class="form-group" style="margin-top:-6px">
+      <label class="f13" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="attendance-sib-on" onchange="attSibToggle()" style="width:auto"/>
+        <span>👫 طالبين إخوة على نفس الحساب · Two siblings on this account</span>
+      </label>
+      <div id="attendance-sib-names" style="display:none;margin-top:8px">
+        <div class="flex gap8">
+          <input id="attendance-sib-n1" placeholder="اسم الطالب الأول · Student 1 *" oninput="attSibNames()" style="flex:1;min-width:0"/>
+          <input id="attendance-sib-n2" placeholder="اسم الطالب الثاني · Student 2 *" oninput="attSibNames()" style="flex:1;min-width:0"/>
+        </div>
+        <div class="f12 muted mt4">الساعات بتتخصم مرة واحدة من الحساب. التقرير بيطلع برسالة واحدة فيها الطالبين، لكل واحد واجبه وتقييمه.</div>
+      </div>
+    </div>
     <div class="form-group">
       <label class="label">Hours *</label>
       <select id="attendance-hours">
@@ -1345,6 +1358,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
         <option value="3">3h — 180 min</option>
       </select>
     </div>
+    <div id="attendance-sib-t1" class="f13 bold gold mb8" style="display:none"></div>
     <div class="form-group">
       <label class="label">Homework * <span class="muted f12">(write a description and/or add questions)</span></label>
       <textarea id="attendance-homework" placeholder="e.g. Review Surah Al-Baqarah verses 1-5..." style="min-height:70px;resize:vertical"></textarea>
@@ -1374,6 +1388,23 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
         <option value="parent">👨‍👩‍👧 ولي الأمر · The parent</option>
       </select>
       <div id="attendance-eval-preview" class="f13" style="display:none;margin-top:10px;padding:10px 12px;border:1px dashed var(--border);border-radius:8px;line-height:1.7"></div>
+    </div>
+    <div id="attendance-sib-block" style="display:none;border:1px dashed var(--gold);border-radius:10px;padding:12px;margin-bottom:14px">
+      <div id="attendance-sib-t2" class="f13 bold gold mb8"></div>
+      <div class="form-group">
+        <label class="label">Homework * <span class="muted f12">(الطالب الثاني · student 2)</span></label>
+        <textarea id="attendance-sib-hw" placeholder="e.g. Review Surah Al-Baqarah verses 6-10..." style="min-height:70px;resize:vertical"></textarea>
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label class="label">📊 تقييم الطالب الثاني · Student 2 evaluation <span class="muted f12">(optional — اختياري)</span></label>
+        <select id="attendance-sib-ev" onchange="attEvalChange()">
+        <option value="">— بدون تقييم · No evaluation —</option>
+        <option value="excellent">🌟 ممتاز — حافظ ومراجع كويس · Excellent</option>
+        <option value="good">👍 جيد — حافظ مع أخطاء بسيطة · Good</option>
+        <option value="review">🔄 محتاج مراجعة أكتر · Needs more revision</option>
+        <option value="weak">⚠️ مش حافظ / ما راجعش الدرس · Not memorised / not revised</option>
+        </select>
+      </div>
     </div>
     <div class="form-group">
       <label class="label">Note <span class="muted f12">(optional)</span></label>
@@ -2059,7 +2090,7 @@ const archiveCurrentMonth = async (key) => {
     const baseSalary = hrs*rate;
     const total = baseSalary+bonus;
     const sts = teacherStudents(t.id).map(s=>({
-      studentId:s.id, name:s.name, hoursUsed:s.hoursUsed||0, amount:(s.hoursUsed||0)*rate
+      studentId:s.id, name:s.name, hoursUsed:Math.max(0,(s.hoursUsed||0)-(s.transferredHours||0)), amount:Math.max(0,(s.hoursUsed||0)-(s.transferredHours||0))*rate
     }));
     return {
       teacherId:t.id, name:t.name, rate, hours:hrs, bonus, bonusNote:t.bonusNote||'',
@@ -2273,7 +2304,8 @@ const checkMonthlyReset = async () => {
     students = students.map(s=>({
       ...s,
       hoursBought: isVolunteer(s)?0:(s.hoursBought||0)-((s.hoursUsed||0)-lateOf(s)),
-      hoursUsed: lateOf(s)
+      hoursUsed: lateOf(s),
+      transferredHours: 0   // new month: everything logged from now belongs to the student's current teacher
     }));
     teachers = teachers.map(t=>({...t, hoursOverride:null, bonus:0, bonusNote:''}));
     await persist();
@@ -2301,7 +2333,7 @@ const buildMonthSnapshot = (key, usdRate, attMap) => {
     const baseSalary = hrs*rate;
     const total = baseSalary+bonus;
     const sts = teacherStudents(t.id).map(s=>({
-      studentId:s.id, name:s.name, hoursUsed:s.hoursUsed||0, amount:(s.hoursUsed||0)*rate
+      studentId:s.id, name:s.name, hoursUsed:Math.max(0,(s.hoursUsed||0)-(s.transferredHours||0)), amount:Math.max(0,(s.hoursUsed||0)-(s.transferredHours||0))*rate
     }));
     return { teacherId:t.id, name:t.name, rate, hours:hrs, bonus, bonusNote:t.bonusNote||'', baseSalary, total, students:sts, attendance:(attMap&&attMap[t.id]&&attMap[t.id].total)?attMap[t.id]:null };
   });
@@ -2809,32 +2841,88 @@ const attEvalComment = (ev, name) => {
   return pool[(ev.variant||0) % pool.length].replace(/\{n\}/g, first);
 };
 // Splits a stored attendance note into { homework, sideNote, ev }. Old notes (no marker) work as before.
-const parseAttNote = raw => {
-  const [head, ...rest] = String(raw||'').split(' | Note: ');
+// Two siblings on one account: the 2nd student's data rides at the very END of the note as " | Sib2: <url-encoded JSON>"
+// ({a:name1, b:name2, h:homework2, e:"key:aud:variant"}). Old notes have no such tail and work exactly as before.
+const parseAttNote = raw0 => {
+  let raw = String(raw0||''), sib = null, sibRaw = '';
+  const sm = raw.match(/ \| Sib2: (\S+)$/);
+  if (sm) {
+    raw = raw.slice(0, sm.index); sibRaw = sm[1];
+    try {
+      const j = JSON.parse(decodeURIComponent(sibRaw)), e = String(j.e||'').match(/^(\w+):(\w+):(\d+)$/);
+      sib = { n1:String(j.a||''), n2:String(j.b||''), hw:String(j.h||''),
+              ev: (e && ATT_EVAL_KEYS.includes(e[1])) ? { key:e[1], aud:(e[2]==='parent'?'parent':'student'), variant:parseInt(e[3],10)||0 } : null };
+    } catch(_) { sib = null; }
+  }
+  const [head, ...rest] = raw.split(' | Note: ');
   const sideNote = rest.join(' | Note: ');
   const m = head.match(/ \| Eval: (\w+):(\w+):(\d+)$/);
   if (m && ATT_EVAL_KEYS.includes(m[1])) {
-    return { homework: head.slice(0, m.index), sideNote, ev: { key:m[1], aud:(m[2]==='parent'?'parent':'student'), variant:parseInt(m[3],10)||0 } };
+    return { homework: head.slice(0, m.index), sideNote, ev: { key:m[1], aud:(m[2]==='parent'?'parent':'student'), variant:parseInt(m[3],10)||0 }, sib, sibRaw };
   }
-  return { homework: head, sideNote, ev: null };
+  return { homework: head, sideNote, ev: null, sib, sibRaw };
 };
 // Weak / needs-revision days skip the generic cheerful line so the message stays consistent.
 const attEvalSkipsCheer = ev => !!ev && (ev.key === 'weak' || ev.key === 'review');
 
 // Live preview inside the "Log Attendance" modal
-let attEvalVariant = 0, attEvalName = '';
+let attEvalVariant = 0, attEvalName = '', attEvalVariant2 = 0, attEvalName2 = '', attAcctName = '';
+const attSibOn = () => !!document.getElementById('attendance-sib-on')?.checked;
 const attEvalChange = reroll => {
   const key = document.getElementById('attendance-eval').value;
+  const key2 = attSibOn() ? (document.getElementById('attendance-sib-ev')?.value || '') : '';
   const aud = document.getElementById('attendance-aud').value || 'student';
   const wrap = document.getElementById('attendance-aud-wrap'), pv = document.getElementById('attendance-eval-preview');
-  if (!key) { wrap.style.display = 'none'; pv.style.display = 'none'; return; }
+  if (!key && !key2) { wrap.style.display = 'none'; pv.style.display = 'none'; return; }
   wrap.style.display = '';
-  if (reroll === true) attEvalVariant = (attEvalVariant + 1) % ATT_EVAL_VARIANTS;
-  const greet = aud === 'parent' ? 'Dear Parent of ' + (String(attEvalName).trim().split(/\s+/)[0]||'…') + ',' : 'Dear ' + (String(attEvalName).trim().split(/\s+/)[0]||'…') + ',';
+  if (reroll === true) { attEvalVariant = (attEvalVariant + 1) % ATT_EVAL_VARIANTS; attEvalVariant2 = (attEvalVariant2 + 1) % ATT_EVAL_VARIANTS; }
+  const first = n => (String(n).trim().split(/\s+/)[0] || '…');
+  const one = (k, nm, v, tag) => {
+    const greet = aud === 'parent' ? 'Dear Parent of ' + first(nm) + ',' : 'Dear ' + first(nm) + ',';
+    return `<div class="f12 muted mb4">${tag ? '👤 ' + _esc(nm || '…') + ' · ' : ''}👀 هتظهر كده في رسالة الواتساب · Preview (greeting: ${_esc(greet)})</div>`
+      + `<div style="white-space:pre-wrap;margin-bottom:8px">${_esc(attEvalComment({key:k, aud, variant:v}, nm))}</div>`;
+  };
+  const both = attSibOn();
   pv.style.display = 'block';
-  pv.innerHTML = `<div class="f12 muted mb4">👀 هتظهر كده في رسالة الواتساب · Preview (greeting: ${_esc(greet)})</div>`
-    + `<div style="white-space:pre-wrap">${_esc(attEvalComment({key, aud, variant:attEvalVariant}, attEvalName))}</div>`
-    + `<button type="button" class="btn-ghost" style="margin-top:8px;padding:4px 12px;font-size:12px" onclick="attEvalChange(true)">🔀 صياغة تانية · Another wording</button>`;
+  pv.innerHTML = (key ? one(key, attEvalName, attEvalVariant, both) : '') + (key2 ? one(key2, attEvalName2, attEvalVariant2, both) : '')
+    + `<button type="button" class="btn-ghost" style="margin-top:2px;padding:4px 12px;font-size:12px" onclick="attEvalChange(true)">🔀 صياغة تانية · Another wording</button>`;
+};
+// Siblings toggle in the Log Attendance modal
+const attSibNames = () => {
+  const n1 = (document.getElementById('attendance-sib-n1').value || '').trim() || attAcctName;
+  const n2 = (document.getElementById('attendance-sib-n2').value || '').trim();
+  attEvalName = n1; attEvalName2 = n2;
+  document.getElementById('attendance-sib-t1').textContent = '👤 الطالب الأول · Student 1: ' + n1;
+  document.getElementById('attendance-sib-t2').textContent = '👤 الطالب الثاني · Student 2: ' + (n2 || '…');
+  attEvalChange();
+};
+const attSibToggle = () => {
+  const on = attSibOn();
+  document.getElementById('attendance-sib-names').style.display = on ? '' : 'none';
+  document.getElementById('attendance-sib-block').style.display = on ? '' : 'none';
+  document.getElementById('attendance-sib-t1').style.display = on ? '' : 'none';
+  if (on) {
+    const n1el = document.getElementById('attendance-sib-n1');
+    if (!n1el.value.trim()) n1el.value = attAcctName;
+    attSibNames();
+  } else {
+    attEvalName = attAcctName; attEvalName2 = '';
+    attEvalChange();
+  }
+};
+// If this account's last report was a siblings one, tick the box and pre-fill both names automatically
+const attSibPrefill = async sid => {
+  try {
+    const rows = await sbFetch(`attendance_log?student_id=eq.${encodeURIComponent(sid)}&select=note,logged_at&order=logged_at.desc.nullslast&limit=5`);
+    const last = (rows||[]).find(r => !(r.note||'').startsWith('❌ ABSENT'));
+    const pn = last ? parseAttNote(last.note) : null;
+    if (!pn || !pn.sib || !pn.sib.n2) return;
+    if (document.getElementById('attendance-sid').value !== sid || attSibOn()) return;
+    document.getElementById('attendance-sib-on').checked = true;
+    document.getElementById('attendance-sib-n1').value = pn.sib.n1 || attAcctName;
+    document.getElementById('attendance-sib-n2').value = pn.sib.n2;
+    attSibToggle();
+  } catch(_) { /* non-fatal */ }
 };
 
 // Fetch the most recently logged homework note for a student (used to build the WhatsApp message).
@@ -3234,7 +3322,7 @@ const applyPromo = () => {
 const manualReset = async () => {
   if (!confirm('Archive current data to History and reset all teacher hours to zero?')) return;
   await archiveCurrentMonth(currentMonthKey());
-  students=students.map(s=>({...s, hoursBought:isVolunteer(s)?0:(s.hoursBought||0)-(s.hoursUsed||0), hoursUsed:0}));
+  students=students.map(s=>({...s, hoursBought:isVolunteer(s)?0:(s.hoursBought||0)-(s.hoursUsed||0), hoursUsed:0, transferredHours:0}));
   teachers=teachers.map(t=>({...t,hoursOverride:null,bonus:0,bonusNote:''}));
   await persist();
   await setSetting('mit_last_reset',currentMonthKey());
@@ -3359,9 +3447,10 @@ const saveEditStudent=async()=>{
   //     Instead, transferredHours is updated to the current hoursUsed, so
   //     teacherHours() knows to only credit the new teacher for hours logged
   //     AFTER the transfer (hoursUsed - transferredHours).
+  const formUsedHours = parseFloat(document.getElementById('edit-student-used').value)||0;
   let newTransferredHours = oldStudent ? (oldStudent.transferredHours||0) : 0;
-  if (teacherChanged && oldStudent.teacherId) {
-    const hoursWithOldTeacher = Math.max(0, (oldStudent.hoursUsed||0) - (oldStudent.transferredHours||0));
+  if (teacherChanged) {
+    const hoursWithOldTeacher = oldStudent.teacherId ? Math.max(0, formUsedHours - (oldStudent.transferredHours||0)) : 0;
     if (hoursWithOldTeacher > 0) {
       const oldTeacher = teachers.find(t=>t.id===oldStudent.teacherId);
       if (oldTeacher) {
@@ -3378,7 +3467,7 @@ const saveEditStudent=async()=>{
       }
     }
     // Mark all hours up to this point as "transferred" — new teacher starts fresh
-    newTransferredHours = oldStudent.hoursUsed||0;
+    newTransferredHours = formUsedHours;
   }
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -4422,10 +4511,16 @@ const openAttendanceModal = (sid, name) => {
   document.getElementById('attendance-note').value = '';
   document.getElementById('attendance-eval').value = '';
   document.getElementById('attendance-aud').value = 'student';
-  attEvalName = name || ''; attEvalVariant = Math.floor(Math.random() * ATT_EVAL_VARIANTS); attEvalChange();
+  attAcctName = name || ''; attEvalName = attAcctName; attEvalName2 = '';
+  attEvalVariant = Math.floor(Math.random() * ATT_EVAL_VARIANTS); attEvalVariant2 = Math.floor(Math.random() * ATT_EVAL_VARIANTS);
+  document.getElementById('attendance-sib-on').checked = false;
+  document.getElementById('attendance-sib-n1').value = ''; document.getElementById('attendance-sib-n2').value = '';
+  document.getElementById('attendance-sib-hw').value = ''; document.getElementById('attendance-sib-ev').value = '';
+  attSibToggle();
   document.getElementById('attendance-error').style.display = 'none';
   hwQuestions = []; hwRender();
   document.getElementById('attendance-overlay').classList.add('open');
+  attSibPrefill(sid);
 };
 const closeAttendanceModal = () => {
   document.getElementById('attendance-overlay').classList.remove('open');
@@ -4527,7 +4622,7 @@ const hwBuildText = () => {
     }
   }
   if (!parts.length) return { error: 'Homework is required — write a description or add a question.' };
-  return { text: parts.join('\n\n').replace(/ \| Note: /g, ' - Note: ').replace(/ \| Eval: /g, ' - Eval: '), items };
+  return { text: parts.join('\n\n').replace(/ \| Note: /g, ' - Note: ').replace(/ \| Eval: /g, ' - Eval: ').replace(/ \| Sib2: /g, ' - Sib2: '), items };
 };
 
 // ── Question Bank storage (re-uses the existing `settings` key/value table → no DB change) ──
@@ -4572,6 +4667,21 @@ const submitAttendance = async () => {
     return;
   }
   const homework = hwRes.text;
+
+  // Two siblings on one account → the 2nd student's homework / evaluation / names travel in a tail marker on the note
+  let sibMark = '', sibNames = '';
+  if (attSibOn()) {
+    const n1 = (document.getElementById('attendance-sib-n1').value || '').trim() || attAcctName;
+    const n2 = (document.getElementById('attendance-sib-n2').value || '').trim();
+    const clean = t => String(t||'').trim().replace(/ \| Note: /g,' - Note: ').replace(/ \| Eval: /g,' - Eval: ').replace(/ \| Sib2: /g,' - Sib2: ');
+    const hw2 = clean(document.getElementById('attendance-sib-hw').value);
+    const ev2k = document.getElementById('attendance-sib-ev').value;
+    if (!n2) { errEl.textContent = '⚠️ اكتب اسم الطالب الثاني — enter the 2nd student\'s name.'; errEl.style.display = 'block'; return; }
+    if (!hw2) { errEl.textContent = '⚠️ اكتب الواجب للطالب الثاني — homework for student 2 is required.'; errEl.style.display = 'block'; return; }
+    const ev2 = ATT_EVAL_KEYS.includes(ev2k) ? `${ev2k}:${evAud}:${attEvalVariant2}` : '';
+    sibMark = ' | Sib2: ' + encodeURIComponent(JSON.stringify({ a:n1, b:n2, h:hw2, e:ev2 }));
+    sibNames = `${n1} & ${n2}`;
+  }
 
   const stu = students.find(s => s.id === sid);
   if (!stu) return;
@@ -4623,7 +4733,7 @@ const submitAttendance = async () => {
           teacher_id: stuTeacher ? stuTeacher.id : (currentUser.teacherId || null),
           teacher_name: stuTeacher ? stuTeacher.name : currentUser.displayName,
           hours,
-          note: homework + evMark + (note ? ' | Note: ' + note : ''),
+          note: homework + evMark + (note ? ' | Note: ' + note.replace(/ \| Sib2: /g,' - Sib2: ') : '') + sibMark,
           logged_at: new Date().toISOString(),
           seen_by_admin: isAdmin()
         }])
@@ -4669,7 +4779,7 @@ const submitAttendance = async () => {
     await saveQuestionsToBank(hwRes.items, stu, attId);
     if (isAdmin()) await logAction('Logged attendance (admin)', `${stu.name}: ${hours}h${stuTeacher ? ' — credited to ' + stuTeacher.name : ''}`);
     closeAttendanceModal();
-    notify(`✅ ${hours}h logged for ${stu.name}`);
+    notify(`✅ ${hours}h logged for ${sibNames || stu.name}`);
     renderAll();
   } finally {
     unlock();
@@ -4845,7 +4955,7 @@ const loadAttendance = async (forceRefresh=false) => {
     const remaining = stu ? (isVolunteer(stu)?null:(stu.hoursBought||0)-(stu.hoursUsed||0)) : null;
     const remTxt = remaining===null ? '' : remaining<0 ? `⚠️ ${Math.abs(remaining)}h overdue 🔴` : `${remaining}h ${remaining>0?'✅':'🔴'}`;
     const msgId = 'msg_' + r.id;
-    const name = stu?.name || r.student_name || '';
+    let name = stu?.name || r.student_name || '';
     const site = rcBrand().website || '';
     const sd = { id:r.id, name, absent:isAbsent, hours:r.hours, when:r.logged_at, teacher:r.teacher_name, remaining, bought:stu?.hoursBought||0, used:stu?.hoursUsed||0, homework:'', sideNote:'', enc:'', addon:'', absMsg:'' };
     let msg;
@@ -4853,11 +4963,18 @@ const loadAttendance = async (forceRefresh=false) => {
       sd.absMsg = (r.note||'').replace('❌ ABSENT | ','');
       msg = [`🌙 Dear ${name},`, '', sd.absMsg, remTxt?`\n⏳ Remaining hours: ${remTxt}`:'', remaining!==null&&remaining<=0?'🔔 Please renew your hours to continue sessions.':'', '', '💛 Best regards,', `${INSTITUTE_NAME} 🌟`, site].join('\n');
     } else {
-      const pn = parseAttNote(r.note), isParent = pn.ev?.aud === 'parent';
-      sd.homework = pn.homework; sd.sideNote = pn.sideNote; sd.evalText = attEvalComment(pn.ev, name);
-      sd.enc = attEvalSkipsCheer(pn.ev) ? '' : pickEncouragement(); sd.addon = pickMessageAddon(stu?.code || (students.find(x=>x.id===r.student_id)||{}).code);
+      const pn = parseAttNote(r.note), sib = (pn.sib && pn.sib.n2) ? pn.sib : null;
+      const isParent = pn.ev?.aud === 'parent' || sib?.ev?.aud === 'parent';
+      if (sib) { const n1 = sib.n1 || name; name = `${n1} & ${sib.n2}`; sd.name = name; }
+      sd.sideNote = pn.sideNote;
+      if (sib) {
+        const n1 = sib.n1 || stu?.name || r.student_name || '';
+        sd.homework = `👤 ${n1}\n${pn.homework}\n\n👤 ${sib.n2}\n${sib.hw}`;
+        sd.evalText = [pn.ev ? `👤 ${n1}: ${attEvalComment(pn.ev, n1)}` : '', sib.ev ? `👤 ${sib.n2}: ${attEvalComment(sib.ev, sib.n2)}` : ''].filter(Boolean).join('\n\n');
+      } else { sd.homework = pn.homework; sd.evalText = attEvalComment(pn.ev, name); }
+      sd.enc = (attEvalSkipsCheer(pn.ev) || attEvalSkipsCheer(sib?.ev)) ? '' : pickEncouragement(); sd.addon = pickMessageAddon(stu?.code || (students.find(x=>x.id===r.student_id)||{}).code);
       msg = [isParent ? `🌙 Dear Parent of ${name},` : `🌙 Dear ${name},`, '', isParent ? `✅ Thank you — ${name} attended today's session!` : `✅ Thank you for attending your session today!`,
-        sd.homework?`\n📚 Homework: ${sd.homework}`:'', sd.sideNote?`💬 Note: ${sd.sideNote}`:'', sd.evalText?`\n${sd.evalText}`:'',
+        sd.homework?`\n📚 Homework:${sib?'\n':' '}${sd.homework}`:'', sd.sideNote?`💬 Note: ${sd.sideNote}`:'', sd.evalText?`\n${sd.evalText}`:'',
         '', sd.enc, sd.addon?`\n${sd.addon}`:'',
         remTxt?`\n⏳ Remaining hours: ${remTxt}`:'', remaining!==null&&remaining<=0?'🔔 Please renew your hours to continue sessions.':'',
         '', '💛 Best regards,', `${INSTITUTE_NAME} 🌟`, site].join('\n');
@@ -5079,7 +5196,7 @@ const undoAction = async (logId) => {
       if (hoursBack) body.hours = u.oldH;
       if (u.evChanged) {
         const pn = parseAttNote(cur[0].note);
-        body.note = pn.homework + (u.oldEv ? ` | Eval: ${u.oldEv}` : '') + (pn.sideNote ? ' | Note: ' + pn.sideNote : '');
+        body.note = pn.homework + (u.oldEv ? ` | Eval: ${u.oldEv}` : '') + (pn.sideNote ? ' | Note: ' + pn.sideNote : '') + (pn.sibRaw ? ' | Sib2: ' + pn.sibRaw : '');
       }
       if (Object.keys(body).length) await sbFetch(`attendance_log?id=eq.${encodeURIComponent(u.aid)}`, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify(body) });
       if (hoursBack) {
@@ -5183,7 +5300,7 @@ const submitEditAttendance = async () => {
     const newMark = ATT_EVAL_KEYS.includes(k) ? `${k}:${a}` : '';
     if (oldMark !== newMark) {
       const variant = (pn.ev && pn.ev.key === k) ? pn.ev.variant : Math.floor(Math.random() * ATT_EVAL_VARIANTS);
-      newNote = pn.homework + (newMark ? ` | Eval: ${newMark}:${variant}` : '') + (pn.sideNote ? ' | Note: ' + pn.sideNote : '');
+      newNote = pn.homework + (newMark ? ` | Eval: ${newMark}:${variant}` : '') + (pn.sideNote ? ' | Note: ' + pn.sideNote : '') + (pn.sibRaw ? ' | Sib2: ' + pn.sibRaw : '');
     }
   }
   if (newH !== oldH && !reason) {
