@@ -1373,6 +1373,15 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
       </div>
     </div>
     <div class="form-group">
+      <label class="label">📎 مرفقات الواجب · Attachments <span class="muted f12">(optional — صورة أو لينك)</span></label>
+      <div id="hw-attach"></div>
+      <div class="flex gap8 flex-wrap">
+        <button type="button" class="btn-ghost" style="border-color:var(--gold);color:var(--gold)" onclick="document.getElementById('hw-att-file').click()">🖼️ Add image · إضافة صورة</button>
+        <button type="button" class="btn-ghost" style="border-color:var(--gold);color:var(--gold)" onclick="hwAttAddLink()">🔗 Add link · إضافة لينك</button>
+      </div>
+      <input type="file" id="hw-att-file" accept="image/*" multiple style="display:none" onchange="hwAttFiles(this)"/>
+    </div>
+    <div class="form-group">
       <label class="label">📊 تقييم الطالب النهاردة · Today's evaluation <span class="muted f12">(optional — اختياري)</span></label>
       <select id="attendance-eval" onchange="attEvalChange()">
         <option value="">— بدون تقييم · No evaluation —</option>
@@ -4544,6 +4553,7 @@ const openAttendanceModal = (sid, name) => {
   attSibToggle();
   document.getElementById('attendance-error').style.display = 'none';
   hwQuestions = []; hwRender();
+  hwAttach = []; hwAttRender();
   document.getElementById('attendance-overlay').classList.add('open');
   attSibPrefill(sid);
 };
@@ -4616,6 +4626,100 @@ const hwRender = () => {
       ` : ''}
     </div>`).join('');
 };
+// ── Homework attachments (images + links) ─────────────────────────────────────
+// Images are shrunk in the browser (max 1280px JPEG) and uploaded to a public Supabase Storage bucket
+// called "homework"; links are typed in. Both end up as plain lines inside the homework text
+// ("🖼️ label: url" / "🔗 label: url"), so the WhatsApp message and the saved note need no DB change.
+let hwAttach = [];            // { id, type:'image'|'link', label, url, thumb, state:'up'|'ok'|'err', msg }
+const HW_BUCKET = 'homework', HW_MAX_IMAGES = 6;
+const hwAttId = () => 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const hwAttSync = () => {
+  document.querySelectorAll('#hw-attach .hw-att').forEach(el => {
+    const a = hwAttach.find(x => x.id === el.dataset.id); if (!a) return;
+    a.label = el.querySelector('.hw-att-label').value;
+    const u = el.querySelector('.hw-att-url'); if (u) a.url = u.value;
+  });
+};
+const hwAttRender = () => {
+  const el = document.getElementById('hw-attach'); if (!el) return;
+  el.innerHTML = hwAttach.map((a,i) => `
+    <div class="hw-q hw-att" data-id="${a.id}">
+      <div class="flex justify-between items-center mb8">
+        <span class="badge ${a.type==='image'?'badge-blue':'badge-amber'}">${a.type==='image'?'🖼️ Image':'🔗 Link'} ${i+1}</span>
+        <button type="button" class="hw-x" onclick="hwAttRemove('${a.id}')">✕ Remove</button>
+      </div>
+      ${a.type==='image' ? `
+        <div class="flex gap8 items-center" style="margin-bottom:8px">
+          ${a.thumb ? `<img src="${a.thumb}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--border)"/>` : ''}
+          <div class="f13">${a.state==='up' ? '⏳ جاري الرفع… uploading' : a.state==='ok' ? '✅ تم الرفع · uploaded' : '⚠️ ' + _esc(a.msg||'فشل الرفع')}</div>
+        </div>
+        <input class="hw-att-label" value="${_esc(a.label||'')}" placeholder="وصف الصورة (اختياري) / Caption (optional)"/>
+      ` : `
+        <input class="hw-att-label" value="${_esc(a.label||'')}" placeholder="عنوان اللينك (اختياري) / Link title (optional)" style="margin-bottom:6px"/>
+        <input class="hw-att-url" dir="ltr" value="${_esc(a.url||'')}" placeholder="https://..."/>
+      `}
+    </div>`).join('');
+};
+const hwAttAddLink = () => { hwAttSync(); hwAttach.push({ id:hwAttId(), type:'link', label:'', url:'' }); hwAttRender(); };
+const hwAttRemove = id => { hwAttSync(); hwAttach = hwAttach.filter(a => a.id !== id); hwAttRender(); };
+const hwShrinkImg = f => new Promise((res, rej) => {
+  const fr = new FileReader();
+  fr.onerror = () => rej(new Error('تعذّرت قراءة الملف'));
+  fr.onload = () => {
+    const im = new Image();
+    im.onerror = () => rej(new Error('صيغة الصورة غير مدعومة — جرّب صورة JPG/PNG'));
+    im.onload = () => {
+      const k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? res(b) : rej(new Error('تعذّر تجهيز الصورة')), 'image/jpeg', 0.82);
+    };
+    im.src = fr.result;
+  };
+  fr.readAsDataURL(f);
+});
+const hwUploadImg = async (blob, sid) => {
+  const path = `${encodeURIComponent(sid || 'misc')}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
+  const ctrl = new AbortController(), tmo = setTimeout(() => ctrl.abort(), 45000);
+  let res;
+  try {
+    res = await fetch(`${SUPABASE_URL}/storage/v1/object/${HW_BUCKET}/${path}`, {
+      method: 'POST', signal: ctrl.signal, body: blob,
+      headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'image/jpeg', 'x-upsert': 'false' }
+    });
+  } catch(e) {
+    throw new Error(e.name === 'AbortError' ? 'الرفع أخد وقت طويل — جرّب تاني' : 'مشكلة في الاتصال: ' + e.message);
+  } finally { clearTimeout(tmo); }
+  if (!res.ok) {
+    const t = await res.text().catch(() => '');
+    if (res.status === 404 || res.status === 401 || res.status === 403 || /bucket|row-level|polic/i.test(t))
+      throw new Error('مخزن الصور لسه متفعّلش — الأدمن يشغّل SQL الإعداد مرة واحدة في Supabase (أو استخدم لينك دلوقتي)');
+    throw new Error(`فشل الرفع (${res.status})`);
+  }
+  return `${SUPABASE_URL}/storage/v1/object/public/${HW_BUCKET}/${path}`;
+};
+const hwAttFiles = async inp => {
+  const files = [...(inp.files || [])]; inp.value = '';
+  hwAttSync();
+  const sid = document.getElementById('attendance-sid').value;
+  for (const f of files) {
+    if (hwAttach.filter(a => a.type === 'image').length >= HW_MAX_IMAGES) { notify('⚠️ الحد الأقصى ' + HW_MAX_IMAGES + ' صور للواجب الواحد', false); break; }
+    if (!/^image\//.test(f.type)) { notify('⚠️ الملف ده مش صورة: ' + f.name, false); continue; }
+    const a = { id: hwAttId(), type: 'image', label: '', url: '', thumb: '', state: 'up', msg: '' };
+    hwAttach.push(a); hwAttRender();
+    try {
+      const blob = await hwShrinkImg(f);
+      a.thumb = URL.createObjectURL(blob);
+      hwAttSync(); hwAttRender();
+      a.url = await hwUploadImg(blob, sid);
+      a.state = 'ok';
+    } catch(e) { a.state = 'err'; a.msg = e.message; }
+    hwAttSync(); hwAttRender();
+  }
+};
+// Session-card image: keep the attachment labels but drop the long URLs (they travel in the WhatsApp message)
+const hwCardText = t => String(t || '').replace(/^((?:🔗|🖼️)[^\n]*?):\s*https?:\/\/\S+\s*$/gm, '$1 (link in the WhatsApp message)');
+
 // Turns the description + questions into one readable text block (stored in the
 // existing attendance_log.note column, so the WhatsApp message / admin view keep working)
 // and also returns the structured `items` that go to the Question Bank.
@@ -4646,7 +4750,28 @@ const hwBuildText = () => {
       items.push({ type:'essay', cat:q.cat, catLabel, q:text, opts:[] });
     }
   }
-  if (!parts.length) return { error: 'Homework is required — write a description or add a question.' };
+  hwAttSync();
+  if (hwAttach.some(a => a.state === 'up')) return { error: 'استنى لحد ما الصور تخلّص رفع — wait for the images to finish uploading.' };
+  const attLines = [];
+  let nImg = 0, nLnk = 0;
+  for (const a of hwAttach) {
+    const lab = String(a.label || '').replace(/[\r\n]+/g, ' ').replace(/ \| /g, ' - ').trim();
+    if (a.type === 'image') {
+      nImg++;
+      if (a.state !== 'ok' || !a.url) return { error: `الصورة ${nImg} ما اترفعتش — شيلها أو ارفعها تاني. / Image ${nImg} failed to upload — remove it or try again.` };
+      attLines.push(`🖼️ ${lab || 'Image ' + nImg}: ${a.url}`);
+    } else {
+      nLnk++;
+      let u = String(a.url || '').trim();
+      if (!u) return { error: `اللينك ${nLnk} فاضي — اكتبه أو شيله. / Link ${nLnk} is empty.` };
+      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+      try { new URL(u); } catch(_) { return { error: `اللينك ${nLnk} مش صحيح: ${a.url} / Link ${nLnk} is not a valid URL.` }; }
+      if (/\s/.test(u)) return { error: `اللينك ${nLnk} فيه مسافات — اتأكد منه. / Link ${nLnk} contains spaces.` };
+      attLines.push(`🔗 ${lab || 'Link ' + nLnk}: ${u}`);
+    }
+  }
+  if (attLines.length) parts.push(attLines.join('\n'));
+  if (!parts.length) return { error: 'Homework is required — write a description, add a question, or attach an image/link.' };
   return { text: parts.join('\n\n').replace(/ \| Note: /g, ' - Note: ').replace(/ \| Eval: /g, ' - Eval: ').replace(/ \| Sib2: /g, ' - Sib2: '), items };
 };
 
@@ -7835,7 +7960,7 @@ const rcSession = async d => {
     const lines = wrap(d.absMsg,860,28), h = 50+lines.length*40;
     y = sec('💬 A message for you', y+8); card(60,y,960,h,'#fff3f3'); lines.forEach((t,i)=>txt(t,100,y+54+i*40,28,INK)); y += h+36;
   } else if (d.homework || d.sideNote) {
-    const hl = d.homework ? wrap(d.homework,860,28) : [], nl = d.sideNote ? wrap('💬 Note: '+d.sideNote,860,25,'400','italic') : [];
+    const hl = d.homework ? wrap(hwCardText(d.homework),860,28) : [], nl = d.sideNote ? wrap('💬 Note: '+d.sideNote,860,25,'400','italic') : [];
     const h = 44+hl.length*40+(nl.length?nl.length*36+24:0);
     y = sec('📚 Homework', y+8); card(60,y,960,h); let yy = y+56;
     hl.forEach(t=>{ txt(t,100,yy,28,INK,'500'); yy+=40; }); if (nl.length) { yy+=14; nl.forEach(t=>{ txt(t,100,yy,25,MUTED,'400','left','italic'); yy+=36; }); }
