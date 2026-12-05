@@ -1373,7 +1373,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
       </div>
     </div>
     <div class="form-group">
-      <label class="label">📎 مرفقات الواجب · Attachments <span class="muted f12">(optional — صورة أو لينك)</span></label>
+      <label class="label">📎 مرفقات الواجب · Attachments <span class="muted f12">(optional — الصور تظهر للأدمن فقط، واللينك يتبعت في التقرير)</span></label>
       <div id="hw-attach"></div>
       <div class="flex gap8 flex-wrap">
         <button type="button" class="btn-ghost" style="border-color:var(--gold);color:var(--gold)" onclick="document.getElementById('hw-att-file').click()">🖼️ Add image · إضافة صورة</button>
@@ -2854,7 +2854,12 @@ const attEvalComment = (ev, name) => {
 // Two siblings on one account: the 2nd student's data rides at the very END of the note as " | Sib2: <url-encoded JSON>"
 // ({a:name1, b:name2, h:homework2, e:"key:aud:variant"}). Old notes have no such tail and work exactly as before.
 const parseAttNote = raw0 => {
-  let raw = String(raw0||''), sib = null, sibRaw = '';
+  let raw = String(raw0||''), sib = null, sibRaw = '', imgs = [], imgRaw = '';
+  const im0 = raw.match(/ \| Img: (\S+)$/);
+  if (im0) {
+    raw = raw.slice(0, im0.index); imgRaw = im0[1];
+    try { const a = JSON.parse(decodeURIComponent(imgRaw)); if (Array.isArray(a)) imgs = a.filter(x => x && /^https?:\/\//.test(x.u)).map(x => ({ u:String(x.u), l:String(x.l||'') })); } catch(_) { imgs = []; }
+  }
   const sm = raw.match(/ \| Sib2: (\S+)$/);
   if (sm) {
     raw = raw.slice(0, sm.index); sibRaw = sm[1];
@@ -2868,9 +2873,9 @@ const parseAttNote = raw0 => {
   const sideNote = rest.join(' | Note: ');
   const m = head.match(/ \| Eval: (\w+):(\w+):(\d+)$/);
   if (m && ATT_EVAL_KEYS.includes(m[1])) {
-    return { homework: head.slice(0, m.index), sideNote, ev: { key:m[1], aud:(m[2]==='parent'?'parent':'student'), variant:parseInt(m[3],10)||0 }, sib, sibRaw };
+    return { homework: head.slice(0, m.index), sideNote, ev: { key:m[1], aud:(m[2]==='parent'?'parent':'student'), variant:parseInt(m[3],10)||0 }, sib, sibRaw, imgs, imgRaw };
   }
-  return { homework: head, sideNote, ev: null, sib, sibRaw };
+  return { homework: head, sideNote, ev: null, sib, sibRaw, imgs, imgRaw };
 };
 // Weak / needs-revision days skip the generic cheerful line so the message stays consistent.
 const attEvalSkipsCheer = ev => !!ev && (ev.key === 'weak' || ev.key === 'review');
@@ -4752,14 +4757,14 @@ const hwBuildText = () => {
   }
   hwAttSync();
   if (hwAttach.some(a => a.state === 'up')) return { error: 'استنى لحد ما الصور تخلّص رفع — wait for the images to finish uploading.' };
-  const attLines = [];
+  const attLines = [], imgs = [];
   let nImg = 0, nLnk = 0;
   for (const a of hwAttach) {
     const lab = String(a.label || '').replace(/[\r\n]+/g, ' ').replace(/ \| /g, ' - ').trim();
     if (a.type === 'image') {
       nImg++;
       if (a.state !== 'ok' || !a.url) return { error: `الصورة ${nImg} ما اترفعتش — شيلها أو ارفعها تاني. / Image ${nImg} failed to upload — remove it or try again.` };
-      attLines.push(`🖼️ ${lab || 'Image ' + nImg}: ${a.url}`);
+      imgs.push({ u: a.url, l: lab });
     } else {
       nLnk++;
       let u = String(a.url || '').trim();
@@ -4771,8 +4776,8 @@ const hwBuildText = () => {
     }
   }
   if (attLines.length) parts.push(attLines.join('\n'));
-  if (!parts.length) return { error: 'Homework is required — write a description, add a question, or attach an image/link.' };
-  return { text: parts.join('\n\n').replace(/ \| Note: /g, ' - Note: ').replace(/ \| Eval: /g, ' - Eval: ').replace(/ \| Sib2: /g, ' - Sib2: '), items };
+  if (!parts.length && !imgs.length) return { error: 'Homework is required — write a description, add a question, or attach an image/link.' };
+  return { text: parts.join('\n\n').replace(/ \| Note: /g, ' - Note: ').replace(/ \| Eval: /g, ' - Eval: ').replace(/ \| Sib2: /g, ' - Sib2: ').replace(/ \| Img: /g, ' - Img: '), items, imgs };
 };
 
 // ── Question Bank storage (re-uses the existing `settings` key/value table → no DB change) ──
@@ -4817,6 +4822,7 @@ const submitAttendance = async () => {
     return;
   }
   const homework = hwRes.text;
+  const imgMark = (hwRes.imgs && hwRes.imgs.length) ? ' | Img: ' + encodeURIComponent(JSON.stringify(hwRes.imgs)) : '';
 
   // Two siblings on one account → the 2nd student's homework / evaluation / names travel in a tail marker on the note
   let sibMark = '', sibNames = '', sibPair = null;
@@ -4883,7 +4889,7 @@ const submitAttendance = async () => {
           teacher_id: stuTeacher ? stuTeacher.id : (currentUser.teacherId || null),
           teacher_name: stuTeacher ? stuTeacher.name : currentUser.displayName,
           hours,
-          note: homework + evMark + (note ? ' | Note: ' + note.replace(/ \| Sib2: /g,' - Sib2: ') : '') + sibMark,
+          note: homework + evMark + (note ? ' | Note: ' + note.replace(/ \| Sib2: /g,' - Sib2: ').replace(/ \| Img: /g,' - Img: ') : '') + sibMark + imgMark,
           logged_at: new Date().toISOString(),
           seen_by_admin: isAdmin()
         }])
@@ -5109,12 +5115,13 @@ const loadAttendance = async (forceRefresh=false) => {
     let name = stu?.name || r.student_name || '';
     const site = rcBrand().website || '';
     const sd = { id:r.id, name, absent:isAbsent, hours:r.hours, when:r.logged_at, teacher:r.teacher_name, remaining, bought:stu?.hoursBought||0, used:stu?.hoursUsed||0, homework:'', sideNote:'', enc:'', addon:'', absMsg:'' };
-    let msg;
+    let msg, dlImgs = [];
     if (isAbsent) {
       sd.absMsg = (r.note||'').replace('❌ ABSENT | ','');
       msg = [`🌙 Dear ${name},`, '', sd.absMsg, remTxt?`\n⏳ Remaining hours: ${remTxt}`:'', remaining!==null&&remaining<=0?'🔔 Please renew your hours to continue sessions.':'', '', '💛 Best regards,', `${INSTITUTE_NAME} 🌟`, site].join('\n');
     } else {
       const pn = parseAttNote(r.note), sib = (pn.sib && pn.sib.n2) ? pn.sib : null;
+      dlImgs = pn.imgs || [];
       const isParent = pn.ev?.aud === 'parent' || sib?.ev?.aud === 'parent';
       if (sib) { const n1 = sib.n1 || name; name = `${n1} & ${sib.n2}`; sd.name = name; }
       sd.sideNote = pn.sideNote;
@@ -5150,6 +5157,10 @@ const loadAttendance = async (forceRefresh=false) => {
         <summary>💬 Preview WhatsApp message</summary>
         <div class="dl-bubble">${dlBold(msg)}</div>
       </details>
+      ${(isAdmin() && dlImgs.length) ? `<div class="dl-imgs" style="margin:8px 0">
+        <div class="f12 muted" style="margin-bottom:6px">🖼️ صور الواجب (للأدمن فقط — مش في التقرير) · Homework images (admin only, not in the report)</div>
+        <div class="flex gap8 flex-wrap">${dlImgs.map(im => `<a href="${_esc(im.u)}" target="_blank" rel="noopener" title="${_esc(im.l)}" style="display:block;text-align:center;text-decoration:none"><img src="${_esc(im.u)}" alt="" loading="lazy" style="width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--border);display:block"/>${im.l?`<span class="f12 muted" style="display:block;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(im.l)}</span>`:''}</a>`).join('')}</div>
+      </div>` : ''}
       <textarea id="${msgId}_text" style="display:none">${_esc(msg)}</textarea>
       <div class="dl-actions">
         ${isAdmin()?`<button class="dl-btn gold" onclick="dlCard('${r.id}')">🖼️ Session card (image)</button>`:''}
@@ -5347,7 +5358,7 @@ const undoAction = async (logId) => {
       if (hoursBack) body.hours = u.oldH;
       if (u.evChanged) {
         const pn = parseAttNote(cur[0].note);
-        body.note = pn.homework + (u.oldEv ? ` | Eval: ${u.oldEv}` : '') + (pn.sideNote ? ' | Note: ' + pn.sideNote : '') + (pn.sibRaw ? ' | Sib2: ' + pn.sibRaw : '');
+        body.note = pn.homework + (u.oldEv ? ` | Eval: ${u.oldEv}` : '') + (pn.sideNote ? ' | Note: ' + pn.sideNote : '') + (pn.sibRaw ? ' | Sib2: ' + pn.sibRaw : '') + (pn.imgRaw ? ' | Img: ' + pn.imgRaw : '');
       }
       if (Object.keys(body).length) await sbFetch(`attendance_log?id=eq.${encodeURIComponent(u.aid)}`, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify(body) });
       if (hoursBack) {
@@ -5451,7 +5462,7 @@ const submitEditAttendance = async () => {
     const newMark = ATT_EVAL_KEYS.includes(k) ? `${k}:${a}` : '';
     if (oldMark !== newMark) {
       const variant = (pn.ev && pn.ev.key === k) ? pn.ev.variant : Math.floor(Math.random() * ATT_EVAL_VARIANTS);
-      newNote = pn.homework + (newMark ? ` | Eval: ${newMark}:${variant}` : '') + (pn.sideNote ? ' | Note: ' + pn.sideNote : '') + (pn.sibRaw ? ' | Sib2: ' + pn.sibRaw : '');
+      newNote = pn.homework + (newMark ? ` | Eval: ${newMark}:${variant}` : '') + (pn.sideNote ? ' | Note: ' + pn.sideNote : '') + (pn.sibRaw ? ' | Sib2: ' + pn.sibRaw : '') + (pn.imgRaw ? ' | Img: ' + pn.imgRaw : '');
     }
   }
   if (newH !== oldH && !reason) {
