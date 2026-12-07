@@ -517,6 +517,19 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
     style="position:absolute;right:0;top:0;bottom:0;z-index:10;width:36px;background:linear-gradient(to left,#0e1521 70%,transparent);border:none;color:var(--gold);font-size:22px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center">&#8250;</button>
 </div>
 
+<style>
+#due-banner{position:sticky;top:0;z-index:900;margin:0 0 14px}
+#due-banner .due-card{background:var(--surface);border:2px solid var(--gold);border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#due-banner .due-h{font-weight:700;color:var(--gold);font-size:14px;line-height:1.6}
+#due-banner .due-h small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+#due-banner .due-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--border);margin-top:8px}
+#due-banner .due-who{font-size:14px;line-height:1.6}
+#due-banner .due-who .muted{font-size:12px}
+#due-banner .due-btns{display:flex;flex-wrap:wrap;gap:6px}
+#due-banner .due-btns button{font-size:12.5px;padding:6px 12px}
+#due-banner .due-ask{width:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;padding-top:4px}
+</style>
+<div id="due-banner" style="display:none" dir="rtl"></div>
 <div id="content">
 <div id="loading-state" class="card" style="text-align:center;padding:60px 20px;margin-bottom:20px">
   <div class="logo-mark" role="img" aria-label="MY Institute"></div>
@@ -1961,6 +1974,7 @@ const afterLogin = async () => {
   // Wait for the welcome check so the reminders popup can't race it for the same overlay
   if (isTeacherRole() || isAdmin()) { try { await showTeacherWelcome(); } catch(e) {} }
   if (isTeacherRole()) twStartReminders();
+  if (isTeacherRole()) dueStart();
 };
 
 // ── Backup ────────────────────────────────────────────────────────────────────
@@ -4235,6 +4249,110 @@ const renderAuditLog = async (forceRefresh=false) => {
   }).join('') + `</div>`;
 };
 
+// ── Teacher banner: sessions that already ended but have no attendance yet ─────
+// Appears as soon as a scheduled session ends and stays until the teacher logs attendance (present or absent)
+// or picks "تم إلغاء الدرس". Built on the same helpers as the admin "missed sessions" panel, so a cancel choice is
+// stored as the same kind of decision (settings key attdec:<student>|<date>) and shows up for the admin too.
+const DUE_LOOKBACK_DAYS = 3;     // how many days back the banner looks (today included)
+const dueB = { list: [], at: 0, busy: false, ctx: null, choose: null, timer: null, vis: false };
+const dueMonthKeyOf = dk => { const p = dk.split('-'); return `${+p[0]}-${+p[1]}`; };
+const dueLoad = async () => {
+  const tid = currentUser.teacherId;
+  try { await loadSchedReminders(); } catch(e) {}
+  const mine = students.filter(x => x.teacherId === tid && isActiveStudent(x));
+  if (!mine.length) return [];
+  const cut = dayKeyOf(Date.now() - (DUE_LOOKBACK_DAYS - 1) * 86400e3);
+  const lo = new Date(Date.now() - (DUE_LOOKBACK_DAYS + 1) * 86400e3).toISOString();
+  const ids = mine.map(x => encodeURIComponent(x.id)).join(',');
+  const rows = await sbFetch(`attendance_log?select=student_id,teacher_id,note,logged_at&logged_at=gte.${lo}&student_id=in.(${ids})&limit=1000`) || [];
+  const decs = await attLoadDecisions(true);
+  const idx = attBuildIndex(rows, decs);
+  const mks = [...new Set([dueMonthKeyOf(cut), currentMonthKey()])];
+  let due = []; mks.forEach(mk => { due = due.concat(attDueList(mk)); });
+  due = due.filter(x => x.tid === tid && x.dk >= cut);
+  return attPendingFrom(due, idx, decs);
+};
+const dueEndStr = x => { const e = timeToMins(x.start) + (x.dur || 60); return attPad(Math.floor(e / 60) % 24) + ':' + attPad(e % 60); };
+const duePaint = () => {
+  const el = document.getElementById('due-banner'); if (!el) return;
+  const L = dueB.list || [];
+  if (!isTeacherRole() || !L.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const today = todayDateKey();
+  const sorted = L.slice().sort((a, b) => (a.dk + String(1000 + timeToMins(a.start))).localeCompare(b.dk + String(1000 + timeToMins(b.start))));
+  const row = x => {
+    const stu = students.find(s => s.id === x.sid), nm = stu ? stu.name : '—', key = x.sid + '|' + x.dk;
+    const when = x.dk === today ? 'النهاردة' : x.dk;
+    const ask = dueB.choose === key ? `<div class="due-ask"><span class="muted">مين اللي ألغى الدرس؟</span>
+        <button class="btn-ghost" onclick="dueCancel('${_esc(x.sid)}','${x.dk}','cancel_student')">🧑‍🎓 الطالب</button>
+        <button class="btn-ghost" onclick="dueCancel('${_esc(x.sid)}','${x.dk}','cancel_teacher')">👨‍🏫 أنا (المعلم)</button>
+        <button class="btn-ghost" onclick="dueCancel('${_esc(x.sid)}','${x.dk}','cancel_admin')">🏛️ الإدارة</button>
+        <button class="btn-ghost" onclick="dueAskCancel(null)">رجوع</button></div>` : '';
+    return `<div class="due-row">
+      <div class="due-who">سجّل حضور الطالب <b>${_esc(nm)}</b><div class="muted">${when} · ${fmt12(x.start)} – ${fmt12(dueEndStr(x))} (الحصة انتهت)</div></div>
+      <div class="due-btns">
+        <button class="btn-gold" onclick="dueRec('${_esc(x.sid)}','${x.dk}',false)">✅ سجّل الحضور</button>
+        <button class="btn-danger" onclick="dueRec('${_esc(x.sid)}','${x.dk}',true)">❌ غاب</button>
+        <button class="btn-ghost" onclick="dueAskCancel('${_esc(key)}')">🚫 تم إلغاء الدرس</button>
+      </div>${ask}</div>`;
+  };
+  el.style.display = '';
+  el.innerHTML = `<div class="due-card"><div class="due-h">⏰ في ${L.length === 1 ? 'حصة' : L.length + ' حصص'} انتهت ولسه ما سجّلتش حضورها
+      <small>الرسالة دي مش بتختفي إلا لما تسجّل الحضور (أو الغياب)، أو تختار "تم إلغاء الدرس".</small></div>${sorted.map(row).join('')}</div>`;
+};
+const dueRefresh = async force => {
+  if (!isTeacherRole() || !currentUser || !currentUser.teacherId) { dueB.list = []; duePaint(); return; }
+  if (dueB.busy || (!force && Date.now() - dueB.at < 20000)) return;
+  dueB.busy = true;
+  try { dueB.list = await dueLoad(); dueB.at = Date.now(); } catch(e) { /* keep the last list on a network hiccup */ }
+  dueB.busy = false;
+  duePaint();
+};
+const dueStart = () => {
+  dueRefresh(true);
+  if (dueB.timer) clearInterval(dueB.timer);
+  dueB.timer = setInterval(() => dueRefresh(true), 60000);
+  if (!dueB.vis) { dueB.vis = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) dueRefresh(true); }); }
+};
+const dueRec = (sid, dk, absent) => {
+  const stu = students.find(x => x.id === sid); if (!stu) return;
+  dueB.ctx = { sid, dk };
+  if (absent) openAbsenceModal(sid, stu.name); else openAttendanceModal(sid, stu.name);
+};
+const dueAskCancel = key => { dueB.choose = key; duePaint(); };
+const dueWriteDecision = async (sid, dk, decision) => {
+  const stu = students.find(x => x.id === sid);
+  const row = { student_id: sid, student_name: stu ? stu.name : '', teacher_id: stu ? (stu.teacherId || null) : null, date: dk, decision,
+                by: (currentUser && currentUser.displayName) || '', at: new Date().toISOString(), src: 'teacher' };
+  await sbFetch('settings?on_conflict=key', { method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify([{ key: attDecKey(sid, dk), value: JSON.stringify(row) }]) });
+  attDecCache = null; Object.keys(ATT_T).forEach(k => delete ATT_T[k]);
+};
+const dueCancel = async (sid, dk, decision) => {
+  const stu = students.find(x => x.id === sid);
+  try { await dueWriteDecision(sid, dk, decision); }
+  catch(e) { notify('⚠️ ما اتسجلش الإلغاء: ' + e.message, false); return; }
+  dueB.choose = null; dueB.list = dueB.list.filter(x => !(x.sid === sid && x.dk === dk)); duePaint();
+  notify(`🚫 تم تسجيل إلغاء الدرس — ${stu ? stu.name : ''} · ${dk}`);
+  try { logAction('Lesson cancelled (teacher)', `${stu ? stu.name : ''} · ${dk} · ${decision}`); } catch(_) {}
+  dueRefresh(true);
+};
+// Called after attendance / absence is saved. A record made today clears today's session by itself; for an older
+// session that was missed, we also mark it "recorded late" so the banner clears (statistics are unaffected).
+const dueAfterSubmit = async sid => {
+  if (!isTeacherRole()) return;
+  try {
+    const today = todayDateKey();
+    let tgt = (dueB.ctx && dueB.ctx.sid === sid) ? dueB.ctx : null;
+    dueB.ctx = null;
+    if (!tgt) {
+      const mine = (dueB.list || []).filter(x => x.sid === sid);
+      if (mine.length && !mine.some(x => x.dk === today)) tgt = mine.slice().sort((a, b) => a.dk.localeCompare(b.dk))[0];
+    }
+    if (tgt && tgt.dk !== today) await dueWriteDecision(tgt.sid, tgt.dk, 'recorded');
+  } catch(e) {}
+  await dueRefresh(true);
+};
+
 // ── Attendance Log ─────────────────────────────────────────────────────────────
 // ═══ Attendance rate (month) ═══════════════════════════════════════════════════
 // Students : attended ÷ (attended + absent)  → from attendance_log
@@ -4448,7 +4566,7 @@ const attPrepSalary = async mode => {
 // Lists scheduled sessions that are over but have no attendance record. The admin decides who missed it.
 // Purely statistical: nothing here changes student hours, balances or teacher salary.
 const attMS = { mk: null, data: null, at: 0, busy: false };
-const attDecLabel = { student:'🧑‍🎓 الطالب غاب', teacher:'👨‍🏫 المعلم غاب', cancel_student:'🚫 الطالب لغى', cancel_teacher:'🚫 المعلم لغى', cancel_admin:'🏛️ الإدارة لغت', cancelled:'🏛️ الإدارة لغت' };
+const attDecLabel = { recorded:'📝 سُجّل الحضور لاحقًا', student:'🧑‍🎓 الطالب غاب', teacher:'👨‍🏫 المعلم غاب', cancel_student:'🚫 الطالب لغى', cancel_teacher:'🚫 المعلم لغى', cancel_admin:'🏛️ الإدارة لغت', cancelled:'🏛️ الإدارة لغت' };
 const ATT_DEC_BTNS = ['student','teacher','cancel_student','cancel_teacher','cancel_admin'];
 const attMissedMonths = () => { const d = new Date(), cur = currentMonthKey(), p = new Date(d.getFullYear(), d.getMonth()-1, 1);
   return [{ k: cur, l: 'هذا الشهر' }, { k: `${p.getFullYear()}-${p.getMonth()+1}`, l: 'الشهر السابق' }]; };
@@ -4938,6 +5056,7 @@ const submitAttendance = async () => {
     closeAttendanceModal();
     notify(`✅ ${hours}h logged for ${sibNames || stu.name}`);
     renderAll();
+    dueAfterSubmit(sid);
   } finally {
     unlock();
   }
@@ -9424,6 +9543,7 @@ const submitAbsence = async () => {
 
   closeAbsenceModal();
   notify(`❌ Absence logged for ${stu.name} (-${hours}h)`);
+  dueAfterSubmit(sid);
 
   // Show copyable message
   const copyId = 'abs_' + sid + '_' + Date.now();
