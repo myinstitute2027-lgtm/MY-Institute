@@ -5179,6 +5179,34 @@ const deleteBankQuestion = async key => {
   } catch(e) { notify('⚠️ ' + e.message, false); }
 };
 
+// Admin: send homework images as real pictures (share sheet / clipboard)
+const hwFileCache = {};
+const hwFetchImg = async u => { const res = await fetch(u); if (!res.ok) throw new Error('تعذّر تحميل الصورة'); return res.blob(); };
+const hwShareImgs = async id => {
+  const imgs = window.__hwImgs?.[id] || []; if (!imgs.length) return;
+  if (!navigator.canShare) { notify('⚠️ المتصفح ده مش بيدعم المشاركة — استخدم "نسخ صورة"', false); return; }
+  try {
+    if (!hwFileCache[id]) { notify('⏳ بجهّز الصور…');
+      hwFileCache[id] = await Promise.all(imgs.map(async (im,i) => new File([await hwFetchImg(im.u)], `homework-${i+1}.jpg`, {type:'image/jpeg'}))); }
+    const files = hwFileCache[id];
+    if (!navigator.canShare({files})) { notify('⚠️ المشاركة مش مدعومة هنا — استخدم "نسخ صورة"', false); return; }
+    await navigator.share({files});
+  } catch(e) {
+    if (e.name === 'AbortError') return;
+    notify(e.name === 'NotAllowedError' ? '👆 الصور جاهزة — اضغط "مشاركة الصور" مرة تانية' : '⚠️ ' + e.message, false);
+  }
+};
+const hwToPng = async u => {
+  const bmp = await createImageBitmap(await hwFetchImg(u)), c = document.createElement('canvas');
+  c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp,0,0);
+  return new Promise((res,rej) => c.toBlob(b => b ? res(b) : rej(new Error('تعذّر تجهيز الصورة')), 'image/png'));
+};
+const hwCopyImg = async (id, i) => {
+  const im = window.__hwImgs?.[id]?.[i]; if (!im) return;
+  try { await navigator.clipboard.write([new ClipboardItem({'image/png': hwToPng(im.u)})]); notify('✅ الصورة اتنسخت — الصقها في محادثة الطالب'); }
+  catch(e) { notify('⚠️ النسخ مش نافع هنا — افتح الصورة واحفظها', false); }
+};
+
 // Admin: load and display attendance log
 const loadAttendance = async (forceRefresh=false) => {
   const el = document.getElementById('attendance-content');
@@ -5258,6 +5286,7 @@ const loadAttendance = async (forceRefresh=false) => {
     }
     msg = msg.replace(/\n{3,}/g,'\n\n').trim(); sd.msg = msg;
     (window.__dlData = window.__dlData||{})[r.id] = sd;
+    (window.__hwImgs = window.__hwImgs||{})[r.id] = dlImgs;
     const link = isAdmin() ? waDirectLink(stu?.phone, msg) : '';
     return `<div class="dl-row ${isAbsent?'absent':''}">
       <div class="dl-head">
@@ -5277,7 +5306,11 @@ const loadAttendance = async (forceRefresh=false) => {
         <div class="dl-bubble">${dlBold(msg)}</div>
       </details>
       ${(isAdmin() && dlImgs.length) ? `<div class="dl-imgs" style="margin:8px 0">
-        <div class="f12 muted" style="margin-bottom:6px">🖼️ صور الواجب (للأدمن فقط — مش في التقرير) · Homework images (admin only, not in the report)</div>
+        <div class="f12 muted" style="margin-bottom:6px">🖼️ صور الواجب (مش بتتبعت مع رسالة النص — ابعتها من الأزرار) · Homework images</div>
+        <div class="flex gap8 flex-wrap" style="margin-bottom:8px">
+          <button class="dl-btn gold" onclick="hwShareImgs('${r.id}')">📤 مشاركة الصور</button>
+          ${dlImgs.map((im,i)=>`<button class="dl-btn" onclick="hwCopyImg('${r.id}',${i})">📋 نسخ صورة ${i+1}</button>`).join('')}
+        </div>
         <div class="flex gap8 flex-wrap">${dlImgs.map(im => `<a href="${_esc(im.u)}" target="_blank" rel="noopener" title="${_esc(im.l)}" style="display:block;text-align:center;text-decoration:none"><img src="${_esc(im.u)}" alt="" loading="lazy" style="width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--border);display:block"/>${im.l?`<span class="f12 muted" style="display:block;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(im.l)}</span>`:''}</a>`).join('')}</div>
       </div>` : ''}
       <textarea id="${msgId}_text" style="display:none">${_esc(msg)}</textarea>
