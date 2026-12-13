@@ -2436,6 +2436,8 @@ const showPage = async id => {
   if (id === 'punctuality') { tlAdminPaint(); return; }
   if (id === 'mynotifs') { loadMyNotifs(true); return; }
 
+  // Opening Attendance always loads the latest records, so nothing gets marked seen without being shown
+  if (id === 'attendance') attendanceCache = null;
   // Render immediately with whatever is cached, so navigation feels instant...
   renderAll();
   // ...then pull the latest teachers/students from the database and re-render.
@@ -5241,8 +5243,8 @@ const loadAttendance = async (forceRefresh=false) => {
   const todayRows = attendanceCache.filter(r => dayKeyOf(r.logged_at) === todayKey);
   const historyRows = attendanceCache.filter(r => dayKeyOf(r.logged_at) !== todayKey);
 
-  // Update notification bell (only today's unseen)
-  const unseen = todayRows.filter(r => !r.seen_by_admin);
+  // Update notification bell (all unseen, including previous days)
+  const unseen = attendanceCache.filter(r => !r.seen_by_admin);
   const bell = document.getElementById('notif-bell');
   const count = document.getElementById('notif-count');
   if (bell) bell.style.display = isAdmin() ? '' : 'none';
@@ -5396,10 +5398,13 @@ const loadAttendance = async (forceRefresh=false) => {
 
   el.innerHTML = html;
 
-  // Mark today's as seen
-  if (unseen.length > 0) {
+  // Mark everything loaded (today + previous days) as seen, only while the admin is actually on this page
+  const viewing = isAdmin() && document.visibilityState === 'visible'
+    && document.getElementById('page-attendance').classList.contains('active');
+  const newest = attendanceCache[0]?.logged_at;   // rows are sorted newest first
+  if (viewing && newest) {
     try {
-      await sbFetch('attendance_log?seen_by_admin=eq.false', {
+      await sbFetch(`attendance_log?seen_by_admin=eq.false&logged_at=lte.${encodeURIComponent(newest)}`, {
         method: 'PATCH',
         headers: { 'Prefer': 'return=minimal' },
         body: JSON.stringify({ seen_by_admin: true })
