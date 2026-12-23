@@ -443,6 +443,23 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
 #tw-box .tw-btns{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
 #tw-box .tw-btns button{flex:1;min-width:140px;padding:11px 14px;font-size:14px;font-family:inherit;border-radius:12px}
 </style>
+<style id="sidebar-style">
+@media(min-width:900px){
+  #app-shell{display:grid;grid-template-columns:252px minmax(0,1fr);grid-template-rows:auto auto 1fr;min-height:100vh;align-content:start}
+  #app-shell>#header{grid-column:1/-1;grid-row:1;position:sticky;top:0;z-index:60}
+  #app-shell>#nav-wrapper{grid-column:1;grid-row:2/4;position:sticky!important;top:var(--hdr-h,68px);align-self:start;height:calc(100vh - var(--hdr-h,68px));overflow-y:auto;overflow-x:hidden;
+    background:var(--surface);border-right:1px solid var(--border);box-shadow:none;z-index:40;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+  #app-shell>#nav-wrapper>button{display:none!important}
+  #app-shell>#due-banner{grid-column:2;grid-row:2;min-width:0;top:calc(var(--hdr-h,68px) + 8px)}
+  #app-shell>#content{grid-column:2;grid-row:3;min-width:0;max-width:1180px;width:100%;box-sizing:border-box}
+  #nav{flex-direction:column;gap:3px;padding:14px 12px 24px;border:0;background:transparent;overflow:visible;width:auto}
+  #nav::before{content:"MENU";display:block;font-size:10.5px;letter-spacing:1.6px;color:var(--muted);opacity:.75;padding:2px 12px 8px;font-weight:600}
+  #nav .nav-btn{width:100%;text-align:left;white-space:normal;line-height:1.35;padding:11px 14px;font-size:13.5px;
+    border-radius:10px;border:0;border-left:3px solid transparent;color:var(--muted);background:none}
+  #nav .nav-btn:hover{background:rgba(201,168,76,.07);color:var(--text)}
+  #nav .nav-btn.active{background:rgba(201,168,76,.13);color:var(--gold);border-left-color:var(--gold);font-weight:600}
+}
+</style>
 </head>
 <body>
 
@@ -856,7 +873,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
   <div class="page" id="page-accounts">
     <div class="flex justify-between items-center mb16 flex-wrap gap8">
       <div class="f18 bold">👥 Accounts</div>
-      <div class="flex gap8 flex-wrap"><button class="btn-gold" onclick="openNewAccount()">➕ Teacher Account</button><button class="btn-gold" onclick="openNewStudentAccount()">➕ Student Account</button></div>
+      <div class="flex gap8 flex-wrap"><button class="btn-gold" onclick="openNewAccount()">➕ Teacher Account</button><button class="btn-gold" onclick="openNewStudentAccount()">➕ Student Account</button><button class="btn-gold" onclick="bulkOpen()">👥 All Students</button></div>
     </div>
     <div id="accounts-list"></div>
   </div>
@@ -1679,9 +1696,10 @@ const doLogin = async () => {
   if (!username || !password) { errEl.textContent='Enter username and password.'; errEl.style.display='block'; return; }
 
   try {
-    const rows = await sbSelect('users', `&username=eq.${encodeURIComponent(username)}`);
-    const row = rows && rows[0];
-    if (!row || row.password !== password) {
+    // usernames are matched ignoring upper/lower case (phones capitalise the first letter), the password must match exactly
+    const rows = await sbSelect('users', `&username=ilike.${encodeURIComponent(username)}`);
+    const row = (rows || []).find(r => String(r.username || '').trim().toLowerCase() === username.toLowerCase() && r.password === password);
+    if (!row) {
       errEl.textContent = 'Invalid username or password.';
       errEl.style.display = 'block';
       return;
@@ -4712,6 +4730,77 @@ window.addEventListener('load', () => {
     f.title = 'Certificate verification'; f.src = verifyUrl; ov.appendChild(f); ov.style.display = 'flex';
   } catch(e) {}
 });
+
+// ── Menu: alphabetical order (emoji ignored) ───────────────────────────────────
+const navSortAlpha = () => {
+  const nav = document.getElementById('nav'); if (!nav) return;
+  const key = b => b.textContent.replace(/[^\p{L}\p{N} ]+/gu, '').trim().toLowerCase();
+  [...nav.querySelectorAll(':scope > .nav-btn')].sort((a, b) => key(a).localeCompare(key(b), 'en')).forEach(b => nav.appendChild(b));
+};
+navSortAlpha();
+// keep the side menu exactly as tall as the space below the (sticky) header
+const navFit = () => { const h = document.getElementById('header'); if (h && h.offsetHeight) document.documentElement.style.setProperty('--hdr-h', h.offsetHeight + 'px'); };
+try { new ResizeObserver(navFit).observe(document.getElementById('header')); } catch(_) {}
+window.addEventListener('resize', navFit); navFit();
+
+// ── Admin: create accounts for every student that has none ─────────────────────
+// username = first name (plus the last-name initial when two students share a first name), password = 123
+const BULK_PW = '123';
+const bulkBase = name => String(name || '').trim().split(/\s+/)[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const bulkPlan = () => {
+  const taken = new Set(allUsers.map(u => String(u.username || '').trim().toLowerCase()));
+  const has = new Set(allUsers.filter(u => u.studentId).map(u => u.studentId));
+  const todo = students.filter(s => !has.has(s.id)).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const groups = {}; todo.forEach(s => { const b = bulkBase(s.name) || 'student'; groups[b] = (groups[b] || 0) + 1; });
+  return todo.map(s => {
+    const b = bulkBase(s.name) || 'student', parts = String(s.name).trim().split(/\s+/);
+    let u = b, changed = false;
+    if (groups[b] > 1 || taken.has(b)) { changed = true; const li = parts.length > 1 ? bulkBase(parts[parts.length - 1]).charAt(0) : ''; u = li ? b + '.' + li : b; }
+    const base = u; let n = 2; while (taken.has(u)) { u = base + n++; changed = true; }
+    taken.add(u);
+    return { s, username: u, changed };
+  });
+};
+const bulkClose = () => { const o = document.getElementById('bulk-overlay'); if (o) o.remove(); };
+const bulkOpen = async () => {
+  try { await loadAccounts(true); } catch(e) {}
+  bulkClose();
+  const plan = bulkPlan();
+  if (!plan.length) { notify('✅ Every student already has an account'); return; }
+  window.__bulkPlan = plan;
+  const ov = document.createElement('div'); ov.id = 'bulk-overlay'; ov.className = 'overlay-base open'; ov.onclick = bulkClose;
+  ov.innerHTML = `<div class="modal-base" onclick="event.stopPropagation()" style="width:560px;max-width:96vw;max-height:88vh;display:flex;flex-direction:column">
+    <div class="f15 bold gold mb4">👥 Create accounts for all students</div>
+    <div class="f12 muted mb8">${plan.length} student${plan.length === 1 ? '' : 's'} without an account · password for everyone: <b class="mono">${BULK_PW}</b><br>Username = first name. When two students share a first name, the last-name initial is added (marked ✏️).</div>
+    <div style="overflow:auto;border:1px solid var(--border);border-radius:8px;flex:1;min-height:120px">
+      ${plan.map(p => `<div class="flex justify-between gap8" style="padding:7px 12px;border-bottom:1px solid var(--border)"><span>${_esc(p.s.name)}</span><span class="mono ${p.changed ? 'gold' : ''}">${p.changed ? '✏️ ' : ''}${_esc(p.username)}</span></div>`).join('')}
+    </div>
+    <div id="bulk-msg" class="f12 red mt8" style="display:none"></div>
+    <div class="flex gap8 mt8"><button class="btn-gold flex1" id="bulk-go" onclick="bulkRun()">✅ Create ${plan.length} account${plan.length === 1 ? '' : 's'} &amp; copy the list</button><button class="btn-ghost" onclick="bulkClose()">Cancel</button></div>
+  </div>`;
+  document.body.appendChild(ov);
+};
+const bulkRun = async () => {
+  const plan = window.__bulkPlan || [], btn = document.getElementById('bulk-go'), msg = document.getElementById('bulk-msg');
+  if (!plan.length || !btn) return;
+  btn.disabled = true; btn.textContent = '⏳ Creating…'; msg.style.display = 'none';
+  const rows = plan.map(p => ({ id: 'u_' + uid(), username: p.username, password: BULK_PW, role: 'student', teacher_id: null, student_id: p.s.id, display_name: p.s.name, created_at: new Date().toISOString() }));
+  let done = 0;
+  try {
+    for (let i = 0; i < rows.length; i += 50) { await sbFetch('users', { method: 'POST', body: JSON.stringify(rows.slice(i, i + 50)) }); done = Math.min(rows.length, i + 50); }
+  } catch(e) {
+    msg.textContent = `⚠️ Stopped after ${done} of ${rows.length}: ${e.message}`; msg.style.display = 'block';
+    btn.disabled = false; btn.textContent = '↻ Try again for the rest';
+    try { await loadAccounts(true); } catch(_) {}
+    window.__bulkPlan = bulkPlan();      // the ones already created drop out of the plan
+    return;
+  }
+  const list = plan.map(p => `${p.s.name}\t${p.username}\t${BULK_PW}`).join('\n');
+  try { await navigator.clipboard.writeText('Student\tUsername\tPassword\n' + list); } catch(_) {}
+  notify(`✅ ${done} student accounts created — the list was copied`);
+  try { logAction('Created student accounts (bulk)', `${done} accounts`); } catch(_) {}
+  bulkClose(); try { await loadAccounts(true); } catch(_) {}
+};
 
 // ── Attendance Log ─────────────────────────────────────────────────────────────
 // ═══ Attendance rate (month) ═══════════════════════════════════════════════════
