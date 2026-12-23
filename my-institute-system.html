@@ -447,12 +447,15 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
 @media(min-width:900px){
   #app-shell{display:grid;grid-template-columns:252px minmax(0,1fr);grid-template-rows:auto auto 1fr;min-height:100vh;align-content:start}
   #app-shell>#header{grid-column:1/-1;grid-row:1;position:sticky;top:0;z-index:60}
-  #app-shell>#nav-wrapper{grid-column:1;grid-row:2/4;position:sticky!important;top:var(--hdr-h,68px);align-self:start;height:calc(100vh - var(--hdr-h,68px));overflow-y:auto;overflow-x:hidden;
-    background:var(--surface);border-right:1px solid var(--border);box-shadow:none;z-index:40;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+  #app-shell>#nav-wrapper{grid-column:1;grid-row:2/4;position:fixed!important;left:0;top:var(--hdr-h,68px);bottom:0;width:252px;height:auto;max-height:none;overflow-y:scroll;overflow-x:hidden;overscroll-behavior:contain;
+    background:var(--surface);border-right:1px solid var(--border);box-shadow:none;z-index:40;scrollbar-width:thin;scrollbar-color:var(--gold) transparent}
+  #app-shell>#nav-wrapper::-webkit-scrollbar{width:7px}
+  #app-shell>#nav-wrapper::-webkit-scrollbar-thumb{background:var(--gold);border-radius:6px;opacity:.7}
+  #app-shell>#nav-wrapper::-webkit-scrollbar-track{background:transparent}
   #app-shell>#nav-wrapper>button{display:none!important}
   #app-shell>#due-banner{grid-column:2;grid-row:2;min-width:0;top:calc(var(--hdr-h,68px) + 8px)}
   #app-shell>#content{grid-column:2;grid-row:3;min-width:0;max-width:1180px;width:100%;box-sizing:border-box}
-  #nav{flex-direction:column;gap:3px;padding:14px 12px 24px;border:0;background:transparent;overflow:visible;width:auto}
+  #nav{flex-direction:column;gap:3px;padding:14px 12px 60px;border:0;background:transparent;overflow:visible;width:auto}
   #nav::before{content:"MENU";display:block;font-size:10.5px;letter-spacing:1.6px;color:var(--muted);opacity:.75;padding:2px 12px 8px;font-weight:600}
   #nav .nav-btn{width:100%;text-align:left;white-space:normal;line-height:1.35;padding:11px 14px;font-size:13.5px;
     border-radius:10px;border:0;border-left:3px solid transparent;color:var(--muted);background:none}
@@ -530,6 +533,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
   <button class="nav-btn" id="nav-stuhome" onclick="showPage('stuhome')" style="display:none">🏠 My Lessons</button>
   <button class="nav-btn" id="nav-stuhw" onclick="showPage('stuhw')" style="display:none">📚 Homework</button>
   <button class="nav-btn" id="nav-exams" onclick="showPage('exams')" style="display:none">📝 Exams</button>
+  <button class="nav-btn" id="nav-myzoom" onclick="showPage('myzoom')" style="display:none">🎥 My Zoom Link</button>
   <button class="nav-btn" id="nav-stureports" onclick="showPage('stureports')" style="display:none">📝 My Reports</button>
   <button class="nav-btn" id="nav-mynotifs" onclick="showPage('mynotifs')" style="display:none">🔔 Reminders <span id="notif-badge" style="display:none;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px"></span></button>
   <button class="nav-btn" id="nav-sendnotifs" onclick="showPage('sendnotifs')" style="display:none">📣 Send Reminder <span id="notif-admin-badge" style="display:none;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px"></span></button>
@@ -976,6 +980,16 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
       </div>
     </div>
     <div id="arrivals-list"></div>
+  </div>
+
+  <!-- TEACHER: MY ZOOM LINK -->
+  <div class="page" id="page-myzoom">
+    <div class="f18 bold mb16">🎥 My Zoom Link</div>
+    <div class="card" style="max-width:640px">
+      <div class="f13 muted mb12">Add your lesson-room link once. Every one of your students is taken straight to it when they log in during their lesson time, and you can open it from the "Lessons now" bar at the top.</div>
+      <input id="myzoom-input" dir="ltr" placeholder="https://zoom.us/j/..."/>
+      <div class="flex gap8 mt12 flex-wrap"><button class="btn-gold" onclick="myZoomSave()">💾 Save</button><button class="btn-ghost" onclick="myZoomTest()">🔗 Test the link</button></div>
+    </div>
   </div>
 
   <!-- EXAMS (the exam portal, embedded) -->
@@ -1987,7 +2001,7 @@ const doLogout = () => {
 const applyRoleUI = () => {
   document.getElementById('nav-exams').style.display='';
   const adminNav = ['nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-arrivals','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
-  const teacherNav = ['nav-mystudents','nav-myschedule','nav-mysalary','nav-myreports','nav-mynotifs'];
+  const teacherNav = ['nav-myzoom','nav-mystudents','nav-myschedule','nav-mysalary','nav-myreports','nav-mynotifs'];
   if (isStudentRole()) {
     [...adminNav,...teacherNav].forEach(id=>document.getElementById(id).style.display='none');
     document.getElementById('nav-stuhome').style.display='';
@@ -2495,6 +2509,7 @@ const showPage = async id => {
   if (id === 'stuhome' || id === 'stuhw') { stuRefresh(true); return; }
   if (id === 'arrivals') { loadArrivals(); return; }
   if (id === 'exams') { examsOpen(); return; }
+  if (id === 'myzoom') { myZoomLoad(); return; }
 
   if (id === 'sendnotifs') {
     // Populate teacher dropdown
@@ -4660,7 +4675,7 @@ const stuRefresh = async force => {
 };
 const stuStart = () => {
   arrWrite('login', 'student', currentUser.studentId, currentUser.displayName, '-', {}).catch(() => {});
-  stuRefresh(true);
+  stuRefresh(true).then(stuAutoJoin);
   if (STU.timer) clearInterval(STU.timer);
   STU.timer = setInterval(() => stuRefresh(), 30000);
 };
@@ -4789,7 +4804,7 @@ const bulkRun = async () => {
   try {
     for (let i = 0; i < rows.length; i += 50) { await sbFetch('users', { method: 'POST', body: JSON.stringify(rows.slice(i, i + 50)) }); done = Math.min(rows.length, i + 50); }
   } catch(e) {
-    msg.textContent = `⚠️ Stopped after ${done} of ${rows.length}: ${e.message}`; msg.style.display = 'block';
+    msg.textContent = `Stopped after ${done} of ${rows.length}. ` + usersErr(e); msg.style.display = 'block';
     btn.disabled = false; btn.textContent = '↻ Try again for the rest';
     try { await loadAccounts(true); } catch(_) {}
     window.__bulkPlan = bulkPlan();      // the ones already created drop out of the plan
@@ -4800,6 +4815,65 @@ const bulkRun = async () => {
   notify(`✅ ${done} student accounts created — the list was copied`);
   try { logAction('Created student accounts (bulk)', `${done} accounts`); } catch(_) {}
   bulkClose(); try { await loadAccounts(true); } catch(_) {}
+};
+
+// ── Users table hint (the Supabase `users` table needs a student_id column for student accounts) ──
+const USERS_SQL = "alter table public.users add column if not exists student_id text;\nnotify pgrst, 'reload schema';";
+const usersErr = e => {
+  const m = String((e && e.message) || e);
+  if (/PGRST204|student_id/i.test(m) && /column/i.test(m)) {
+    try { navigator.clipboard.writeText(USERS_SQL); } catch(_) {}
+    return '⚠️ The Supabase "users" table has no student_id column yet. Open Supabase → SQL Editor and run this once (it was copied for you): ' + USERS_SQL.replace(/\n/g, ' ');
+  }
+  return '⚠️ ' + m;
+};
+
+// ── Teacher: own Zoom link ──
+const myZoomLoad = async () => {
+  const el = document.getElementById('myzoom-input'); if (!el || !currentUser.teacherId) return;
+  el.value = '';
+  try { const m = await zoomLoadAll(true); el.value = m[zoomKeyT(currentUser.teacherId)] || ''; } catch(e) {}
+};
+const myZoomSave = async () => {
+  const el = document.getElementById('myzoom-input'), v = zoomNorm(el.value), key = zoomKeyT(currentUser.teacherId);
+  if (v === null) { notify('⚠️ The link is not a valid URL', false); return; }
+  try {
+    if (v) await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key, value: v }]) });
+    else await sbFetch(`settings?key=eq.${encodeURIComponent(key)}`, { method:'DELETE' });
+    zoomMap = zoomMap || {}; if (v) zoomMap[key] = v; else delete zoomMap[key];
+    el.value = v; notify(v ? '✅ Zoom link saved — your students will be sent to it' : 'Zoom link removed');
+    dueRefresh(true);
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+const myZoomTest = () => { const v = zoomNorm(document.getElementById('myzoom-input').value); if (v) window.open(v, '_blank', 'noopener'); else notify('Add a link first', false); };
+
+// ── Student: logging in during a lesson goes straight to the teacher's Zoom ──
+// Only from 15 minutes before the lesson until it ends (a login at any other time just opens the portal).
+const stuAutoJoin = () => {
+  const D = STU.data;
+  if (!D || !D.zoom || (D.st && !['active', 'volunteer'].includes(D.st.status || 'active'))) return;
+  const now = Date.now(), o = stuOccurrences(D.sched, 2).find(x => now >= x.start - 15 * 60000 && now <= x.end);
+  if (!o) return;
+  const flag = 'stu_auto:' + currentUser.studentId + ':' + o.dk + ':' + o.cairoStart;
+  try { if (sessionStorage.getItem(flag)) return; sessionStorage.setItem(flag, '1'); } catch(_) {}
+  document.getElementById('stu-auto')?.remove();
+  const ov = document.createElement('div'); ov.id = 'stu-auto';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(5,10,20,.88);display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.innerHTML = `<div class="card" style="max-width:420px;width:100%;text-align:center;border:2px solid var(--gold)">
+    <div style="font-size:38px">🎥</div><div class="bold" style="font-size:18px;margin:6px 0">Your lesson is on</div>
+    <div class="muted f13 mb12">${D.teacherName ? 'Taking you to ' + _esc(D.teacherName) + '\'s room' : 'Taking you to your lesson'} in <b id="stu-auto-n">3</b>…</div>
+    <div class="flex gap8 justify-center"><button class="btn-gold" id="stu-auto-go">Join now</button><button class="btn-ghost" id="stu-auto-stay">Stay here</button></div></div>`;
+  document.body.appendChild(ov);
+  let n = 3, done = false;
+  const stop = () => { done = true; clearInterval(t); ov.remove(); };
+  const go = async () => {
+    if (done) return; stop();
+    try { await Promise.race([arrWrite('join', 'student', currentUser.studentId, currentUser.displayName, o.cairoStart, { sid: currentUser.studentId, tid: D.tid || null, startAt: new Date(o.start).toISOString() }), new Promise(r => setTimeout(r, 2500))]); } catch(_) {}
+    location.href = D.zoom;
+  };
+  const t = setInterval(() => { n--; const el = document.getElementById('stu-auto-n'); if (el) el.textContent = n; if (n <= 0) go(); }, 1000);
+  document.getElementById('stu-auto-go').onclick = go;
+  document.getElementById('stu-auto-stay').onclick = stop;
 };
 
 // ── Attendance Log ─────────────────────────────────────────────────────────────
@@ -9859,7 +9933,7 @@ const saveStudentAccount = async () => {
   const fail = m => { errEl.textContent=m; errEl.style.display='block'; };
   if (!stu) return fail('Select a student');
   if (!username) return fail('Enter a username');
-  if (password.length < 6) return fail('Password must be at least 6 characters');
+  if (password.length < 3) return fail('Password must be at least 3 characters');
   if (allUsers.some(u=>u.username.toLowerCase()===username.toLowerCase())) return fail('This username is already taken');
   try {
     await sbFetch('users', { method:'POST', body: JSON.stringify([{
@@ -9870,12 +9944,12 @@ const saveStudentAccount = async () => {
     logAction('Created student account', `${stu.name} / ${username}`);
     closeStudentAccount();
     await loadAccounts(true);
-  } catch(e) { fail('⚠️ ' + e.message); }
+  } catch(e) { fail(usersErr(e)); }
 };
 const resetStudentPassword = async id => {
   const u = allUsers.find(x=>x.id===id); if (!u) return;
   const pw = prompt(`New password for ${u.displayName}:`, _pw());
-  if (!pw || pw.trim().length < 6) return;
+  if (!pw || pw.trim().length < 3) return;
   try {
     await sbFetch(`users?id=eq.${id}`, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify({ password: pw.trim() }) });
     try { await navigator.clipboard.writeText(`Username: ${u.username}\nPassword: ${pw.trim()}`); } catch(_) {}
