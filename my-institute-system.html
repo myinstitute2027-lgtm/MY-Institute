@@ -444,23 +444,41 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
 #tw-box .tw-btns button{flex:1;min-width:140px;padding:11px 14px;font-size:14px;font-family:inherit;border-radius:12px}
 </style>
 <style id="sidebar-style">
-@media(min-width:900px){
-  #app-shell{display:grid;grid-template-columns:252px minmax(0,1fr);grid-template-rows:auto auto 1fr;min-height:100vh;align-content:start}
+:root{--sb-w:252px}
+#nav-find,#nav-more{display:none}
+@media(min-width:760px) and (max-width:1100px){:root{--sb-w:226px}}
+@media(min-width:760px){
+  #app-shell{display:grid;grid-template-columns:var(--sb-w) minmax(0,1fr);grid-template-rows:auto auto 1fr;min-height:100vh;align-content:start}
   #app-shell>#header{grid-column:1/-1;grid-row:1;position:sticky;top:0;z-index:60}
-  #app-shell>#nav-wrapper{grid-column:1;grid-row:2/4;position:fixed!important;left:0;top:var(--hdr-h,68px);bottom:0;width:252px;height:auto;max-height:none;overflow-y:scroll;overflow-x:hidden;overscroll-behavior:contain;
-    background:var(--surface);border-right:1px solid var(--border);box-shadow:none;z-index:40;scrollbar-width:thin;scrollbar-color:var(--gold) transparent}
-  #app-shell>#nav-wrapper::-webkit-scrollbar{width:7px}
-  #app-shell>#nav-wrapper::-webkit-scrollbar-thumb{background:var(--gold);border-radius:6px;opacity:.7}
+  /* the wrapper carries an inline "overflow:hidden" and a dark background, so these need !important */
+  #app-shell>#nav-wrapper{grid-column:1;grid-row:2/4;position:fixed!important;left:0;top:var(--hdr-h,68px);bottom:0;width:var(--sb-w);height:auto!important;max-height:none!important;
+    overflow-y:scroll!important;overflow-x:hidden!important;overscroll-behavior:contain;background:var(--surface)!important;
+    border-right:1px solid var(--border);border-bottom:0!important;box-shadow:none;z-index:40;scrollbar-width:thin;scrollbar-color:var(--gold) transparent}
+  #app-shell>#nav-wrapper::-webkit-scrollbar{width:8px}
+  #app-shell>#nav-wrapper::-webkit-scrollbar-thumb{background:var(--gold);border-radius:6px}
   #app-shell>#nav-wrapper::-webkit-scrollbar-track{background:transparent}
   #app-shell>#nav-wrapper>button{display:none!important}
   #app-shell>#due-banner{grid-column:2;grid-row:2;min-width:0;top:calc(var(--hdr-h,68px) + 8px)}
   #app-shell>#content{grid-column:2;grid-row:3;min-width:0;max-width:1180px;width:100%;box-sizing:border-box}
-  #nav{flex-direction:column;gap:3px;padding:14px 12px 60px;border:0;background:transparent;overflow:visible;width:auto}
-  #nav::before{content:"MENU";display:block;font-size:10.5px;letter-spacing:1.6px;color:var(--muted);opacity:.75;padding:2px 12px 8px;font-weight:600}
-  #nav .nav-btn{width:100%;text-align:left;white-space:normal;line-height:1.35;padding:11px 14px;font-size:13.5px;
+  #nav-find{display:block;position:sticky;top:0;z-index:3;background:var(--surface);padding:12px 12px 6px}
+  #nav-find input{width:100%;box-sizing:border-box;padding:8px 11px;font-size:13px;border-radius:9px}
+  #nav{flex-direction:column;gap:3px;padding:6px 12px 64px;border:0;background:transparent;overflow:visible!important;width:auto}
+  #nav .nav-btn{width:100%;text-align:left;white-space:normal;line-height:1.35;padding:10px 14px;font-size:13.5px;
     border-radius:10px;border:0;border-left:3px solid transparent;color:var(--muted);background:none}
   #nav .nav-btn:hover{background:rgba(201,168,76,.07);color:var(--text)}
   #nav .nav-btn.active{background:rgba(201,168,76,.13);color:var(--gold);border-left-color:var(--gold);font-weight:600}
+  #nav .nav-btn.nav-filtered{display:none!important}
+  /* "more below" hint */
+  #nav-more.show{display:flex;position:sticky;bottom:0;margin-top:-48px;height:48px;cursor:pointer;align-items:flex-end;justify-content:center;padding-bottom:7px;
+    background:linear-gradient(to top,var(--surface) 40%,transparent);color:var(--gold);font-size:12px;font-weight:700;letter-spacing:.4px}
+}
+@media(min-width:760px) and (max-height:820px){
+  #nav{gap:1px}
+  #nav .nav-btn{padding:7px 12px;font-size:13px}
+}
+@media(min-width:760px) and (max-height:640px){
+  #nav .nav-btn{padding:5px 10px;font-size:12.5px;line-height:1.25}
+  #nav-find{padding:8px 10px 4px}
 }
 </style>
 </head>
@@ -508,6 +526,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
 <div id="nav-wrapper" style="position:relative;background:#0e1521;border-bottom:1px solid var(--border);overflow:hidden">
   <button id="nav-arrow-left" onclick="document.getElementById('nav').scrollBy({left:-160,behavior:'smooth'})"
     style="position:absolute;left:0;top:0;bottom:0;z-index:10;width:36px;background:linear-gradient(to right,#0e1521 70%,transparent);border:none;color:var(--gold);font-size:22px;font-weight:700;cursor:pointer;display:none;align-items:center;justify-content:center">&#8249;</button>
+  <div id="nav-find"><input id="nav-find-input" type="search" placeholder="🔎 Find a page…" autocomplete="off" oninput="navFind()" onkeydown="navFindKey(event)"/></div>
   <div id="nav">
   <button class="nav-btn active" id="nav-dashboard" onclick="showPage('dashboard')">📊 Dashboard</button>
   <button class="nav-btn" id="nav-teachers" onclick="showPage('teachers')">👨‍🏫 Teachers</button>
@@ -538,6 +557,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
   <button class="nav-btn" id="nav-mynotifs" onclick="showPage('mynotifs')" style="display:none">🔔 Reminders <span id="notif-badge" style="display:none;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px"></span></button>
   <button class="nav-btn" id="nav-sendnotifs" onclick="showPage('sendnotifs')" style="display:none">📣 Send Reminder <span id="notif-admin-badge" style="display:none;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px"></span></button>
 </div>
+  <div id="nav-more" onclick="navMoreGo()">▼ More</div>
   <button id="nav-arrow-right" onclick="document.getElementById('nav').scrollBy({left:160,behavior:'smooth'})"
     style="position:absolute;right:0;top:0;bottom:0;z-index:10;width:36px;background:linear-gradient(to left,#0e1521 70%,transparent);border:none;color:var(--gold);font-size:22px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center">&#8250;</button>
 </div>
@@ -4757,6 +4777,31 @@ navSortAlpha();
 const navFit = () => { const h = document.getElementById('header'); if (h && h.offsetHeight) document.documentElement.style.setProperty('--hdr-h', h.offsetHeight + 'px'); };
 try { new ResizeObserver(navFit).observe(document.getElementById('header')); } catch(_) {}
 window.addEventListener('resize', navFit); navFit();
+const navVisible = () => [...document.querySelectorAll('#nav > .nav-btn')].filter(b => b.style.display !== 'none' && !b.classList.contains('nav-filtered'));
+const navMoreUpdate = () => {
+  const w = document.getElementById('nav-wrapper'), m = document.getElementById('nav-more'); if (!w || !m) return;
+  const side = getComputedStyle(w).position === 'fixed';
+  const vis = [...document.querySelectorAll('#nav > .nav-btn')].filter(b => b.style.display !== 'none' && !b.classList.contains('nav-filtered')), last = vis[vis.length - 1];
+  m.classList.toggle('show', !!(side && last && last.getBoundingClientRect().bottom > w.getBoundingClientRect().bottom - 6));
+};
+const navMoreGo = () => { const w = document.getElementById('nav-wrapper'); w.scrollBy({ top: Math.max(160, w.clientHeight * 0.75), behavior: 'smooth' }); };
+const navFind = () => {
+  const q = (document.getElementById('nav-find-input').value || '').trim().toLowerCase();
+  document.querySelectorAll('#nav > .nav-btn').forEach(b => b.classList.toggle('nav-filtered', !!q && !b.textContent.toLowerCase().includes(q)));
+  navMoreUpdate();
+};
+const navFindKey = e => {
+  if (e.key === 'Escape') { e.target.value = ''; navFind(); return; }
+  if (e.key === 'Enter') { const b = navVisible()[0]; if (b) { b.click(); e.target.value = ''; navFind(); e.target.blur(); } }
+};
+(() => {
+  const w = document.getElementById('nav-wrapper'), nav = document.getElementById('nav'); if (!w || !nav) return;
+  w.addEventListener('scroll', navMoreUpdate, { passive: true });
+  window.addEventListener('resize', navMoreUpdate);
+  try { new MutationObserver(navMoreUpdate).observe(nav, { subtree: true, attributes: true, attributeFilter: ['style', 'class'] }); } catch(_) {}
+  try { new ResizeObserver(navMoreUpdate).observe(w); } catch(_) {}
+  navMoreUpdate();
+})();
 
 // ── Admin: create accounts for every student that has none ─────────────────────
 // username = first name (plus the last-name initial when two students share a first name), password = 123
@@ -10121,6 +10166,7 @@ document.getElementById('today-date').textContent=new Date().toLocaleDateString(
 const navEl = document.getElementById('nav');
 if (navEl) {
   navEl.addEventListener('wheel', e => {
+    if (getComputedStyle(document.getElementById('nav-wrapper')).position === 'fixed') return;   // side menu: normal vertical scrolling
     e.preventDefault();
     navEl.scrollLeft += e.deltaY + e.deltaX;
   }, { passive: false });
