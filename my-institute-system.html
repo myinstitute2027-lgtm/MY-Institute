@@ -481,6 +481,45 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
   #nav-find{padding:8px 10px 4px}
 }
 </style>
+<style id="deco-style">
+#deco-home{margin:0 0 18px}
+.deco-banner{position:relative;overflow:hidden;border:1px solid var(--border);border-radius:18px;padding:22px 26px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 18px;align-items:center;
+  background:linear-gradient(135deg,rgba(201,168,76,.16),rgba(201,168,76,.03) 60%),var(--surface);box-shadow:0 8px 30px rgba(0,0,0,.18)}
+.deco-banner::before{content:"";position:absolute;inset:0;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='none' stroke='%23c9a84c' stroke-width='1' opacity='.55'%3E%3Cpath d='M36 6l9 9h13v13l9 9-9 9v13H45l-9 9-9-9H14V46l-9-9 9-9V15h13z'/%3E%3Ccircle cx='36' cy='36' r='10'/%3E%3Cpath d='M36 26l7 10-7 10-7-10z'/%3E%3C/g%3E%3C/svg%3E");background-size:72px 72px;opacity:.16;pointer-events:none;-webkit-mask-image:linear-gradient(to left,#000 0%,transparent 75%);mask-image:linear-gradient(to left,#000 0%,transparent 75%)}
+.deco-banner>*{position:relative}
+.deco-banner::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent);opacity:.75}
+.deco-hello{font-family:'Amiri','Scheherazade New','Traditional Arabic',serif;font-size:21px;color:var(--gold);direction:rtl;text-align:left;line-height:1.7}
+.deco-name{font-size:17px;font-weight:700;margin-top:2px}
+.deco-name small{font-weight:400;color:var(--muted);font-size:12.5px}
+.deco-date{font-size:12px;color:var(--muted);margin-top:3px}
+.deco-occ{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:999px;background:rgba(201,168,76,.18);border:1px solid var(--gold);color:var(--gold);font-weight:700;font-size:13px}
+.deco-quote{margin-top:14px;padding:12px 16px;border-radius:12px;background:rgba(201,168,76,.10);border-inline-start:3px solid var(--gold);max-width:640px}
+.deco-ar{font-family:'Amiri','Scheherazade New','Traditional Arabic',serif;font-size:20px;line-height:1.9;direction:rtl;text-align:right}
+.deco-tr{font-size:12.5px;color:var(--muted);margin-top:2px;font-style:italic}
+.deco-src{font-size:11.5px;color:var(--gold);margin-top:4px}
+.deco-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.deco-chip{font-size:12px;padding:4px 11px;border-radius:999px;border:1px solid var(--border);background:rgba(255,255,255,.04)}
+.deco-art{width:170px;max-width:30vw;filter:drop-shadow(0 6px 14px rgba(0,0,0,.3))}
+.deco-art svg{width:100%;height:auto;display:block}
+.deco-stickers{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px;padding-bottom:4px}
+.sticker{width:46px;height:46px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:23px;background:#fffaf0;
+  box-shadow:0 0 0 3px #fff,0 0 0 4.5px rgba(201,168,76,.7),0 5px 12px rgba(0,0,0,.35);transform:rotate(var(--r,0deg));transition:transform .25s}
+.sticker:hover{transform:rotate(0) scale(1.18)}
+.deco-shuffle{position:absolute!important;top:10px;right:12px;background:none;border:1px solid var(--border);color:var(--muted);border-radius:999px;width:30px;height:30px;cursor:pointer;font-size:13px;padding:0;line-height:1}
+.deco-shuffle:hover{color:var(--gold);border-color:var(--gold)}
+.stk-card{margin-top:16px}
+.stk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px;margin-top:12px}
+.stk{text-align:center;padding:10px 6px;border-radius:14px;border:1px dashed var(--border)}
+.stk .sticker{width:58px;height:58px;font-size:29px;margin:0 auto 7px}
+.stk.on{border:1px solid rgba(201,168,76,.55);background:rgba(201,168,76,.07)}
+.stk.off .sticker{filter:grayscale(1);opacity:.4;box-shadow:0 0 0 3px #fff,0 0 0 4.5px rgba(150,150,150,.5)}
+.stk-t{font-size:12px;font-weight:700;line-height:1.3}
+.stk-a{font-family:'Amiri','Traditional Arabic',serif;font-size:14px;color:var(--gold);direction:rtl}
+.stk-n{font-size:11px;color:var(--muted);margin-top:2px}
+.stk-bar{height:8px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:6px}
+.stk-bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#e6c86a);border-radius:99px}
+@media(max-width:620px){.deco-banner{grid-template-columns:1fr;padding:18px}.deco-art{display:none}.deco-ar{font-size:18px}}
+</style>
 </head>
 <body>
 
@@ -577,6 +616,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
 <div id="verify-overlay"><button class="btn-ghost" onclick="examsVerifyClose()">✕ Close</button></div>
 <div id="due-banner" style="display:none" dir="rtl"></div>
 <div id="content">
+<div id="deco-home" style="display:none"></div>
 <div id="loading-state" class="card" style="text-align:center;padding:60px 20px;margin-bottom:20px">
   <div class="logo-mark" role="img" aria-label="MY Institute"></div>
   <div class="f15 gold bold">Loading your data…</div>
@@ -2523,6 +2563,7 @@ const showPage = async id => {
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
   document.getElementById('page-'+id).classList.add('active');
+  try { decoShow(id); } catch(_) {}
   const navBtn = document.getElementById('nav-'+id);
   if (navBtn) navBtn.classList.add('active');
   if (id === 'stureports') { loadStudentReports(); return; }
@@ -4618,11 +4659,12 @@ const stuOccurrences = (sched, daysAhead) => {
 const stuLinkify = t => _esc(t).replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" target="_blank" rel="noopener" style="color:var(--gold)">${u}</a>`);
 const stuLoad = async () => {
   const sid = currentUser.studentId, dk = todayDateKey();
-  const [sr, sch, hwRows, jr] = await Promise.all([
+  const [sr, sch, hwRows, jr, lrows] = await Promise.all([
     sbFetch(`students?id=eq.${stuEnc(sid)}&select=id,name,teacher_id,status`),
     sbFetch(`schedules?student_id=eq.${stuEnc(sid)}&select=*`),
     sbFetch(`attendance_log?student_id=eq.${stuEnc(sid)}&select=id,note,logged_at,teacher_name&order=logged_at.desc&limit=40`),
-    sbFetch(`settings?key=like.${stuEnc('arr:' + dk + '|join|')}*${stuEnc('|student|' + sid)}&select=key,value`)
+    sbFetch(`settings?key=like.${stuEnc('arr:' + dk + '|join|')}*${stuEnc('|student|' + sid)}&select=key,value`),
+    sbFetch(`attendance_log?student_id=eq.${stuEnc(sid)}&select=note&limit=1000`)
   ]);
   const st = (sr && sr[0]) || null, tid = st ? st.teacher_id : null;
   let teacherName = '';
@@ -4633,7 +4675,8 @@ const stuLoad = async () => {
   const joins = {}; (jr || []).forEach(r => { try { const v = JSON.parse(r.value); if (v.id === sid) joins[r.key.split('|')[2]] = v.at; } catch(_) {} });
   const hw = (hwRows || []).filter(r => !(r.note || '').startsWith('❌ ABSENT'))
     .map(r => ({ id: r.id, at: r.logged_at, teacher: r.teacher_name || '', text: (parseAttNote(r.note).homework || '').trim() })).filter(x => x.text);
-  return { st, tid, teacherName, zoom: zm[zoomKeyS(sid)] || (tid ? zm[zoomKeyT(tid)] : '') || '', sched: (sch || []).map(scheduleFromDb), joins, hw };
+  const lessons = (lrows || []).filter(r => !String(r.note || '').startsWith('❌ ABSENT')).length;
+  return { lessons, st, tid, teacherName, zoom: zm[zoomKeyS(sid)] || (tid ? zm[zoomKeyT(tid)] : '') || '', sched: (sch || []).map(scheduleFromDb), joins, hw };
 };
 const stuSeenKey = () => 'stuhw_seen:' + currentUser.studentId;
 const stuRender = () => {
@@ -4672,7 +4715,7 @@ const stuRender = () => {
       ${occ.slice(0, 10).map(o => `<div class="flex justify-between flex-wrap gap8" style="padding:8px 0;border-top:1px solid var(--border)"><span>${dayLabel(o.start)}</span><span class="bold">${fT(o.start)} – ${fT(o.end)}</span></div>`).join('')}
     </div>`;
   }
-  home.innerHTML = html;
+  home.innerHTML = html + stuStickersHTML(D);
 
   const seen = (() => { try { return localStorage.getItem(stuSeenKey()) || ''; } catch(_) { return ''; } })();
   const onHw = document.getElementById('page-stuhw')?.classList.contains('active');
@@ -4919,6 +4962,129 @@ const stuAutoJoin = () => {
   const t = setInterval(() => { n--; const el = document.getElementById('stu-auto-n'); if (el) el.textContent = n; if (n <= 0) go(); }, 1000);
   document.getElementById('stu-auto-go').onclick = go;
   document.getElementById('stu-auto-stay').onclick = stop;
+};
+
+// ══ Decorations: Islamic & educational touches ═══════════════════════════════
+// A welcome banner (greeting, Hijri date, a short ayah / hadith / du'a that changes every day, sticker row) on each
+// role's home page, plus an earned-sticker collection for students. Pure decoration — nothing here touches data.
+const DECO_Q = {
+  admin: [
+    { a:'وَقُلِ اعْمَلُوا فَسَيَرَى اللَّهُ عَمَلَكُمْ وَرَسُولُهُ وَالْمُؤْمِنُونَ', e:'Do the deeds — Allah will see your work, and so will His Messenger and the believers.', s:'سورة التوبة: ١٠٥' },
+    { a:'إِنَّ اللَّهَ يُحِبُّ إِذَا عَمِلَ أَحَدُكُمْ عَمَلًا أَنْ يُتْقِنَهُ', e:'Allah loves that when one of you does a job, he does it with excellence.', s:'رواه البيهقي' },
+    { a:'الدِّينُ النَّصِيحَةُ', e:'Religion is sincere advice.', s:'رواه مسلم' },
+    { a:'وَتَعَاوَنُوا عَلَى الْبِرِّ وَالتَّقْوَىٰ', e:'Help one another in righteousness and piety.', s:'سورة المائدة: ٢' }
+  ],
+  teacher: [
+    { a:'خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ', e:'The best of you are those who learn the Quran and teach it.', s:'رواه البخاري' },
+    { a:'يَسِّرُوا وَلَا تُعَسِّرُوا، وَبَشِّرُوا وَلَا تُنَفِّرُوا', e:'Make things easy, not hard; give glad tidings, do not drive people away.', s:'متفق عليه' },
+    { a:'رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي', e:'My Lord, expand my chest for me and ease my task for me.', s:'سورة طه: ٢٥-٢٦' },
+    { a:'مَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ', e:'Whoever takes a path seeking knowledge, Allah makes easy for him a path to Paradise.', s:'رواه مسلم' },
+    { a:'مَنْ دَلَّ عَلَى خَيْرٍ فَلَهُ مِثْلُ أَجْرِ فَاعِلِهِ', e:'Whoever guides to good has a reward like the one who does it.', s:'رواه مسلم' }
+  ],
+  student: [
+    { a:'وَقُل رَّبِّ زِدْنِي عِلْمًا', e:'And say: My Lord, increase me in knowledge.', s:'سورة طه: ١١٤' },
+    { a:'اقْرَأْ بِاسْمِ رَبِّكَ الَّذِي خَلَقَ', e:'Read in the name of your Lord who created.', s:'سورة العلق: ١' },
+    { a:'وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا', e:'And recite the Quran with measured recitation.', s:'سورة المزمل: ٤' },
+    { a:'الْمَاهِرُ بِالْقُرْآنِ مَعَ السَّفَرَةِ الْكِرَامِ الْبَرَرَةِ', e:'The one who is skilled in the Quran will be with the noble, righteous angels.', s:'متفق عليه' },
+    { a:'إِنَّ مَعَ الْعُسْرِ يُسْرًا', e:'Indeed, with hardship comes ease.', s:'سورة الشرح: ٦' },
+    { a:'اللَّهُمَّ انْفَعْنِي بِمَا عَلَّمْتَنِي وَعَلِّمْنِي مَا يَنْفَعُنِي وَزِدْنِي عِلْمًا', e:'O Allah, benefit me with what You taught me, teach me what benefits me, and increase me in knowledge.', s:'رواه الترمذي وابن ماجه' },
+    { a:'طَلَبُ الْعِلْمِ فَرِيضَةٌ عَلَى كُلِّ مُسْلِمٍ', e:'Seeking knowledge is an obligation upon every Muslim.', s:'رواه ابن ماجه' }
+  ],
+  all: [
+    { a:'يَرْفَعِ اللَّهُ الَّذِينَ آمَنُوا مِنكُمْ وَالَّذِينَ أُوتُوا الْعِلْمَ دَرَجَاتٍ', e:'Allah raises those of you who believe, and those given knowledge, by degrees.', s:'سورة المجادلة: ١١' },
+    { a:'هَلْ يَسْتَوِي الَّذِينَ يَعْلَمُونَ وَالَّذِينَ لَا يَعْلَمُونَ', e:'Are those who know equal to those who do not know?', s:'سورة الزمر: ٩' },
+    { a:'وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ', e:'We have made the Quran easy to remember — is there anyone who will take heed?', s:'سورة القمر: ١٧' },
+    { a:'فَاسْتَبِقُوا الْخَيْرَاتِ', e:'So race one another to good deeds.', s:'سورة البقرة: ١٤٨' },
+    { a:'تَبَسُّمُكَ فِي وَجْهِ أَخِيكَ صَدَقَةٌ', e:'Your smile in the face of your brother is charity.', s:'رواه الترمذي' }
+  ]
+};
+const DECO_STK = { admin:['🕌','🌙','📚','🏆','⭐','🏮'], teacher:['📖','✏️','🌟','🤲','🕋','🏮'], student:['🌙','⭐','📖','🎒','🏅','🕌'] };
+const DECO_ART = {
+  admin: `<svg viewBox="0 0 170 120" aria-hidden="true"><g fill="#c9a84c"><rect x="46" y="76" width="78" height="30" rx="2"/><path d="M48 76a37 37 0 0 1 74 0z"/><rect x="84" y="30" width="2.4" height="12"/><path d="M85 14a7 7 0 1 0 6 10 5.6 5.6 0 1 1-6-10z"/><rect x="14" y="44" width="14" height="62"/><path d="M12 44h18l-9-17z"/><rect x="142" y="44" width="14" height="62"/><path d="M140 44h18l-9-17z"/><rect x="8" y="104" width="154" height="5" rx="2"/></g><g fill="#0b1b33"><path d="M78 106V92a7 7 0 0 1 14 0v14z"/><path d="M58 96V88a4 4 0 0 1 8 0v8zM104 96V88a4 4 0 0 1 8 0v8z"/></g><g fill="#2f8f83"><circle cx="21" cy="62" r="3"/><circle cx="149" cy="62" r="3"/></g><g fill="#e6c86a"><path d="M150 14l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM30 10l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z"/></g></svg>`,
+  teacher: `<svg viewBox="0 0 170 120" aria-hidden="true"><g fill="#c9a84c"><path d="M85 100C66 84 38 84 14 92V36c24-8 52-8 71 8 19-16 47-16 71-8v56c-24-8-52-8-71 8z"/></g><g fill="#fff6dc" opacity=".92"><path d="M85 92C68 79 44 79 22 85V42c22-6 46-5 63 9z"/><path d="M85 92c17-13 41-13 63-7V42c-22-6-46-5-63 9z"/></g><g stroke="#c9a84c" stroke-width="2" opacity=".7"><path d="M34 54c10-2 20-1 30 3M34 64c10-2 20-1 30 3M34 74c10-2 20-1 30 3M106 57c10-4 20-5 30-3M106 67c10-4 20-5 30-3M106 77c10-4 20-5 30-3"/></g><path d="M85 51v41" stroke="#a8872f" stroke-width="2.5"/><g fill="#2f8f83"><path d="M138 8l5 14-4 4-14-5z"/></g><path d="M124 21l14 5-2 5z" fill="#e6c86a"/><g fill="#e6c86a"><path d="M85 8l2.4 6 6 2.4-6 2.4-2.4 6-2.4-6-6-2.4 6-2.4z"/><path d="M30 18l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z"/></g></svg>`,
+  student: `<svg viewBox="0 0 170 120" aria-hidden="true"><g fill="#c9a84c"><path d="M85 26L136 46 85 66 34 46z"/><path d="M56 58v18c0 8 13 14 29 14s29-6 29-14V58L85 70z" fill="#a8872f"/><rect x="132" y="47" width="3" height="30"/><circle cx="133.5" cy="80" r="5"/></g><g fill="#e6c86a"><path d="M24 86a18 18 0 1 0 14 29 14 14 0 1 1-14-29z" transform="translate(-4 -34) scale(1.15)"/><path d="M142 14l2.6 6.4 6.4 2.6-6.4 2.6-2.6 6.4-2.6-6.4-6.4-2.6 6.4-2.6zM104 100l1.8 4.4 4.4 1.8-4.4 1.8-1.8 4.4-1.8-4.4-4.4-1.8 4.4-1.8z"/></g><g fill="#2f8f83"><path d="M20 98h40v10H20z" opacity=".0"/></g></svg>`
+};
+let decoShift = 0;
+const decoRole = () => isAdmin() ? 'admin' : isTeacherRole() ? 'teacher' : isStudentRole() ? 'student' : '';
+const decoHome = () => ({ admin:'dashboard', teacher:'mystudents', student:'stuhome' })[decoRole()] || '';
+const decoHijri = () => {
+  try {
+    const d = new Date(), f = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day:'numeric', month:'long', year:'numeric' }).format(d);
+    const p = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day:'numeric', month:'numeric' }).formatToParts(d);
+    return { text: f, d: +p.find(x => x.type === 'day').value, m: +p.find(x => x.type === 'month').value };
+  } catch(_) { return null; }
+};
+const decoOccasion = h => {
+  if (new Date().getDay() === 5) return '🕌 جُمُعَة مُبَارَكَة · Jumu\'ah Mubarak';
+  if (!h) return '';
+  if (h.m === 9) return '🌙 رمضان كريم · Ramadan Kareem';
+  if (h.m === 10 && h.d <= 3) return '🎉 عيد فطر مبارك · Eid Mubarak';
+  if (h.m === 12 && h.d >= 10 && h.d <= 13) return '🐑 عيد أضحى مبارك · Eid Mubarak';
+  if (h.m === 12 && h.d <= 9) return '✨ عشر ذي الحجة · The blessed days of Dhul-Hijjah';
+  return '';
+};
+const decoHTML = role => {
+  const hr = new Date().getHours(), name = String((currentUser && currentUser.displayName) || '').trim(), shown = role === 'student' ? name.split(/\s+/)[0] : name;
+  const greet = hr < 12 ? ['صباح الخير', 'Good morning'] : hr < 17 ? ['نهارك سعيد', 'Good afternoon'] : ['مساء الخير', 'Good evening'];
+  const pool = (DECO_Q[role] || []).concat(DECO_Q.all), q = pool[(Math.floor(Date.now() / 86400000) + decoShift) % pool.length];
+  const h = decoHijri(), occ = decoOccasion(h);
+  const greg = new Date().toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+  let chips = '';
+  try {
+    if (role === 'admin' && typeof students !== 'undefined' && students.length) chips = `<span class="deco-chip">🧑‍🎓 ${students.filter(isActiveStudent).length} active students</span><span class="deco-chip">👨‍🏫 ${teachers.length} teachers</span>`;
+    if (role === 'teacher' && typeof students !== 'undefined' && students.length) chips = `<span class="deco-chip">🧑‍🎓 ${students.filter(x => x.teacherId === currentUser.teacherId && isActiveStudent(x)).length} students with you</span>`;
+  } catch(_) {}
+  const stk = (DECO_STK[role] || []).map((e, i) => `<span class="sticker" style="--r:${[-8, 6, -4, 9, -7, 5][i % 6]}deg">${e}</span>`).join('');
+  return `<div class="deco-banner">
+    <div><div class="deco-hello">السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ وَبَرَكَاتُهُ</div>
+      <div class="deco-name"><span dir="rtl">${greet[0]}</span> <span style="color:var(--gold)">·</span> <span dir="auto">${_esc(shown)}</span> <small>· ${greet[1]}</small></div>
+      <div class="deco-date">${h ? '<span dir="rtl">' + _esc(h.text) + '</span> · ' : ''}${greg}</div>
+      ${occ ? `<div class="deco-occ">${occ}</div>` : ''}
+      <div class="deco-quote"><div class="deco-ar">${q.a}</div><div class="deco-tr">${_esc(q.e)}</div><div class="deco-src">— ${q.s}</div></div>
+      ${chips ? `<div class="deco-chips">${chips}</div>` : ''}</div>
+    <div class="deco-art">${DECO_ART[role] || ''}</div>
+    <div class="deco-stickers">${stk}</div>
+    <button class="deco-shuffle" onclick="decoShuffle()" title="Another reminder">🔄</button>
+  </div>`;
+};
+const decoPaint = () => {
+  const box = document.getElementById('deco-home'); if (!box || !currentUser) return;
+  const role = decoRole(); if (!role) { box.style.display = 'none'; return; }
+  box.innerHTML = decoHTML(role);
+};
+const decoShow = id => {
+  const box = document.getElementById('deco-home'); if (!box) return;
+  const on = !!currentUser && id === decoHome();
+  if (on) decoPaint();
+  box.style.display = on ? '' : 'none';
+};
+const decoShuffle = () => { decoShift++; decoPaint(); };
+
+// ── Student: earned stickers (lessons attended + homework received) ──
+const STU_STICKERS = [
+  { k:'l', n:1,   icon:'🌙', en:'First Lesson',        ar:'أَوَّلُ دَرْس' },
+  { k:'l', n:5,   icon:'⭐', en:'Rising Star',         ar:'نَجْمٌ صَاعِد' },
+  { k:'l', n:10,  icon:'📖', en:'Devoted Learner',     ar:'طَالِبٌ مُجْتَهِد' },
+  { k:'l', n:25,  icon:'🕌', en:'Steadfast',           ar:'ثَابِتٌ عَلَى الْعَهْد' },
+  { k:'l', n:50,  icon:'🏅', en:'Champion',            ar:'بَطَل' },
+  { k:'l', n:100, icon:'🎓', en:'Seeker of Knowledge', ar:'طَالِبُ عِلْم' },
+  { k:'h', n:1,   icon:'✏️', en:'First Homework',      ar:'أَوَّلُ وَاجِب' },
+  { k:'h', n:5,   icon:'📚', en:'Homework Hero',       ar:'بَطَلُ الْوَاجِبَات' },
+  { k:'h', n:15,  icon:'🌟', en:'Homework Master',     ar:'مُتْقِنُ الْوَاجِبَات' }
+];
+const stuStickersHTML = D => {
+  const les = D.lessons || 0, hw = (D.hw || []).length;
+  const have = x => (x.k === 'l' ? les : hw) >= x.n;
+  const earned = STU_STICKERS.filter(have).length;
+  const next = STU_STICKERS.filter(x => x.k === 'l' && !have(x))[0];
+  const prevN = next ? Math.max(0, ...STU_STICKERS.filter(x => x.k === 'l' && have(x)).map(x => x.n)) : 0;
+  const pct = next ? Math.round(((les - prevN) / (next.n - prevN)) * 100) : 100;
+  return `<div class="card stk-card">
+    <div class="bold">🏆 My Stickers <span class="stk-a" style="font-size:16px">· مُلْصَقَاتِي</span></div>
+    <div class="muted f12" style="margin-top:3px">${les ? `ما شاء الله! ${les} lesson${les === 1 ? '' : 's'} completed` : 'Your first lesson unlocks your first sticker'} · ${earned}/${STU_STICKERS.length} collected</div>
+    ${next ? `<div class="f12" style="margin-top:10px">Next: <b>${next.icon} ${next.en}</b> — ${next.n - les} more lesson${next.n - les === 1 ? '' : 's'}</div><div class="stk-bar"><i style="width:${Math.max(4, pct)}%"></i></div>` : '<div class="f12 gold" style="margin-top:10px">🎉 You collected every lesson sticker — Allah bless your effort!</div>'}
+    <div class="stk-grid">${STU_STICKERS.map((x, i) => `<div class="stk ${have(x) ? 'on' : 'off'}"><span class="sticker" style="--r:${[-7, 5, -4, 8, -6, 4, -8, 6, -3][i % 9]}deg">${have(x) ? x.icon : '🔒'}</span><div class="stk-t">${x.en}</div><div class="stk-a">${x.ar}</div><div class="stk-n">${x.k === 'l' ? x.n + ' lesson' + (x.n > 1 ? 's' : '') : x.n + ' homework' + (x.n > 1 ? 's' : '')}</div></div>`).join('')}</div>
+  </div>`;
 };
 
 // ── Attendance Log ─────────────────────────────────────────────────────────────
@@ -6468,6 +6634,7 @@ const renderMySalary = () => {
 };
 
 const renderAll=()=>{
+  try { decoPaint(); } catch(_) {}
   if (isAdmin()) {
     renderDashboard(); renderTeachers(); renderStudents(); renderVolunteers(); renderSalary(); renderSchedule(); renderHistory(); renderAuditLog(); loadAttendance(); loadReports(); renderPhrasesPage(); loadAccounts(); loadTeacherDailyCmp();
   } else if (isTeacherRole()) {
