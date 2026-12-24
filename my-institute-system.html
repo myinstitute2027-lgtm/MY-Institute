@@ -239,6 +239,11 @@ button.ie-star.on{color:var(--gold)}
 .rm-bar .t i{display:block;height:100%}.rm-bar .v{width:34px;text-align:end;font-weight:700}
 .rm-comment{background:var(--bg);border-inline-start:3px solid var(--gold);border-radius:6px;padding:8px 12px;margin-top:10px;font-size:13px;line-height:1.7;white-space:pre-wrap}
 /* ── Homework builder ── */
+#star-pick button{background:none;border:0;cursor:pointer;font-size:34px;line-height:1;padding:2px 5px;color:var(--border)}
+#star-pick button.on{color:var(--gold)}
+.star-banner{text-align:center;border:2px solid var(--gold)}
+.star-row{color:var(--gold);font-size:22px;letter-spacing:6px}
+.star-name{color:var(--gold);font-size:28px;font-weight:700;margin:6px 0}
 .hw-q{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px}
 .hw-opt-row{display:flex;gap:6px;align-items:center;margin-top:6px}
 .hw-opt-row .hw-letter{width:22px;text-align:center;color:var(--gold);font-weight:700;flex-shrink:0}
@@ -483,31 +488,31 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
 </style>
 <style id="deco-style">
 #deco-home{margin:0 0 18px}
-.deco-banner{position:relative;overflow:hidden;border:1px solid var(--border);border-radius:18px;padding:22px 26px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 18px;align-items:center;
-  background:linear-gradient(135deg,rgba(201,168,76,.16),rgba(201,168,76,.03) 60%),var(--surface);box-shadow:0 8px 30px rgba(0,0,0,.18)}
-.deco-banner::before{content:"";position:absolute;inset:0;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='none' stroke='%23c9a84c' stroke-width='1' opacity='.55'%3E%3Cpath d='M36 6l9 9h13v13l9 9-9 9v13H45l-9 9-9-9H14V46l-9-9 9-9V15h13z'/%3E%3Ccircle cx='36' cy='36' r='10'/%3E%3Cpath d='M36 26l7 10-7 10-7-10z'/%3E%3C/g%3E%3C/svg%3E");background-size:72px 72px;opacity:.16;pointer-events:none;-webkit-mask-image:linear-gradient(to left,#000 0%,transparent 75%);mask-image:linear-gradient(to left,#000 0%,transparent 75%)}
-.deco-banner>*{position:relative}
-.deco-banner::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent);opacity:.75}
-.deco-hello{font-family:'Amiri','Scheherazade New','Traditional Arabic',serif;font-size:21px;color:var(--gold);direction:rtl;text-align:left;line-height:1.7}
+.deco-hero{position:relative;overflow:hidden;border-radius:18px;min-height:236px;border:1px solid var(--border);background:#0b1426;box-shadow:0 8px 28px rgba(0,0,0,.22);color:#f3eee0}
+.deco-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.9) brightness(.88)}
+.deco-scene svg{width:100%;height:100%;display:block}
+.deco-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,12,24,.9) 0%,rgba(6,12,24,.64) 46%,rgba(6,12,24,.1) 100%),linear-gradient(0deg,rgba(6,12,24,.5),transparent 42%)}
+.deco-body{position:relative;padding:22px 26px 26px;max-width:700px}
+.deco-hello{font-family:'Amiri','Scheherazade New','Traditional Arabic',serif;font-size:21px;color:#e2c26c;direction:rtl;text-align:left;line-height:1.7}
 .deco-name{font-size:17px;font-weight:700;margin-top:2px}
-.deco-name small{font-weight:400;color:var(--muted);font-size:12.5px}
-.deco-date{font-size:12px;color:var(--muted);margin-top:3px}
-.deco-occ{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:999px;background:rgba(201,168,76,.18);border:1px solid var(--gold);color:var(--gold);font-weight:700;font-size:13px}
-.deco-quote{margin-top:14px;padding:12px 16px;border-radius:12px;background:rgba(201,168,76,.10);border-inline-start:3px solid var(--gold);max-width:640px}
+.deco-name small{font-weight:400;color:#c9c2ad;font-size:12.5px}
+.deco-date{font-size:12px;color:#c9c2ad;margin-top:3px}
+.deco-occ{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:999px;background:rgba(226,194,108,.16);border:1px solid rgba(226,194,108,.6);color:#e2c26c;font-weight:700;font-size:13px}
+.deco-quote{margin-top:14px;padding:12px 16px;border-radius:12px;background:rgba(8,14,26,.52);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid rgba(226,194,108,.28);border-inline-start:3px solid #e2c26c;max-width:640px}
+.deco-kind{display:inline-block;font-size:10.5px;letter-spacing:.8px;color:#e2c26c;text-transform:uppercase;margin-bottom:2px}
 .deco-ar{font-family:'Amiri','Scheherazade New','Traditional Arabic',serif;font-size:20px;line-height:1.9;direction:rtl;text-align:right}
-.deco-tr{font-size:12.5px;color:var(--muted);margin-top:2px;font-style:italic}
-.deco-src{font-size:11.5px;color:var(--gold);margin-top:4px}
+.deco-tr{font-size:13px;color:#d9d2bd;margin-top:2px;font-style:italic;line-height:1.5}
+.deco-src{font-size:11.5px;color:#e2c26c;margin-top:4px}
 .deco-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.deco-chip{font-size:12px;padding:4px 11px;border-radius:999px;border:1px solid var(--border);background:rgba(255,255,255,.04)}
-.deco-art{width:170px;max-width:30vw;filter:drop-shadow(0 6px 14px rgba(0,0,0,.3))}
-.deco-art svg{width:100%;height:auto;display:block}
-.deco-stickers{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px;padding-bottom:4px}
-.sticker{width:46px;height:46px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:23px;background:#fffaf0;
-  box-shadow:0 0 0 3px #fff,0 0 0 4.5px rgba(201,168,76,.7),0 5px 12px rgba(0,0,0,.35);transform:rotate(var(--r,0deg));transition:transform .25s}
-.sticker:hover{transform:rotate(0) scale(1.18)}
-.deco-shuffle{position:absolute!important;top:10px;right:12px;background:none;border:1px solid var(--border);color:var(--muted);border-radius:999px;width:30px;height:30px;cursor:pointer;font-size:13px;padding:0;line-height:1}
-.deco-shuffle:hover{color:var(--gold);border-color:var(--gold)}
-.stk-card{margin-top:16px}
+.deco-chip{font-size:12px;padding:4px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07)}
+.deco-credit{direction:ltr;position:absolute;right:14px;bottom:9px;font-size:11px;color:rgba(243,238,224,.72);text-shadow:0 1px 3px rgba(0,0,0,.8);max-width:46%;text-align:right}
+.deco-shuffle{position:absolute;top:12px;right:14px;background:rgba(8,14,26,.45);border:1px solid rgba(255,255,255,.22);color:#e9e2cf;border-radius:999px;width:30px;height:30px;cursor:pointer;font-size:13px;padding:0;line-height:1}
+.deco-shuffle:hover{border-color:#e2c26c;color:#e2c26c}
+.sticker{width:46px;height:46px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:23px;background:#fffaf0;box-shadow:0 0 0 3px #fff,0 0 0 4.5px rgba(201,168,76,.7),0 5px 12px rgba(0,0,0,.35);transform:rotate(var(--r,0deg))}
+details.stk-card{margin-top:16px}
+details.stk-card>summary{cursor:pointer;font-weight:700;list-style:none}
+details.stk-card>summary::-webkit-details-marker{display:none}
+details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;color:var(--muted)}
 .stk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px;margin-top:12px}
 .stk{text-align:center;padding:10px 6px;border-radius:14px;border:1px dashed var(--border)}
 .stk .sticker{width:58px;height:58px;font-size:29px;margin:0 auto 7px}
@@ -518,7 +523,41 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
 .stk-n{font-size:11px;color:var(--muted);margin-top:2px}
 .stk-bar{height:8px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:6px}
 .stk-bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#e6c86a);border-radius:99px}
-@media(max-width:620px){.deco-banner{grid-template-columns:1fr;padding:18px}.deco-art{display:none}.deco-ar{font-size:18px}}
+/* courses / reminders / admin portal */
+.crs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.crs{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--surface);display:flex;flex-direction:column}
+.crs-img{aspect-ratio:16/9;background:linear-gradient(135deg,#1b2b4a,#0e1a30);display:flex;align-items:center;justify-content:center;font-size:38px;position:relative;overflow:hidden}
+.crs-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.92)}
+.crs-b{padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.crs-t{font-weight:700;font-size:15.5px;line-height:1.35}
+.crs-d{font-size:13px;color:var(--muted);line-height:1.6;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
+.crs-chips{display:flex;flex-wrap:wrap;gap:6px}
+.crs-chip{font-size:11.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--border);color:var(--muted)}
+.hrs{margin-bottom:16px;border-width:2px}
+.hrs-top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.hrs-n{font-size:32px;font-weight:800;line-height:1.1}
+.hrs-bar{flex:1;min-width:160px;max-width:360px}
+.hrs-low{border-color:#e0a100;background:linear-gradient(90deg,rgba(224,161,0,.12),transparent 70%),var(--surface)}
+.hrs-out{border-color:#e5484d;background:linear-gradient(90deg,rgba(229,72,77,.13),transparent 70%),var(--surface)}
+.hrs-msg{margin-top:10px;font-size:14px;line-height:1.6}
+.wa-btn{display:inline-flex;align-items:center;gap:7px;background:#25D366;color:#052e16;font-weight:700;text-decoration:none;border-radius:10px;padding:10px 16px;font-size:14px}
+.wa-btn:hover{filter:brightness(1.06)}
+.crs-go{margin-top:auto}
+.crs-d+.crs-go,.crs-chips+.crs-go{margin-top:10px}
+.rem-card{padding:14px 18px;border-radius:14px;border:1px solid var(--border);background:var(--surface);margin-bottom:12px}
+.rem-card.new{border-color:rgba(201,168,76,.7)}
+.rem-card.pin{background:linear-gradient(90deg,rgba(201,168,76,.10),transparent 60%),var(--surface)}
+.rem-t{font-weight:700;font-size:15px}
+.rem-m{font-size:13.5px;line-height:1.7;margin-top:6px;white-space:pre-wrap}
+.pt-row{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--border);flex-wrap:wrap}
+.pt-row img{width:74px;height:46px;object-fit:cover;border-radius:8px;border:1px solid var(--border)}
+.pt-row.off{opacity:.55}
+.pt-grow{flex:1;min-width:180px}
+.pt-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.pt-photo{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--surface)}
+.pt-photo img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.pt-photo.off img{filter:grayscale(1);opacity:.5}
+@media(max-width:620px){.deco-body{padding:18px}.deco-ar{font-size:18px}.deco-credit{display:none}}
 </style>
 </head>
 <body>
@@ -579,6 +618,7 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
   <button class="nav-btn" id="nav-backup" onclick="showPage('backup')">💾 Backup</button>
   <button class="nav-btn" id="nav-attendance" onclick="showPage('attendance')">✅ Attendance</button>
   <button class="nav-btn" id="nav-arrivals" onclick="showPage('arrivals')" style="display:none">🟢 Arrivals</button>
+  <button class="nav-btn" id="nav-portal" onclick="showPage('portal')" style="display:none">🌙 Portal Content</button>
   <button class="nav-btn" id="nav-reports" onclick="showPage('reports')">📝 Reports</button>
   <button class="nav-btn" id="nav-punctuality" onclick="showPage('punctuality')">⏱️ Teacher Punctuality</button>
   <button class="nav-btn" id="nav-accounts" onclick="showPage('accounts')">👥 Accounts</button>
@@ -592,6 +632,8 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
   <button class="nav-btn" id="nav-stuhw" onclick="showPage('stuhw')" style="display:none">📚 Homework</button>
   <button class="nav-btn" id="nav-exams" onclick="showPage('exams')" style="display:none">📝 Exams</button>
   <button class="nav-btn" id="nav-myzoom" onclick="showPage('myzoom')" style="display:none">🎥 My Zoom Link</button>
+  <button class="nav-btn" id="nav-stucourses" onclick="showPage('stucourses')" style="display:none">🎓 Courses</button>
+  <button class="nav-btn" id="nav-sturem" onclick="showPage('sturem')" style="display:none">🔔 Reminders</button>
   <button class="nav-btn" id="nav-stureports" onclick="showPage('stureports')" style="display:none">📝 My Reports</button>
   <button class="nav-btn" id="nav-mynotifs" onclick="showPage('mynotifs')" style="display:none">🔔 Reminders <span id="notif-badge" style="display:none;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px"></span></button>
   <button class="nav-btn" id="nav-sendnotifs" onclick="showPage('sendnotifs')" style="display:none">📣 Send Reminder <span id="notif-admin-badge" style="display:none;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px"></span></button>
@@ -1059,6 +1101,31 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
   #verify-overlay button{align-self:flex-end;margin:8px 12px}</style>
   <div class="page" id="page-exams">
     <div id="exams-host"></div>
+  </div>
+
+  <!-- STUDENT: COURSES -->
+  <div class="page" id="page-stucourses">
+    <div class="f18 bold mb16">🎓 Available Courses <span class="stk-a" style="font-size:19px">· الدَّوْرَاتُ الْمُتَاحَة</span></div>
+    <div id="stucourses-list"></div>
+  </div>
+
+  <!-- STUDENT: REMINDERS -->
+  <div class="page" id="page-sturem">
+    <div class="f18 bold mb16">🔔 Reminders <span class="stk-a" style="font-size:19px">· تَذْكِيرَات</span></div>
+    <div id="sturem-list"></div>
+  </div>
+
+  <!-- ADMIN: PORTAL CONTENT -->
+  <div class="page" id="page-portal">
+    <div class="mb16"><div class="f18 bold">🌙 Portal Content</div>
+      <div class="f12 muted">Courses and reminders shown to students, and the photos used in the welcome banner.</div></div>
+    <div class="flex gap8 mb16 flex-wrap">
+      <button class="btn-gold" id="ptab-courses" onclick="portalTab('courses')">🎓 Courses</button>
+      <button class="btn-ghost" id="ptab-rems" onclick="portalTab('rems')">🔔 Reminders</button>
+      <button class="btn-ghost" id="ptab-photos" onclick="portalTab('photos')">🖼️ Photos</button>
+      <button class="btn-ghost" id="ptab-cfg" onclick="portalTab('cfg')">💬 Support</button>
+    </div>
+    <div id="portal-body"></div>
   </div>
 
   <!-- STUDENT: MY REPORTS -->
@@ -1551,6 +1618,11 @@ html[data-theme="light"] #tw-overlay{background:rgba(20,30,50,.5)}
       </select>
       <div id="attendance-eval-preview" class="f13" style="display:none;margin-top:10px;padding:10px 12px;border:1px dashed var(--border);border-radius:8px;line-height:1.7"></div>
     </div>
+    <div class="form-group">
+      <label class="label">⭐ نجوم الطالب النهاردة <span class="muted f12">(اختياري)</span></label>
+      <input type="hidden" id="attendance-stars" value="0">
+      <div id="star-pick" dir="ltr"><button type="button" aria-label="1 نجوم" onclick="starSet(1)">★</button><button type="button" aria-label="2 نجوم" onclick="starSet(2)">★</button><button type="button" aria-label="3 نجوم" onclick="starSet(3)">★</button><button type="button" aria-label="4 نجوم" onclick="starSet(4)">★</button><button type="button" aria-label="5 نجوم" onclick="starSet(5)">★</button></div>
+    </div>
     <div id="attendance-sib-block" style="display:none;border:1px dashed var(--gold);border-radius:10px;padding:12px;margin-bottom:14px">
       <div id="attendance-sib-t2" class="f13 bold gold mb8"></div>
       <div class="form-group">
@@ -1999,45 +2071,31 @@ const showTeacherWelcome = async () => {
 
   const h = new Date().getHours();
   const greet = new Date().getDay()===5 ? 'جمعة مباركة' : (h<12 ? 'صباح النور' : (h<18 ? 'نهارك سعيد' : 'مساء النور'));
-  const n = (typeof students!=='undefined' && students) ? students.length : 0;
-  const nt = (typeof teachers!=='undefined' && teachers) ? teachers.length : 0;
-  const ar = x => x.toLocaleString('ar-EG');
   const name = _esc(currentUser.displayName || '');
-  const intents = admin ? TW_INTENTS_ADMIN : TW_INTENTS;
-  const impact = admin
-    ? `${(n>0||nt>0)?`في أمانتك اليوم ${nt>0?`<span class="tw-count">${ar(nt)}</span> ${nt===1?'مدرس':'مدرسين'}`:''}${(nt>0&&n>0)?' و':''}${n>0?`<span class="tw-count">${ar(n)}</span> ${n===1?'طالب':'طلاب'}`:''} بيتعلّموا كتاب الله بإدارتك. `:''}أنت العمود الخفي وراء كل حلقة؛ بتنظيمك ومتابعتك وصبرك بتتيسّر الطريق للمدرس والطالب. وفي الحديث: «مَنْ دَلَّ عَلَى خَيْرٍ فَلَهُ مِثْلُ أَجْرِ فَاعِلِهِ»، فكل آية تُقرأ وكل طالب يتقدّم في هذا المعهد لك فيه نصيب بإذن الله. 🤍`
-    : `${n>0?`عندك اليوم <span class="tw-count">${ar(n)}</span> ${n===1?'طالب':'طلاب'} بيتعلّموا كتاب الله على إيدك. `:''}أنت من ورثة العلم، تحمل أشرف رسالة: تصل قلوب الطلاب بالقرآن. كل حرف يقرؤه طالبك صحيحًا بفضل الله ثم بفضلك، فهو في ميزان حسناتك، وكل ما سيعمله بما تعلّمه منك سيكون لك مثل أجره. أثرك يكبر ويستمر، وربما يمتد لأجيال بعدهم. 🤍`;
+  // تذكير وبشرى تتغير كل يوم
+  const GLAD = [
+    ['«خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ»', 'رواه البخاري'],
+    ['«مَنْ دَلَّ عَلَى خَيْرٍ فَلَهُ مِثْلُ أَجْرِ فَاعِلِهِ»', 'رواه مسلم'],
+    ['«أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ»', 'متفق عليه'],
+    ['«الْكَلِمَةُ الطَّيِّبَةُ صَدَقَةٌ»', 'متفق عليه'],
+    ['﴿إِنَّا لَا نُضِيعُ أَجْرَ مَنْ أَحْسَنَ عَمَلًا﴾', 'الكهف: 30'],
+    ['﴿فَإِنَّ مَعَ الْعُسْرِ يُسْرًا﴾', 'الشرح: 5']
+  ];
+  const [text, src] = GLAD[Math.floor(Date.parse(_day) / 86400000) % GLAD.length];
 
   let ov = document.getElementById('tw-overlay');
   if (!ov) { ov = document.createElement('div'); ov.id='tw-overlay'; document.body.appendChild(ov); }
   ov.innerHTML = `
-  <div id="tw-box" role="dialog" aria-modal="true" aria-label="رسالة ترحيب">
-    <div class="tw-bism">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
-    <div class="tw-hello"><span class="tw-star">✨</span> ${greet} يا ${name}</div>
-    <div class="tw-sub">نورت المعهد، وبارك الله في وقتك وجهدك 🌿</div>
-
+  <div id="tw-box" role="dialog" aria-modal="true" aria-label="رسالة اليوم">
+    <div class="tw-hello">${greet} يا ${name} 🌿</div>
+    <div class="tw-sub">${admin ? 'جدّد نيتك، فتيسيرك للتعليم أجر.' : 'جدّد نيتك، وابدأ حصتك بابتسامة.'}</div>
     <div class="tw-sec">
-      <div class="tw-h">🌟 دورك وأثرك</div>
-      <div class="tw-p">${impact}</div>
+      <div class="tw-h">🌟 بشرى اليوم</div>
+      <div class="tw-p">${text} <span class="muted f12">— ${src}</span></div>
     </div>
-
-    <div class="tw-sec">
-      <div class="tw-h">🤲 جدّد نيتك</div>
-      <div class="tw-p">«إِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى» <span class="muted" style="font-size:13px">— متفق عليه</span></div>
-      <div class="tw-p" style="font-size:14px;color:var(--muted)">اختر ما تنويه اليوم، وسيبدّل الله بنيتك الطيبة عادتك إلى عبادة:</div>
-      <div class="tw-chips">${intents.map(t=>`<button type="button" class="tw-chip" onclick="this.classList.toggle('on')">${t}</button>`).join('')}</div>
-      <div class="tw-dua">${admin?'اللهم إني نويت بإدارتي اليوم وجهك الكريم، وخدمة كتابك، والإعانة على تعليمه، فاجعله خالصًا لك، وبارك لي فيه وفي مدرسينا وطلابنا.':'اللهم إني نويت بتعليمي اليوم وجهك الكريم، ونفع عبادك، وخدمة كتابك، فاجعله خالصًا لك، وبارك لي فيه وفي طلابي.'}</div>
-    </div>
-
-    <div class="tw-card">
-      <div id="tw-card-body"></div>
-      <button type="button" class="tw-another" onclick="twRenderCard()">🔄 شوف واحدة تانية</button>
-    </div>
-
-    <button type="button" class="btn-gold tw-go" onclick="twClose()">نويتُ، وأبدأ على بركة الله 🌙</button>
+    <button type="button" class="btn-gold tw-go" onclick="twClose()">على بركة الله</button>
   </div>`;
   ov.onclick = e => { if (e.target===ov) twClose(); };
-  twRenderCard();
   _twMode = 'welcome';
   ov.classList.add('open');
   document.addEventListener('keydown', _twKey);
@@ -2060,12 +2118,14 @@ const doLogout = () => {
 // Apply role-based visibility of nav items and pages
 const applyRoleUI = () => {
   document.getElementById('nav-exams').style.display='';
-  const adminNav = ['nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-arrivals','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
+  const adminNav = ['nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-arrivals','nav-portal','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
   const teacherNav = ['nav-myzoom','nav-mystudents','nav-myschedule','nav-mysalary','nav-myreports','nav-mynotifs'];
   if (isStudentRole()) {
     [...adminNav,...teacherNav].forEach(id=>document.getElementById(id).style.display='none');
     document.getElementById('nav-stuhome').style.display='';
     document.getElementById('nav-stuhw').style.display='';
+    document.getElementById('nav-stucourses').style.display='';
+    document.getElementById('nav-sturem').style.display='';
     document.getElementById('nav-stureports').style.display='';
     document.getElementById('current-user-pill').innerHTML = `👤 <span class="bold">${_esc(currentUser.displayName)}</span> <span class="muted">(Student)</span>`;
     return;
@@ -2549,10 +2609,10 @@ const notify = (msg, ok=true) => {
 };
 
 // ── Navigation ────────────────────────────────────────────────────────────────
-const ADMIN_ONLY_PAGES = ['arrivals','dashboard','teachers','students','volunteers','salary','schedule','history','snapshots','auditlog','backup','attendance','reports','punctuality','accounts','addTeacher','addStudent','phrases','qbank','sendnotifs'];
+const ADMIN_ONLY_PAGES = ['portal','arrivals','dashboard','teachers','students','volunteers','salary','schedule','history','snapshots','auditlog','backup','attendance','reports','punctuality','accounts','addTeacher','addStudent','phrases','qbank','sendnotifs'];
 const TEACHER_ONLY_PAGES = ['mystudents','myschedule','mysalary','mynotifs'];
 
-const STU_PAGES = ['stuhome','stuhw','stureports'];
+const STU_PAGES = ['stuhome','stuhw','stucourses','sturem','stureports'];
 const showPage = async id => {
   if (isStudentRole()) { if (!STU_PAGES.includes(id) && id !== 'exams') id = 'stuhome'; }
   else if (STU_PAGES.includes(id)) id = isAdmin() ? 'dashboard' : 'mystudents';
@@ -2564,10 +2624,13 @@ const showPage = async id => {
   document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
   document.getElementById('page-'+id).classList.add('active');
   try { decoShow(id); } catch(_) {}
+  starBanner(id);
   const navBtn = document.getElementById('nav-'+id);
   if (navBtn) navBtn.classList.add('active');
   if (id === 'stureports') { loadStudentReports(); return; }
   if (id === 'stuhome' || id === 'stuhw') { stuRefresh(true); return; }
+  if (id === 'stucourses' || id === 'sturem') { stuPortalShow(); return; }
+  if (id === 'portal') { portalAdminOpen(); return; }
   if (id === 'arrivals') { loadArrivals(); return; }
   if (id === 'exams') { examsOpen(); return; }
   if (id === 'myzoom') { myZoomLoad(); return; }
@@ -4660,7 +4723,7 @@ const stuLinkify = t => _esc(t).replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="
 const stuLoad = async () => {
   const sid = currentUser.studentId, dk = todayDateKey();
   const [sr, sch, hwRows, jr, lrows] = await Promise.all([
-    sbFetch(`students?id=eq.${stuEnc(sid)}&select=id,name,teacher_id,status`),
+    sbFetch(`students?id=eq.${stuEnc(sid)}&select=id,name,teacher_id,status,hours_bought,hours_used,is_trial`),
     sbFetch(`schedules?student_id=eq.${stuEnc(sid)}&select=*`),
     sbFetch(`attendance_log?student_id=eq.${stuEnc(sid)}&select=id,note,logged_at,teacher_name&order=logged_at.desc&limit=40`),
     sbFetch(`settings?key=like.${stuEnc('arr:' + dk + '|join|')}*${stuEnc('|student|' + sid)}&select=key,value`),
@@ -4676,7 +4739,9 @@ const stuLoad = async () => {
   const hw = (hwRows || []).filter(r => !(r.note || '').startsWith('❌ ABSENT'))
     .map(r => ({ id: r.id, at: r.logged_at, teacher: r.teacher_name || '', text: (parseAttNote(r.note).homework || '').trim() })).filter(x => x.text);
   const lessons = (lrows || []).filter(r => !String(r.note || '').startsWith('❌ ABSENT')).length;
-  return { lessons, st, tid, teacherName, zoom: zm[zoomKeyS(sid)] || (tid ? zm[zoomKeyT(tid)] : '') || '', sched: (sch || []).map(scheduleFromDb), joins, hw };
+  const bought = parseFloat(st && st.hours_bought) || 0, used = parseFloat(st && st.hours_used) || 0;
+  const bal = st ? { bought, used, rem: Math.round((bought - used) * 100) / 100, trial: !!st.is_trial, vol: st.status === 'volunteer' } : null;
+  return { bal, lessons, st, tid, teacherName, zoom: zm[zoomKeyS(sid)] || (tid ? zm[zoomKeyT(tid)] : '') || '', sched: (sch || []).map(scheduleFromDb), joins, hw };
 };
 const stuSeenKey = () => 'stuhw_seen:' + currentUser.studentId;
 const stuRender = () => {
@@ -4700,7 +4765,7 @@ const stuRender = () => {
     const joinedAt = isToday ? D.joins[n.cairoStart] : '';
     const mins = Math.round((n.start - now) / 60000);
     const cd = now >= n.start ? '🔴 In progress' : mins >= 1440 ? '' : mins >= 60 ? `⏳ Starts in ${Math.floor(mins / 60)}h ${mins % 60}m` : `⏳ Starts in ${Math.max(mins, 1)} min`;
-    const btn = open
+    const btn = stuLocked(D) ? stuLockBtns(D) : open
       ? `<button class="btn-gold" style="padding:12px 22px;font-size:15px" onclick="stuJoin(${n.start},'${n.cairoStart}')">${D.zoom ? (joinedAt ? '🎥 Open lesson again' : '🎥 Join lesson') : '✅ Check in — I\'m here'}</button>`
       : `<button class="btn-ghost" disabled style="opacity:.6">🔒 Opens 15 minutes before the lesson</button>`;
     html = `<div class="card mb16" style="border:2px solid var(--gold)">
@@ -4715,7 +4780,7 @@ const stuRender = () => {
       ${occ.slice(0, 10).map(o => `<div class="flex justify-between flex-wrap gap8" style="padding:8px 0;border-top:1px solid var(--border)"><span>${dayLabel(o.start)}</span><span class="bold">${fT(o.start)} – ${fT(o.end)}</span></div>`).join('')}
     </div>`;
   }
-  home.innerHTML = html + stuStickersHTML(D);
+  home.innerHTML = stuRemNoticeHTML() + stuHoursHTML(D) + html + stuStickersHTML(D);
 
   const seen = (() => { try { return localStorage.getItem(stuSeenKey()) || ''; } catch(_) { return ''; } })();
   const onHw = document.getElementById('page-stuhw')?.classList.contains('active');
@@ -4730,11 +4795,12 @@ const stuRender = () => {
 const stuRefresh = async force => {
   if (!currentUser || !isStudentRole() || STU.busy) return;
   STU.busy = true;
+  try { await portalLoad(); } catch(_) {}
   try { STU.data = await stuLoad(); } catch(e) {
     const home = document.getElementById('stuhome-body');
     if (home && !STU.data) home.innerHTML = `<div class="card muted" style="text-align:center;padding:30px">⚠️ ${_esc(e.message)}</div>`;
   }
-  STU.busy = false; stuRender();
+  STU.busy = false; stuRender(); try { stuPortalPaint(); } catch(_) {}
 };
 const stuStart = () => {
   arrWrite('login', 'student', currentUser.studentId, currentUser.displayName, '-', {}).catch(() => {});
@@ -4744,6 +4810,7 @@ const stuStart = () => {
 };
 const stuJoin = (startMs, cairoStart) => {
   const D = STU.data; if (!D) return;
+  if (stuLocked(D)) { notify('🔒 Your hours have finished — please contact support to renew.', false); return; }
   if (D.zoom) window.open(D.zoom, '_blank', 'noopener');      // must run inside the click, before any await
   arrWrite('join', 'student', currentUser.studentId, currentUser.displayName, cairoStart, { sid: currentUser.studentId, tid: D.tid || null, startAt: new Date(startMs).toISOString() })
     .then(() => { notify('✅ Your arrival was recorded'); stuRefresh(true); })
@@ -4939,7 +5006,7 @@ const myZoomTest = () => { const v = zoomNorm(document.getElementById('myzoom-in
 // Only from 15 minutes before the lesson until it ends (a login at any other time just opens the portal).
 const stuAutoJoin = () => {
   const D = STU.data;
-  if (!D || !D.zoom || (D.st && !['active', 'volunteer'].includes(D.st.status || 'active'))) return;
+  if (!D || !D.zoom || stuLocked(D) || (D.st && !['active', 'volunteer'].includes(D.st.status || 'active'))) return;
   const now = Date.now(), o = stuOccurrences(D.sched, 2).find(x => now >= x.start - 15 * 60000 && now <= x.end);
   if (!o) return;
   const flag = 'stu_auto:' + currentUser.studentId + ':' + o.dk + ':' + o.cairoStart;
@@ -4995,16 +5062,63 @@ const DECO_Q = {
     { a:'هَلْ يَسْتَوِي الَّذِينَ يَعْلَمُونَ وَالَّذِينَ لَا يَعْلَمُونَ', e:'Are those who know equal to those who do not know?', s:'سورة الزمر: ٩' },
     { a:'وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ', e:'We have made the Quran easy to remember — is there anyone who will take heed?', s:'سورة القمر: ١٧' },
     { a:'فَاسْتَبِقُوا الْخَيْرَاتِ', e:'So race one another to good deeds.', s:'سورة البقرة: ١٤٨' },
-    { a:'تَبَسُّمُكَ فِي وَجْهِ أَخِيكَ صَدَقَةٌ', e:'Your smile in the face of your brother is charity.', s:'رواه الترمذي' }
+    { a:'تَبَسُّمُكَ فِي وَجْهِ أَخِيكَ صَدَقَةٌ', e:'Your smile in the face of your brother is charity.', s:'رواه الترمذي' },
+    { a:'إِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ', e:'Actions are judged by intentions.', s:'متفق عليه' },
+    { a:'لَا يُؤْمِنُ أَحَدُكُمْ حَتَّى يُحِبَّ لِأَخِيهِ مَا يُحِبُّ لِنَفْسِهِ', e:'None of you truly believes until he loves for his brother what he loves for himself.', s:'متفق عليه' },
+    { a:'أَحَبُّ الْأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ', e:'The most beloved deeds to Allah are the most consistent, even if small.', s:'متفق عليه' },
+    { a:'الْكَلِمَةُ الطَّيِّبَةُ صَدَقَةٌ', e:'A good word is charity.', s:'متفق عليه' },
+    { a:'خَيْرُكُمْ خَيْرُكُمْ لِأَهْلِهِ', e:'The best of you are those who are best to their families.', s:'رواه الترمذي' },
+    { a:'الْمُسْلِمُ مَنْ سَلِمَ الْمُسْلِمُونَ مِنْ لِسَانِهِ وَيَدِهِ', e:'A Muslim is the one from whose tongue and hand other Muslims are safe.', s:'متفق عليه' }
   ]
 };
-const DECO_STK = { admin:['🕌','🌙','📚','🏆','⭐','🏮'], teacher:['📖','✏️','🌟','🤲','🕋','🏮'], student:['🌙','⭐','📖','🎒','🏅','🕌'] };
-const DECO_ART = {
-  admin: `<svg viewBox="0 0 170 120" aria-hidden="true"><g fill="#c9a84c"><rect x="46" y="76" width="78" height="30" rx="2"/><path d="M48 76a37 37 0 0 1 74 0z"/><rect x="84" y="30" width="2.4" height="12"/><path d="M85 14a7 7 0 1 0 6 10 5.6 5.6 0 1 1-6-10z"/><rect x="14" y="44" width="14" height="62"/><path d="M12 44h18l-9-17z"/><rect x="142" y="44" width="14" height="62"/><path d="M140 44h18l-9-17z"/><rect x="8" y="104" width="154" height="5" rx="2"/></g><g fill="#0b1b33"><path d="M78 106V92a7 7 0 0 1 14 0v14z"/><path d="M58 96V88a4 4 0 0 1 8 0v8zM104 96V88a4 4 0 0 1 8 0v8z"/></g><g fill="#2f8f83"><circle cx="21" cy="62" r="3"/><circle cx="149" cy="62" r="3"/></g><g fill="#e6c86a"><path d="M150 14l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM30 10l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z"/></g></svg>`,
-  teacher: `<svg viewBox="0 0 170 120" aria-hidden="true"><g fill="#c9a84c"><path d="M85 100C66 84 38 84 14 92V36c24-8 52-8 71 8 19-16 47-16 71-8v56c-24-8-52-8-71 8z"/></g><g fill="#fff6dc" opacity=".92"><path d="M85 92C68 79 44 79 22 85V42c22-6 46-5 63 9z"/><path d="M85 92c17-13 41-13 63-7V42c-22-6-46-5-63 9z"/></g><g stroke="#c9a84c" stroke-width="2" opacity=".7"><path d="M34 54c10-2 20-1 30 3M34 64c10-2 20-1 30 3M34 74c10-2 20-1 30 3M106 57c10-4 20-5 30-3M106 67c10-4 20-5 30-3M106 77c10-4 20-5 30-3"/></g><path d="M85 51v41" stroke="#a8872f" stroke-width="2.5"/><g fill="#2f8f83"><path d="M138 8l5 14-4 4-14-5z"/></g><path d="M124 21l14 5-2 5z" fill="#e6c86a"/><g fill="#e6c86a"><path d="M85 8l2.4 6 6 2.4-6 2.4-2.4 6-2.4-6-6-2.4 6-2.4z"/><path d="M30 18l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z"/></g></svg>`,
-  student: `<svg viewBox="0 0 170 120" aria-hidden="true"><g fill="#c9a84c"><path d="M85 26L136 46 85 66 34 46z"/><path d="M56 58v18c0 8 13 14 29 14s29-6 29-14V58L85 70z" fill="#a8872f"/><rect x="132" y="47" width="3" height="30"/><circle cx="133.5" cy="80" r="5"/></g><g fill="#e6c86a"><path d="M24 86a18 18 0 1 0 14 29 14 14 0 1 1-14-29z" transform="translate(-4 -34) scale(1.15)"/><path d="M142 14l2.6 6.4 6.4 2.6-6.4 2.6-2.6 6.4-2.6-6.4-6.4-2.6 6.4-2.6zM104 100l1.8 4.4 4.4 1.8-4.4 1.8-1.8 4.4-1.8-4.4-4.4-1.8 4.4-1.8z"/></g><g fill="#2f8f83"><path d="M20 98h40v10H20z" opacity=".0"/></g></svg>`
-};
 let decoShift = 0;
+// ── Calm built-in scenes (used until the admin uploads real photos) ──
+const DECO_LABEL = { aqsa:'Al-Aqsa Mosque · المسجد الأقصى', madinah:'The Prophet’s Mosque · المسجد النبوي', makkah:'Al-Masjid al-Haram · المسجد الحرام', mosque:'' };
+const DECO_PLACE = { aqsa:'Al-Aqsa Mosque · المسجد الأقصى', madinah:'The Prophet’s Mosque · المسجد النبوي', makkah:'Al-Masjid al-Haram · المسجد الحرام', other:'' };
+const scArches = (x0, x1, y, h, n, fill) => { const w = (x1 - x0) / n; let o = ''; for (let i = 0; i < n; i++) { const x = x0 + i * w + w * .18, ww = w * .64; o += `<path d="M${x} ${y + h}V${y + ww / 2}a${ww / 2} ${ww / 2} 0 0 1 ${ww} 0V${y + h}z" fill="${fill}"/>`; } return o; };
+const scMinaret = (x, top, w, body, gold) => `<g><rect x="${x - w / 2}" y="${top + 28}" width="${w}" height="${292 - top - 28}" fill="${body}"/><rect x="${x - w * .9}" y="${top + 62}" width="${w * 1.8}" height="7" fill="${body}"/><rect x="${x - w * .9}" y="${top + 112}" width="${w * 1.8}" height="6" fill="${body}"/><path d="M${x - w * .72} ${top + 28}L${x} ${top}L${x + w * .72} ${top + 28}z" fill="${body}"/><rect x="${x - 1}" y="${top - 15}" width="2" height="17" fill="${gold}"/><circle cx="${x}" cy="${top - 17}" r="3.2" fill="${gold}"/></g>`;
+const scPalm = (x, h) => `<g fill="#0a1426"><path d="M${x - 2} 292Q${x - 5} ${292 - h / 2} ${x} ${292 - h}L${x + 3} ${292 - h}Q${x + 2} ${292 - h / 2} ${x + 3} 292z"/><path d="M${x} ${292 - h}q-34-6-52 14q26-12 50-4zM${x} ${292 - h}q34-6 52 14q-26-12-50-4zM${x} ${292 - h}q-20-26-46-26q28 2 44 24zM${x} ${292 - h}q20-26 46-26q-28 2-44 24zM${x} ${292 - h}q-2-24 2-34q4 10 0 34z"/></g>`;
+const scCypress = x => `<path d="M${x} 292q-13-60-1-128q13 68 1 128z" fill="#0a1426"/>`;
+const decoSceneSVG = k => {
+  const sky = { aqsa:['#0c1830','#37496c','#e2ad60'], madinah:['#08162a','#1c3a4f','#8fb3a0'], makkah:['#070e1d','#1a2747','#c98c4c'], mosque:['#0a1630','#2b3c64','#dba562'] }[k] || ['#0a1630', '#2b3c64', '#dba562'];
+  let stars = ''; for (let i = 0; i < 28; i++) stars += `<circle cx="${(i * 163 + 57) % 1200}" cy="${(i * 47 + 13) % 150}" r="${i % 3 ? .9 : 1.5}" fill="#fff" opacity="${.22 + (i % 4) * .1}"/>`;
+  const defs = `<defs><linearGradient id="sk${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset=".62" stop-color="${sky[1]}"/><stop offset="1" stop-color="${sky[2]}"/></linearGradient><linearGradient id="gd${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1da8e"/><stop offset="1" stop-color="#b3832c"/></linearGradient><linearGradient id="gn${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f9a74"/><stop offset="1" stop-color="#1e6a4c"/></linearGradient><radialGradient id="gl${k}" cx=".5" cy="1" r=".6"><stop offset="0" stop-color="#ffd9a0" stop-opacity=".55"/><stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/></radialGradient></defs>`;
+  const moon = `<path d="M1010 46a28 28 0 1 0 24 44a23 23 0 1 1-24-44z" fill="#f3e6bd" opacity=".88"/>`;
+  const hills = `<path d="M0 272Q220 240 440 266T820 252T1200 270V320H0z" fill="#0f1a31" opacity=".9"/>`;
+  const ground = `<rect y="290" width="1200" height="30" fill="#070e1c"/>`;
+  let fg = '';
+  if (k === 'aqsa') {
+    fg = `<ellipse cx="600" cy="292" rx="330" ry="90" fill="url(#gl${k})"/>${scCypress(360)}${scCypress(842)}${scCypress(880)}
+      <g><rect x="140" y="246" width="230" height="46" fill="#b9b3a2"/>${scArches(150, 360, 258, 34, 7, '#0f1a31')}<path d="M212 246a42 36 0 0 1 84 0z" fill="#8f98a6"/><rect x="253" y="204" width="2" height="12" fill="#cbb36a"/>${scMinaret(118, 168, 12, '#b9b3a2', '#e2c26c')}</g>
+      <g><rect x="470" y="226" width="260" height="66" fill="#dccfa8"/><rect x="470" y="226" width="260" height="20" fill="#2c7597"/>${scArches(482, 718, 250, 42, 9, '#12203a')}<rect x="544" y="196" width="112" height="32" fill="#2c7597"/>${[556, 580, 604, 628].map(x => `<rect x="${x}" y="204" width="8" height="16" rx="4" fill="#0f1a31" opacity=".8"/>`).join('')}<path d="M538 198C540 118 660 118 662 198z" fill="url(#gd${k})"/><rect x="599" y="102" width="2" height="22" fill="#e2c26c"/><path d="M600 84a8 8 0 1 0 7 11a6.4 6.4 0 1 1-7-11z" fill="#e2c26c"/></g>`;
+  } else if (k === 'madinah') {
+    fg = `<ellipse cx="600" cy="292" rx="340" ry="90" fill="url(#gl${k})"/>${scPalm(120, 120)}${scPalm(168, 92)}${scPalm(1060, 118)}${scPalm(1012, 86)}
+      ${scMinaret(396, 70, 18, '#d6cdb2', '#e2c26c')}${scMinaret(804, 70, 18, '#d6cdb2', '#e2c26c')}
+      <rect x="430" y="236" width="340" height="56" fill="#d6cdb2"/>${scArches(440, 760, 252, 40, 12, '#12203a')}<rect x="430" y="236" width="340" height="9" fill="#bfb594"/>
+      <rect x="548" y="206" width="104" height="32" fill="#cfc5a6"/><path d="M544 208C548 128 652 128 656 208z" fill="url(#gn${k})"/><rect x="599" y="106" width="2" height="26" fill="#e2c26c"/><circle cx="600" cy="102" r="4.5" fill="#e2c26c"/>
+      <path d="M470 236q16-34 32 0z M698 236q16-34 32 0z" fill="#bfb594"/>`;
+  } else if (k === 'makkah') {
+    fg = `<ellipse cx="600" cy="292" rx="360" ry="100" fill="url(#gl${k})"/>${scMinaret(120, 74, 15, '#d4c9a8', '#e2c26c')}${scMinaret(300, 98, 14, '#d4c9a8', '#e2c26c')}${scMinaret(900, 98, 14, '#d4c9a8', '#e2c26c')}${scMinaret(1080, 74, 15, '#d4c9a8', '#e2c26c')}
+      <rect x="150" y="262" width="900" height="30" fill="#cfc4a3" opacity=".92"/>${scArches(156, 1044, 268, 24, 40, '#12203a')}
+      <polygon points="540,172 660,172 700,184 580,184" fill="#262019"/><rect x="540" y="172" width="120" height="120" fill="#16120f"/><polygon points="660,172 700,184 700,292 660,292" fill="#0c0a09"/>
+      <rect x="540" y="196" width="120" height="12" fill="url(#gd${k})"/><polygon points="660,196 700,205 700,216 660,208" fill="#9a7324"/><path d="M584 292V250a10 10 0 0 1 20 0V292z" fill="url(#gd${k})" opacity=".92"/>
+      <rect x="520" y="289" width="200" height="5" fill="#bdb393" opacity=".5"/>`;
+  } else {
+    fg = `<ellipse cx="600" cy="292" rx="340" ry="90" fill="url(#gl${k})"/>${scMinaret(380, 86, 16, '#d6cbab', '#e2c26c')}${scMinaret(850, 100, 14, '#d6cbab', '#e2c26c')}
+      <rect x="420" y="240" width="420" height="52" fill="#d6cbab"/>${scArches(430, 830, 252, 40, 14, '#12203a')}
+      <path d="M520 240C524 168 646 168 650 240z" fill="url(#gd${k})"/><rect x="584" y="146" width="2" height="22" fill="#e2c26c"/><path d="M585 130a7 7 0 1 0 6 10a5.6 5.6 0 1 1-6-10z" fill="#e2c26c"/>
+      <path d="M690 240C692 204 760 204 762 240z" fill="#c9bd9b"/><path d="M430 240C432 208 490 208 492 240z" fill="#c9bd9b"/>`;
+  }
+  return `<svg viewBox="0 0 1200 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${defs}<rect width="1200" height="320" fill="url(#sk${k})"/>${stars}${moon}${hills}<g transform="translate(250 0)">${fg}</g>${ground}</svg>`;
+};
+const decoBg = () => {
+  const ph = (typeof PORTAL !== 'undefined' ? PORTAL.photos : []).filter(p => p.active !== false && p.url);
+  const day = Math.floor(Date.now() / 86400000) + decoShift;
+  if (ph.length) { const p = ph[day % ph.length]; return { html: `<img class="deco-bg" src="${_esc(p.url)}" alt="" loading="lazy" onerror="this.style.display='none'"/>`, label: DECO_PLACE[p.place] || '', credit: p.credit || '' }; }
+  const k = ['aqsa', 'madinah', 'makkah', 'mosque'][day % 4];
+  return { html: `<div class="deco-bg deco-scene">${decoSceneSVG(k)}</div>`, label: DECO_LABEL[k], credit: '' };
+};
+
 const decoRole = () => isAdmin() ? 'admin' : isTeacherRole() ? 'teacher' : isStudentRole() ? 'student' : '';
 const decoHome = () => ({ admin:'dashboard', teacher:'mystudents', student:'stuhome' })[decoRole()] || '';
 const decoHijri = () => {
@@ -5027,28 +5141,28 @@ const decoHTML = role => {
   const hr = new Date().getHours(), name = String((currentUser && currentUser.displayName) || '').trim(), shown = role === 'student' ? name.split(/\s+/)[0] : name;
   const greet = hr < 12 ? ['صباح الخير', 'Good morning'] : hr < 17 ? ['نهارك سعيد', 'Good afternoon'] : ['مساء الخير', 'Good evening'];
   const pool = (DECO_Q[role] || []).concat(DECO_Q.all), q = pool[(Math.floor(Date.now() / 86400000) + decoShift) % pool.length];
-  const h = decoHijri(), occ = decoOccasion(h);
+  const kind = /^سورة/.test(q.s) ? 'آية · Ayah' : 'حديث · Hadith';
+  const h = decoHijri(), occ = decoOccasion(h), bg = decoBg();
   const greg = new Date().toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
   let chips = '';
   try {
     if (role === 'admin' && typeof students !== 'undefined' && students.length) chips = `<span class="deco-chip">🧑‍🎓 ${students.filter(isActiveStudent).length} active students</span><span class="deco-chip">👨‍🏫 ${teachers.length} teachers</span>`;
     if (role === 'teacher' && typeof students !== 'undefined' && students.length) chips = `<span class="deco-chip">🧑‍🎓 ${students.filter(x => x.teacherId === currentUser.teacherId && isActiveStudent(x)).length} students with you</span>`;
   } catch(_) {}
-  const stk = (DECO_STK[role] || []).map((e, i) => `<span class="sticker" style="--r:${[-8, 6, -4, 9, -7, 5][i % 6]}deg">${e}</span>`).join('');
-  return `<div class="deco-banner">
-    <div><div class="deco-hello">السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ وَبَرَكَاتُهُ</div>
-      <div class="deco-name"><span dir="rtl">${greet[0]}</span> <span style="color:var(--gold)">·</span> <span dir="auto">${_esc(shown)}</span> <small>· ${greet[1]}</small></div>
+  const credit = [bg.label, bg.credit].filter(Boolean).join(' · ');
+  return `<div class="deco-hero">${bg.html}<div class="deco-shade"></div>
+    <div class="deco-body"><div class="deco-hello">السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ وَبَرَكَاتُهُ</div>
+      <div class="deco-name"><span dir="rtl">${greet[0]}</span> <span style="color:#e2c26c">·</span> <span dir="auto">${_esc(shown)}</span> <small>· ${greet[1]}</small></div>
       <div class="deco-date">${h ? '<span dir="rtl">' + _esc(h.text) + '</span> · ' : ''}${greg}</div>
       ${occ ? `<div class="deco-occ">${occ}</div>` : ''}
-      <div class="deco-quote"><div class="deco-ar">${q.a}</div><div class="deco-tr">${_esc(q.e)}</div><div class="deco-src">— ${q.s}</div></div>
+      <div class="deco-quote"><span class="deco-kind">${kind}</span><div class="deco-ar">${q.a}</div><div class="deco-tr">${_esc(q.e)}</div><div class="deco-src">— ${q.s}</div></div>
       ${chips ? `<div class="deco-chips">${chips}</div>` : ''}</div>
-    <div class="deco-art">${DECO_ART[role] || ''}</div>
-    <div class="deco-stickers">${stk}</div>
-    <button class="deco-shuffle" onclick="decoShuffle()" title="Another reminder">🔄</button>
-  </div>`;
+    ${credit ? `<div class="deco-credit">${_esc(credit)}</div>` : ''}
+    <button class="deco-shuffle" onclick="decoShuffle()" title="Another reminder">🔄</button></div>`;
 };
 const decoPaint = () => {
   const box = document.getElementById('deco-home'); if (!box || !currentUser) return;
+  if (typeof PORTAL !== 'undefined' && !PORTAL.loaded && !PORTAL.busy) portalLoad().then(() => { try { decoPaint(); } catch(_) {} }).catch(() => { PORTAL.loaded = true; });
   const role = decoRole(); if (!role) { box.style.display = 'none'; return; }
   box.innerHTML = decoHTML(role);
 };
@@ -5059,6 +5173,33 @@ const decoShow = id => {
   box.style.display = on ? '' : 'none';
 };
 const decoShuffle = () => { decoShift++; decoPaint(); };
+
+// ── Student: hours balance, low-balance warning, lock + WhatsApp renewal (English only) ──
+const stuFmtH = n => { const r = Math.round(Math.max(0, n) * 100) / 100; return (r % 1 === 0 ? String(r) : r.toFixed(2).replace(/0$/, '')) + 'h'; };
+// no package recorded yet (nothing bought, nothing used) → not locked, so a brand-new student is never blocked by missing data
+const stuLocked = D => !!(D && D.bal && !D.bal.vol && !D.bal.trial && (D.bal.bought > 0 || D.bal.used > 0) && D.bal.rem <= 0);
+const stuWaLink = D => {
+  const name = (D && D.st && D.st.name) || (currentUser && currentUser.displayName) || '';
+  const raw = (PORTAL.cfg && PORTAL.cfg.wa) || (/x/i.test(INSTITUTE_WHATSAPP) ? '' : INSTITUTE_WHATSAPP);
+  return waDirectLink(raw, `Hello! I would like to renew my lesson hours.\nStudent name: ${name}`);
+};
+const stuWaBtn = D => { const w = stuWaLink(D); return w ? `<a class="wa-btn" href="${_esc(w)}" target="_blank" rel="noopener">💬 Contact support on WhatsApp</a>` : ''; };
+const stuLockBtns = D => `<div class="flex gap8 flex-wrap items-center"><button class="btn-ghost" disabled style="opacity:.65">🔒 Joining is locked — your hours have finished</button>${stuWaBtn(D)}</div>`;
+const stuHoursHTML = D => {
+  const b = D && D.bal; if (!b || b.vol || b.trial || (!b.bought && !b.used)) return '';
+  const low = b.rem > 0 && b.rem <= 1, out = b.rem <= 0;
+  const pct = b.bought > 0 ? Math.max(0, Math.min(100, Math.round((b.rem / b.bought) * 100))) : 0;
+  const msg = out ? '🔴 Your hours have run out. Please contact support to renew so you can continue your lessons.'
+            : low ? `⚠️ Your balance is almost finished — you only have ${stuFmtH(b.rem)} left. Please contact support to renew.`
+            : `You have ${stuFmtH(b.rem)} of lessons remaining.`;
+  return `<div class="card hrs ${out ? 'hrs-out' : low ? 'hrs-low' : ''}">
+    <div class="hrs-top"><div><div class="muted f12">HOURS REMAINING</div><div class="hrs-n" style="color:${out ? '#e5484d' : low ? '#e0a100' : 'var(--gold)'}">${stuFmtH(b.rem)}</div>
+      <div class="muted f12">${stuFmtH(Math.min(b.used, b.bought || b.used))} used${b.bought ? ' of ' + stuFmtH(b.bought) : ''}</div></div>
+      <div class="hrs-bar"><div class="stk-bar" style="height:10px"><i style="width:${pct}%;${out ? 'background:#e5484d' : low ? 'background:#e0a100' : ''}"></i></div></div></div>
+    <div class="hrs-msg">${msg}</div>
+    ${out ? `<div style="margin-top:12px">${stuWaBtn(D) || '<span class="muted f12">Please contact the institute to renew.</span>'}</div>` : ''}
+  </div>`;
+};
 
 // ── Student: earned stickers (lessons attended + homework received) ──
 const STU_STICKERS = [
@@ -5079,13 +5220,258 @@ const stuStickersHTML = D => {
   const next = STU_STICKERS.filter(x => x.k === 'l' && !have(x))[0];
   const prevN = next ? Math.max(0, ...STU_STICKERS.filter(x => x.k === 'l' && have(x)).map(x => x.n)) : 0;
   const pct = next ? Math.round(((les - prevN) / (next.n - prevN)) * 100) : 100;
-  return `<div class="card stk-card">
-    <div class="bold">🏆 My Stickers <span class="stk-a" style="font-size:16px">· مُلْصَقَاتِي</span></div>
+  return `<details class="card stk-card"><summary>🏆 My Stickers <span class="stk-a" style="font-size:16px">· مُلْصَقَاتِي</span> <span class="stk-more">${earned}/${STU_STICKERS.length} · tap to open</span></summary>
+    <div style="height:8px"></div>
     <div class="muted f12" style="margin-top:3px">${les ? `ما شاء الله! ${les} lesson${les === 1 ? '' : 's'} completed` : 'Your first lesson unlocks your first sticker'} · ${earned}/${STU_STICKERS.length} collected</div>
     ${next ? `<div class="f12" style="margin-top:10px">Next: <b>${next.icon} ${next.en}</b> — ${next.n - les} more lesson${next.n - les === 1 ? '' : 's'}</div><div class="stk-bar"><i style="width:${Math.max(4, pct)}%"></i></div>` : '<div class="f12 gold" style="margin-top:10px">🎉 You collected every lesson sticker — Allah bless your effort!</div>'}
     <div class="stk-grid">${STU_STICKERS.map((x, i) => `<div class="stk ${have(x) ? 'on' : 'off'}"><span class="sticker" style="--r:${[-7, 5, -4, 8, -6, 4, -8, 6, -3][i % 9]}deg">${have(x) ? x.icon : '🔒'}</span><div class="stk-t">${x.en}</div><div class="stk-a">${x.ar}</div><div class="stk-n">${x.k === 'l' ? x.n + ' lesson' + (x.n > 1 ? 's' : '') : x.n + ' homework' + (x.n > 1 ? 's' : '')}</div></div>`).join('')}</div>
-  </div>`;
+  </details>`;
 };
+
+// ══ Portal content: courses, reminders, banner photos ═════════════════════════
+// Stored in the existing `settings` table as portal:course:<id> / portal:rem:<id> / portal:photo:<id> (JSON) — no new tables.
+const PORTAL = { courses: [], rems: [], photos: [], cfg: {}, loaded: false, at: 0, busy: null, tab: 'courses' };
+const portalUrl = u => { u = String(u || '').trim(); return /^https?:\/\//i.test(u) ? u : ''; };
+const portalParse = rows => {
+  const c = [], r = [], p = [];
+  (rows || []).forEach(x => {
+    if (x.key === 'portal:cfg') { try { PORTAL.cfg = JSON.parse(x.value) || {}; } catch(_) {} return; }
+    let v; try { v = JSON.parse(x.value); } catch(_) { return; }
+    if (!v || !v.id) return;
+    if (x.key.startsWith('portal:course:')) c.push(v); else if (x.key.startsWith('portal:rem:')) r.push(v); else if (x.key.startsWith('portal:photo:')) p.push(v);
+  });
+  c.sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || String(a.title).localeCompare(String(b.title)));
+  r.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.at || '').localeCompare(String(a.at || '')));
+  p.sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+  PORTAL.courses = c; PORTAL.rems = r; PORTAL.photos = p;
+};
+const portalLoad = async force => {
+  if (!force && PORTAL.loaded && Date.now() - PORTAL.at < 60000) return;
+  if (PORTAL.busy) return PORTAL.busy;
+  PORTAL.busy = (async () => {
+    try { const rows = await sbFetch(`settings?key=like.${encodeURIComponent('portal:')}*&select=key,value&limit=2000`); portalParse(rows); PORTAL.loaded = true; PORTAL.at = Date.now(); }
+    finally { PORTAL.busy = null; }
+  })();
+  return PORTAL.busy;
+};
+const portalSave = async (kind, obj) => {
+  await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key: `portal:${kind}:${obj.id}`, value: JSON.stringify(obj) }]) });
+  await portalLoad(true);
+};
+const portalDelete = async (kind, id) => { await sbFetch(`settings?key=eq.${encodeURIComponent(`portal:${kind}:${id}`)}`, { method:'DELETE' }); await portalLoad(true); };
+const portalList = kind => kind === 'course' ? PORTAL.courses : kind === 'rem' ? PORTAL.rems : PORTAL.photos;
+
+// ── image helpers (shrink in the browser, upload to Supabase Storage) ──
+const portalShrink = (file, max, q) => new Promise((res, rej) => {
+  const fr = new FileReader();
+  fr.onerror = () => rej(new Error('Could not read the file'));
+  fr.onload = () => {
+    const im = new Image();
+    im.onerror = () => rej(new Error('Unsupported image — try JPG or PNG'));
+    im.onload = () => {
+      const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? res(b) : rej(new Error('Could not prepare the image')), 'image/jpeg', q);
+    };
+    im.src = fr.result;
+  };
+  fr.readAsDataURL(file);
+});
+const portalUpload = async blob => {
+  const name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`; let last = '';
+  for (const [bucket, prefix] of [['gallery', ''], ['homework', 'gallery/']]) {
+    const ctrl = new AbortController(), tmo = setTimeout(() => ctrl.abort(), 45000);
+    try {
+      const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${prefix}${name}`, { method:'POST', signal: ctrl.signal, body: blob,
+        headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'image/jpeg', 'x-upsert': 'false' } });
+      if (res.ok) return `${SUPABASE_URL}/storage/v1/object/public/${bucket}/${prefix}${name}`;
+      last = (await res.text().catch(() => '')) || String(res.status);
+    } catch(e) { last = e.name === 'AbortError' ? 'timeout' : e.message; } finally { clearTimeout(tmo); }
+  }
+  throw new Error('Photo storage is not set up yet — run portal-gallery-bucket.sql once in Supabase, or paste an image link instead. (' + String(last).slice(0, 70) + ')');
+};
+
+// ── Admin: Portal Content page ──
+const portalAdminOpen = async () => { try { await portalLoad(true); } catch(e) { notify('⚠️ ' + e.message, false); } portalTab(PORTAL.tab || 'courses'); };
+const portalTab = t => {
+  PORTAL.tab = t;
+  ['courses', 'rems', 'photos', 'cfg'].forEach(k => { const b = document.getElementById('ptab-' + k); if (b) b.className = k === t ? 'btn-gold' : 'btn-ghost'; });
+  const el = document.getElementById('portal-body'); if (!el) return;
+  el.innerHTML = t === 'courses' ? portalCoursesHTML() : t === 'rems' ? portalRemsHTML() : t === 'cfg' ? portalCfgHTML() : portalPhotosHTML();
+};
+const portalThumb = u => portalUrl(u) ? `<img src="${_esc(u)}" alt="" onerror="this.style.visibility='hidden'"/>` : '<div style="width:74px;height:46px;border-radius:8px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:22px">🎓</div>';
+const portalBtns = (kind, id, active) => `<div class="flex gap8 flex-wrap"><button class="btn-ghost" onclick="portalForm('${kind}','${id}')">✏️ Edit</button><button class="btn-ghost" onclick="portalToggle('${kind}','${id}')">${active === false ? '👁️ Show' : '🙈 Hide'}</button><button class="btn-danger" onclick="portalDel('${kind}','${id}')">🗑️</button></div>`;
+const portalCoursesHTML = () => {
+  const L = PORTAL.courses;
+  return `<div class="flex justify-between items-center flex-wrap gap8 mb12"><div class="muted f13">${L.length} course${L.length === 1 ? '' : 's'} · students see the visible ones in their <b>Courses</b> page and open them with the link you add.</div><button class="btn-gold" onclick="portalForm('course')">➕ Add course</button></div>
+  <div class="card">${L.length ? L.map(c => `<div class="pt-row ${c.active === false ? 'off' : ''}">${portalThumb(c.img)}
+      <div class="pt-grow"><div class="bold">${_esc(c.title)} ${c.active === false ? '<span class="badge badge-amber">hidden</span>' : ''}</div>
+      <div class="f12 muted">${[c.level, c.meta].filter(Boolean).map(_esc).join(' · ')}${portalUrl(c.url) ? ' · <a href="' + _esc(c.url) + '" target="_blank" rel="noopener" style="color:var(--gold)">course link ↗</a>' : ' · <span class="red">no link yet</span>'}</div></div>
+      ${portalBtns('course', c.id, c.active)}</div>`).join('') : '<div class="muted f13" style="padding:10px 0">No courses yet — add the first one.</div>'}</div>`;
+};
+const portalAudLabel = a => {
+  if (!a || a === 'all') return 'All students';
+  if (a.startsWith('t:')) { const t = (typeof teachers !== 'undefined' ? teachers : []).find(x => x.id === a.slice(2)); return 'Students of ' + (t ? t.name : '—'); }
+  if (a.startsWith('s:')) { const x = (typeof students !== 'undefined' ? students : []).find(y => y.id === a.slice(2)); return x ? x.name : 'One student'; }
+  return 'All students';
+};
+const portalRemsHTML = () => {
+  const L = PORTAL.rems, today = todayDateKey();
+  const when = r => (r.from || r.until) ? `${r.from || '…'} → ${r.until || '…'}` : 'always';
+  const state = r => r.active === false ? '<span class="badge badge-amber">hidden</span>' : (r.until && r.until < today) ? '<span class="badge badge-amber">expired</span>' : (r.from && r.from > today) ? '<span class="badge badge-blue">scheduled</span>' : '<span class="badge badge-green">live</span>';
+  return `<div class="flex justify-between items-center flex-wrap gap8 mb12"><div class="muted f13">${L.length} reminder${L.length === 1 ? '' : 's'} · shown to students in their <b>Reminders</b> page; new ones get a badge until they open them.</div><button class="btn-gold" onclick="portalForm('rem')">➕ Add reminder</button></div>
+  <div class="card">${L.length ? L.map(r => `<div class="pt-row ${r.active === false ? 'off' : ''}"><div style="font-size:22px">${r.pinned ? '📌' : '🔔'}</div>
+      <div class="pt-grow"><div class="bold">${_esc(r.title)} ${state(r)}</div>
+      <div class="f12 muted">${_esc(portalAudLabel(r.aud))} · ${when(r)}${portalUrl(r.url) ? ' · has link' : ''}</div>${r.text ? `<div class="f12" style="margin-top:3px;white-space:pre-wrap">${_esc(r.text.length > 140 ? r.text.slice(0, 140) + '…' : r.text)}</div>` : ''}</div>
+      ${portalBtns('rem', r.id, r.active)}</div>`).join('') : '<div class="muted f13" style="padding:10px 0">No reminders yet — add the first one.</div>'}</div>`;
+};
+const portalPhotosHTML = () => {
+  const L = PORTAL.photos;
+  return `<div class="flex justify-between items-center flex-wrap gap8 mb12"><div class="muted f13" style="max-width:640px">${L.length ? L.length + ' photo' + (L.length === 1 ? '' : 's') + ' · one is shown per day in the welcome banner of every role.' : 'No photos yet — calm built-in scenes of Al-Aqsa, the Prophet’s Mosque and the Haram are shown meanwhile.'} Use only photos you own or that are free to use (e.g. Wikimedia Commons), and write the credit.</div><button class="btn-gold" onclick="portalForm('photo')">➕ Add photo</button></div>
+  ${L.length ? `<div class="pt-photos">${L.map(p => `<div class="pt-photo ${p.active === false ? 'off' : ''}"><img src="${_esc(p.url)}" alt="" loading="lazy"/><div style="padding:10px 12px"><div class="f12 bold">${_esc(DECO_PLACE[p.place] || 'Photo')}</div><div class="f12 muted" style="min-height:16px">${_esc(p.credit || '')}</div><div style="margin-top:8px">${portalBtns('photo', p.id, p.active)}</div></div></div>`).join('')}</div>` : ''}`;
+};
+const portalCfgHTML = () => `<div class="card" style="max-width:600px">
+  <div class="bold mb8">💬 Support WhatsApp number</div>
+  <div class="f12 muted mb12">When a student's hours run out, joining the lesson is locked and a WhatsApp button appears. It opens a chat with this number, with an English message already typed.</div>
+  <input id="cfg-wa" dir="ltr" placeholder="+44 7700 900123" value="${_esc((PORTAL.cfg && PORTAL.cfg.wa) || '')}"/>
+  <div class="f12 muted mt8">Include the country code, e.g. +201001234567 (digits, spaces and + are fine).</div>
+  <div class="flex gap8 mt12 flex-wrap"><button class="btn-gold" onclick="portalCfgSave()">💾 Save</button><button class="btn-ghost" onclick="portalCfgTest()">💬 Test the link</button></div>
+  <div class="f12 muted" style="margin-top:16px;line-height:1.7">Students see (in English):<br>• <b>1 hour or less left:</b> “Your balance is almost finished … Please contact support to renew.”<br>• <b>0 hours:</b> “Your hours have run out. Please contact support to renew …”, the Join button is locked and the WhatsApp button appears.<br>Volunteer and trial students are not affected.</div></div>`;
+const portalCfgDigits = () => String((document.getElementById('cfg-wa') || {}).value || '').replace(/\D/g, '').replace(/^0+/, '');
+const portalCfgSave = async () => {
+  const raw = String((document.getElementById('cfg-wa') || {}).value || '').trim(), d = portalCfgDigits();
+  if (raw && (d.length < 8 || d.length > 15)) { notify('⚠️ That does not look like a full phone number — include the country code', false); return; }
+  try {
+    await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key: 'portal:cfg', value: JSON.stringify({ ...(PORTAL.cfg || {}), wa: raw }) }]) });
+    await portalLoad(true); notify('✅ Saved');
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+const portalCfgTest = () => { const w = waDirectLink(String((document.getElementById('cfg-wa') || {}).value || ''), 'Hello! I would like to renew my lesson hours.\nStudent name: (test)'); if (w) window.open(w, '_blank', 'noopener'); else notify('Enter the number first', false); };
+const portalClose = () => { const o = document.getElementById('portal-overlay'); if (o) o.remove(); };
+const pfRow = (label, inner, hint) => `<div class="form-group"><label class="label">${label}</label>${inner}${hint ? `<div class="f12 muted mt8">${hint}</div>` : ''}</div>`;
+const pfImgField = (val, kind) => `<div class="form-group"><label class="label">${kind === 'photo' ? 'Photo' : 'Cover image (optional)'}</label>
+  <div class="flex gap8 flex-wrap items-center"><button type="button" class="btn-ghost" onclick="document.getElementById('pf-file').click()">📤 Upload</button><span class="f12 muted">or paste an image link:</span><span id="pf-img-st" class="f12"></span></div>
+  <input id="pf-img" dir="ltr" placeholder="https://…" value="${_esc(val || '')}" oninput="pfPrev()" style="margin-top:6px"/>
+  <input type="file" id="pf-file" accept="image/*" style="display:none" onchange="pfPickImg(this,'${kind}')"/>
+  <img id="pf-prev" alt="" style="display:none;margin-top:8px;max-width:100%;max-height:150px;border-radius:10px;border:1px solid var(--border)"/></div>`;
+const pfPrev = () => { const i = document.getElementById('pf-img'), p = document.getElementById('pf-prev'); if (!i || !p) return; const u = portalUrl(i.value); p.style.display = u ? '' : 'none'; if (u) p.src = u; };
+const pfPickImg = async (inp, kind) => {
+  const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
+  const st = document.getElementById('pf-img-st'); st.style.color = ''; st.textContent = '⏳ Preparing…';
+  try {
+    const blob = await portalShrink(f, kind === 'photo' ? 1600 : 900, kind === 'photo' ? .82 : .8);
+    st.textContent = '⏳ Uploading…';
+    document.getElementById('pf-img').value = await portalUpload(blob); pfPrev(); st.textContent = '✅ Uploaded';
+  } catch(e) { st.style.color = 'var(--red,#e5534b)'; st.textContent = '⚠️ ' + e.message; }
+};
+const pfAud = () => { const a = document.getElementById('pf-aud'), s2 = document.getElementById('pf-stu'); if (a && s2) s2.style.display = a.value === 'one' ? '' : 'none'; };
+const portalForm = (kind, id) => {
+  const src = id ? (portalList(kind).find(x => x.id === id) || {}) : {};
+  portalClose(); let title = '', body = '';
+  const chk = (i, label, on) => `<label class="flex gap8 items-center f13" style="cursor:pointer;margin-top:6px"><input type="checkbox" id="${i}" ${on ? 'checked' : ''} style="width:auto"/> ${label}</label>`;
+  if (kind === 'course') {
+    title = id ? '✏️ Edit course' : '➕ New course';
+    body = pfRow('Course title *', `<input id="pf-title" value="${_esc(src.title || '')}" placeholder="e.g. Quran Recitation — Beginners"/>`) +
+      pfRow('Description', `<textarea id="pf-desc" rows="4" placeholder="What the student will learn…">${_esc(src.desc || '')}</textarea>`) +
+      `<div class="grid-2"><div>${pfRow('Level', `<input id="pf-level" value="${_esc(src.level || '')}" placeholder="Beginner / Intermediate…"/>`)}</div><div>${pfRow('Schedule / duration', `<input id="pf-meta" value="${_esc(src.meta || '')}" placeholder="e.g. 3 months · 2 lessons/week"/>`)}</div></div>` +
+      pfImgField(src.img, 'course') +
+      pfRow('Course link * (students are sent here)', `<input id="pf-url" dir="ltr" value="${_esc(src.url || '')}" placeholder="https://…"/>`, 'Registration page, a WhatsApp group link, a Zoom link — anything that opens in the browser.') +
+      pfRow('Order (smaller number = first)', `<input id="pf-order" type="number" value="${src.order ?? 100}"/>`) + chk('pf-active', 'Visible to students', src.active !== false);
+  } else if (kind === 'rem') {
+    title = id ? '✏️ Edit reminder' : '➕ New reminder';
+    const ts = (typeof teachers !== 'undefined' ? teachers : []), ss = (typeof students !== 'undefined' ? students : []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    const aud = src.aud || 'all', one = aud.startsWith('s:');
+    body = pfRow('Title *', `<input id="pf-title" value="${_esc(src.title || '')}" placeholder="e.g. Eid holiday — no lessons on Friday"/>`) +
+      pfRow('Message', `<textarea id="pf-text" rows="4" placeholder="Details…">${_esc(src.text || '')}</textarea>`) +
+      `<div class="grid-2"><div>${pfRow('Link (optional)', `<input id="pf-url" dir="ltr" value="${_esc(src.url || '')}" placeholder="https://…"/>`)}</div><div>${pfRow('Link button text', `<input id="pf-urllabel" value="${_esc(src.urlLabel || '')}" placeholder="Open"/>`)}</div></div>` +
+      pfRow('Who sees it', `<select id="pf-aud" onchange="pfAud()"><option value="all" ${aud === 'all' ? 'selected' : ''}>All students</option>${ts.map(t => `<option value="t:${_esc(t.id)}" ${aud === 't:' + t.id ? 'selected' : ''}>Students of ${_esc(t.name)}</option>`).join('')}<option value="one" ${one ? 'selected' : ''}>One student…</option></select><select id="pf-stu" style="margin-top:6px;${one ? '' : 'display:none'}">${ss.map(x => `<option value="${_esc(x.id)}" ${aud === 's:' + x.id ? 'selected' : ''}>${_esc(x.name)}</option>`).join('')}</select>`) +
+      `<div class="grid-2"><div>${pfRow('Show from (optional)', `<input id="pf-from" type="date" value="${_esc(src.from || '')}"/>`)}</div><div>${pfRow('Show until (optional)', `<input id="pf-until" type="date" value="${_esc(src.until || '')}"/>`)}</div></div>` +
+      chk('pf-pinned', '📌 Pin to the top', !!src.pinned) + chk('pf-active', 'Visible', src.active !== false);
+  } else {
+    title = id ? '✏️ Edit photo' : '➕ New banner photo';
+    body = pfImgField(src.url, 'photo') +
+      pfRow('Place', `<select id="pf-place"><option value="aqsa" ${src.place === 'aqsa' ? 'selected' : ''}>Al-Aqsa Mosque · المسجد الأقصى</option><option value="madinah" ${src.place === 'madinah' ? 'selected' : ''}>The Prophet’s Mosque · المسجد النبوي</option><option value="makkah" ${src.place === 'makkah' ? 'selected' : ''}>Al-Masjid al-Haram · المسجد الحرام</option><option value="other" ${(!src.place || src.place === 'other') ? 'selected' : ''}>Other (no caption)</option></select>`) +
+      pfRow('Photo credit', `<input id="pf-credit" value="${_esc(src.credit || '')}" placeholder="e.g. Photo: Name / Wikimedia Commons, CC BY-SA 4.0"/>`, 'Shown small at the corner of the banner.') + chk('pf-active', 'Use in the banner', src.active !== false);
+  }
+  const ov = document.createElement('div'); ov.id = 'portal-overlay'; ov.className = 'overlay-base open'; ov.onclick = portalClose;
+  ov.innerHTML = `<div class="modal-base" onclick="event.stopPropagation()" style="width:580px;max-width:96vw;max-height:90vh;overflow:auto"><div class="f15 bold gold mb12">${title}</div>${body}
+    <div id="pf-msg" class="f12 red" style="display:none;margin-top:8px"></div>
+    <div class="flex gap8 mt12"><button class="btn-gold flex1" id="pf-save" onclick="portalSubmit('${kind}','${id || ''}')">💾 Save</button><button class="btn-ghost" onclick="portalClose()">Cancel</button></div></div>`;
+  document.body.appendChild(ov); if (kind === 'rem') pfAud(); pfPrev();
+};
+const portalSubmit = async (kind, id) => {
+  const v = i => { const e = document.getElementById(i); return e ? String(e.value || '').trim() : ''; }, on = i => { const e = document.getElementById(i); return !e || e.checked; };
+  const msg = document.getElementById('pf-msg'), btn = document.getElementById('pf-save');
+  const fail = t => { msg.textContent = '⚠️ ' + t; msg.style.display = 'block'; };
+  const old = id ? (portalList(kind).find(x => x.id === id) || {}) : {};
+  const link = (i, label) => { const x = v(i); if (!x) return ''; const n = zoomNorm(x); return n === null ? null : n; };
+  let obj;
+  if (kind === 'course') {
+    if (!v('pf-title')) return fail('The course title is required');
+    const url = link('pf-url'), img = link('pf-img');
+    if (!url) return fail('Add the course link (a valid https:// address)');
+    if (img === null) return fail('The cover image link is not valid');
+    obj = { id: id || 'c_' + uid(), title: v('pf-title'), desc: v('pf-desc'), level: v('pf-level'), meta: v('pf-meta'), img: img || '', url, order: parseInt(v('pf-order'), 10) || 100, active: on('pf-active'), at: old.at || new Date().toISOString() };
+  } else if (kind === 'rem') {
+    if (!v('pf-title')) return fail('The title is required');
+    const url = link('pf-url'); if (url === null) return fail('The link is not a valid address');
+    if (v('pf-from') && v('pf-until') && v('pf-from') > v('pf-until')) return fail('"Show from" must be before "Show until"');
+    const sel = v('pf-aud'), aud = sel === 'one' ? ('s:' + v('pf-stu')) : sel;
+    if (sel === 'one' && !v('pf-stu')) return fail('Choose the student');
+    obj = { id: id || 'r_' + uid(), title: v('pf-title'), text: v('pf-text'), url: url || '', urlLabel: v('pf-urllabel'), aud, from: v('pf-from'), until: v('pf-until'), pinned: on('pf-pinned') && !!document.getElementById('pf-pinned').checked, active: on('pf-active'), at: old.at || new Date().toISOString() };
+  } else {
+    const img = link('pf-img'); if (!img) return fail('Upload a photo or paste an image link');
+    obj = { id: id || 'p_' + uid(), url: img, place: v('pf-place') || 'other', credit: v('pf-credit'), active: on('pf-active'), at: old.at || new Date().toISOString() };
+  }
+  btn.disabled = true; btn.textContent = '⏳ Saving…';
+  try { await portalSave(kind, obj); portalClose(); portalTab(PORTAL.tab); notify('✅ Saved'); try { decoPaint(); } catch(_) {} }
+  catch(e) { btn.disabled = false; btn.textContent = '💾 Save'; fail(e.message); }
+};
+const portalToggle = async (kind, id) => {
+  const it = portalList(kind).find(x => x.id === id); if (!it) return;
+  try { await portalSave(kind, { ...it, active: it.active === false }); portalTab(PORTAL.tab); try { decoPaint(); } catch(_) {} } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+const portalDel = async (kind, id) => {
+  if (!confirm('Delete this item? This cannot be undone.')) return;
+  try { await portalDelete(kind, id); portalTab(PORTAL.tab); try { decoPaint(); } catch(_) {} notify('Deleted'); } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+
+// ── Student: Courses + Reminders pages ──
+const stuRemVisible = () => {
+  const D = STU.data, today = todayDateKey(), sid = currentUser.studentId;
+  return PORTAL.rems.filter(r => r.active !== false && (!r.from || r.from <= today) && (!r.until || r.until >= today) &&
+    (!r.aud || r.aud === 'all' || r.aud === 's:' + sid || (D && D.tid && r.aud === 't:' + D.tid)));
+};
+const stuRemKey = () => 'stu_rem_seen:' + currentUser.studentId;
+const stuRemSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(stuRemKey()) || '[]')); } catch(_) { return new Set(); } };
+const stuRemNew = () => { const seen = stuRemSeen(); return stuRemVisible().filter(r => !seen.has(r.id)); };
+const stuRemNoticeHTML = () => {
+  if (!currentUser || !isStudentRole()) return '';
+  const n = stuRemNew().length; if (!n) return '';
+  return `<div class="card mb16" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-color:rgba(201,168,76,.6)"><span>🔔 You have <b>${n}</b> new reminder${n === 1 ? '' : 's'}</span><button class="btn-gold" onclick="showPage('sturem')">View</button></div>`;
+};
+const stuPortalPaint = () => {
+  const cEl = document.getElementById('stucourses-list'), rEl = document.getElementById('sturem-list'); if (!cEl || !rEl || !currentUser || !isStudentRole()) return;
+  const cs = PORTAL.courses.filter(c => c.active !== false);
+  cEl.innerHTML = cs.length ? `<div class="crs-grid">${cs.map(c => {
+    const u = portalUrl(c.url), im = portalUrl(c.img);
+    return `<div class="crs"><div class="crs-img">${im ? `<img src="${_esc(im)}" alt="" loading="lazy" onerror="this.remove()"/>` : '🎓'}</div><div class="crs-b"><div class="crs-t">${_esc(c.title)}</div>
+      ${(c.level || c.meta) ? `<div class="crs-chips">${c.level ? `<span class="crs-chip">🎯 ${_esc(c.level)}</span>` : ''}${c.meta ? `<span class="crs-chip">🕒 ${_esc(c.meta)}</span>` : ''}</div>` : ''}
+      ${c.desc ? `<div class="crs-d">${_esc(c.desc)}</div>` : ''}
+      ${u ? `<a class="btn-gold crs-go" href="${_esc(u)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;padding:10px 14px">Open course ↗</a>` : '<div class="muted f12 crs-go">Please contact the institute to enrol.</div>'}</div></div>`;
+  }).join('')}</div>` : '<div class="card muted" style="text-align:center;padding:40px">No courses are open right now — new courses will appear here.</div>';
+  const seen = stuRemSeen(), L = stuRemVisible(), fresh = L.filter(r => !seen.has(r.id)).length;
+  rEl.innerHTML = L.length ? L.map(r => { const u = portalUrl(r.url), isNew = !seen.has(r.id);
+    return `<div class="rem-card ${isNew ? 'new' : ''} ${r.pinned ? 'pin' : ''}"><div class="flex justify-between items-center flex-wrap gap8"><span class="rem-t">${r.pinned ? '📌 ' : ''}${_esc(r.title)}</span>${isNew ? '<span class="badge badge-amber">NEW</span>' : ''}</div>
+      ${r.text ? `<div class="rem-m">${stuLinkify(r.text)}</div>` : ''}${u ? `<a class="btn-ghost" href="${_esc(u)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px;text-decoration:none">${_esc(r.urlLabel || 'Open')} ↗</a>` : ''}
+      <div class="muted f12" style="margin-top:8px">${new Intl.DateTimeFormat('en-GB', { day:'numeric', month:'short', year:'numeric' }).format(new Date(r.at || Date.now()))}</div></div>`; }).join('')
+    : '<div class="card muted" style="text-align:center;padding:40px">No reminders right now.</div>';
+  const onRem = document.getElementById('page-sturem')?.classList.contains('active');
+  const nb = document.getElementById('nav-sturem'); if (nb) nb.textContent = '🔔 Reminders' + (!onRem && fresh ? ` (${fresh})` : '');
+  if (onRem && L.length) { try { localStorage.setItem(stuRemKey(), JSON.stringify(L.map(r => r.id))); } catch(_) {} }
+};
+const stuPortalShow = async () => { try { await portalLoad(); } catch(_) {} if (!STU.data) { try { await stuRefresh(true); } catch(_) {} } stuPortalPaint(); };
 
 // ── Attendance Log ─────────────────────────────────────────────────────────────
 // ═══ Attendance rate (month) ═══════════════════════════════════════════════════
@@ -5394,6 +5780,66 @@ const attAttachToProgress = async rep => {
 let attendanceCache = null;
 let adminHoursCache = null; // admin manual hour adjustments (from audit_log), used for the daily total
 
+// ── نجوم الطالب و«الطالب المثالي» ──────────────────────────────
+const STAR_PAGES = ['stuhome','mystudents','dashboard','teachers'];
+const starSet = n => {
+  document.getElementById('attendance-stars').value = n;
+  document.querySelectorAll('#star-pick button').forEach((b,i) => b.classList.toggle('on', i < n));
+};
+// محفوظة في جدول settings:  star:YYYY-MM:<attendance id>
+const starSave = async (attId, sid, name) => {
+  const stars = +document.getElementById('attendance-stars').value || 0;
+  const key = `star:${todayDateKey().slice(0,7)}:${attId}`;
+  try {
+    if (stars) await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key, value: JSON.stringify({ sid, name, stars }) }]) });
+    else await sbFetch(`settings?key=eq.${encodeURIComponent(key)}`, { method:'DELETE' });
+  } catch(_) { notify('⚠️ الحصة اتسجلت لكن النجوم ما اتحفظتش'); }
+};
+// الفائز: أكبر مجموع نجوم، وعند التساوي أعلى متوسط، ولو لسه متساويين يظهروا كلهم
+const starWinners = async month => {
+  const rows = [];
+  for (let off = 0; ; off += 1000) {
+    const r = await sbFetch(`settings?key=like.${encodeURIComponent('star:' + month + ':')}*&select=key,value&order=key.asc&limit=1000&offset=${off}`) || [];
+    rows.push(...r);
+    if (r.length < 1000) break;
+  }
+  // نتجاهل نجوم أي حصة اتمسحت أو اتسجلت غياب
+  const ids = rows.map(r => r.key.slice(13)), valid = new Set();
+  for (let i = 0; i < ids.length; i += 50) {
+    const r = await sbFetch(`attendance_log?id=in.(${ids.slice(i, i+50).map(x => encodeURIComponent('"' + x + '"')).join(',')})&select=id,note`) || [];
+    r.forEach(a => { if (!String(a.note || '').startsWith('❌ ABSENT')) valid.add(String(a.id)); });
+  }
+  const T = {};
+  rows.forEach(r => { if (!valid.has(r.key.slice(13))) return; try {
+    const v = JSON.parse(r.value), t = T[v.sid] || (T[v.sid] = { name: v.name, sum: 0, n: 0 });
+    t.sum += +v.stars || 0; t.n++;
+  } catch(_) {} });
+  const L = Object.values(T).sort((a,b) => b.sum - a.sum || b.sum/b.n - a.sum/a.n);
+  return L.filter(x => x.sum === L[0].sum && x.sum/x.n === L[0].sum/L[0].n);
+};
+// يظهر يوم 1 و 2 من كل شهر (بتوقيت القاهرة) لفائز الشهر اللي فات
+const starBanner = async (id, preview) => {
+  if (!STAR_PAGES.includes(id)) return;
+  const page = document.getElementById('page-' + id);
+  page.querySelector('.star-banner')?.remove();
+  const today = todayDateKey();
+  if (!preview && +today.slice(8) > 2) return;
+  let [y, m] = today.split('-').map(Number);
+  if (!preview) { m--; if (!m) { m = 12; y--; } }
+  try {
+    const W = await starWinners(`${y}-${String(m).padStart(2,'0')}`);
+    if (!W.length) return;
+    page.querySelector('.star-banner')?.remove();
+    const monthName = new Date(Date.UTC(y, m-1, 15)).toLocaleDateString('ar-EG', { month:'long', year:'numeric' });
+    page.insertAdjacentHTML('afterbegin', `<div class="card mb16 star-banner" dir="rtl">
+      <div aria-hidden="true" class="star-row">★★★★★</div>
+      <div>🏆 ${W.length > 1 ? 'الطلاب المثاليون' : 'الطالب المثالي'} لشهر ${monthName}${preview ? ' (معاينة)' : ''}</div>
+      <div class="star-name">${W.map(w => _esc(w.name)).join(' و ')}</div>
+      <div class="muted f13">مجموع النجوم: ${W[0].sum} ⭐ — ألف مبروك</div></div>`);
+  } catch(_) {}
+};
+window.starPreview = () => starBanner(document.querySelector('.page.active').id.slice(5), true);
+
 const openAttendanceModal = (sid, name) => {
   document.getElementById('attendance-sid').value = sid;
   document.getElementById('attendance-student-name-display').textContent = '👤 ' + name;
@@ -5401,6 +5847,7 @@ const openAttendanceModal = (sid, name) => {
   document.getElementById('attendance-homework').value = '';
   document.getElementById('attendance-note').value = '';
   document.getElementById('attendance-eval').value = '';
+  starSet(0);
   document.getElementById('attendance-aud').value = 'student';
   attAcctName = name || ''; attEvalName = attAcctName; attEvalName2 = '';
   attEvalVariant = Math.floor(Math.random() * ATT_EVAL_VARIANTS); attEvalVariant2 = Math.floor(Math.random() * ATT_EVAL_VARIANTS);
@@ -5747,6 +6194,7 @@ const submitAttendance = async () => {
         }])
       });
       attendanceCache = null;
+      await starSave(attId, sid, stu.name);
     } catch(e) {
       const isDup = /409|23505|duplicate/i.test(e.message || '');
       errEl.textContent = isDup ? dupMsg : '⚠️ Could not save the attendance log. Hours were NOT deducted. Please try again.';
