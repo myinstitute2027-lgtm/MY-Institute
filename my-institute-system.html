@@ -600,8 +600,8 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
 
 <div id="app-shell" style="display:none">
 <div id="header">
-  <div class="flex gap12 items-center">
-    <div class="logo-mark" role="img" aria-label="MY Institute"></div>
+  <div class="flex gap12 items-center" id="logo-home" role="button" tabindex="0" title="الصفحة الرئيسية" aria-label="الصفحة الرئيسية" style="cursor:pointer" onclick="showPage('dashboard')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('dashboard')}">
+    <div class="logo-mark" aria-hidden="true"></div>
     <div>
       <div class="logo-title">MY Institute</div>
       <div class="logo-sub">Management System</div>
