@@ -1298,6 +1298,17 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
     <div class="f13 muted mb16" id="edit-sess-label">Day</div>
     <input type="hidden" id="edit-sess-pkg-sid"/>
     <input type="hidden" id="edit-sess-day"/>
+    <div id="sess-menu" dir="rtl" style="display:flex;flex-direction:column;gap:8px">
+      <button class="btn-ghost" onclick="sessCancel('cancel_teacher')">👨‍🏫 إلغاء بناءً على طلب المدرس</button>
+      <button class="btn-ghost" onclick="sessCancel('cancel_student')">🧑‍🎓 إلغاء بناءً على طلب الطالب</button>
+      <button class="btn-ghost" onclick="sessCancel('cancel_admin')">🏛️ إلغاء من الإدارة</button>
+      <button class="btn-gold" onclick="sessMode('week')">🕒 تغيير لموعد آخر هذا الأسبوع</button>
+      <button class="btn-gold" onclick="sessMode('perm')">💾 تغيير لموعد دائم</button>
+      <button class="btn-ghost" id="tmp-undo" onclick="tmpUndo()">↩️ رجوع للموعد الأصلي</button>
+      <div class="flex gap8"><button class="btn-danger flex1" onclick="removeEditSessDay()">🗑 حذف الموعد نهائيًا</button><button class="btn-ghost" onclick="sremFromEditSess()">🔔</button><button class="btn-ghost" onclick="closeEditSess()">إغلاق</button></div>
+    </div>
+    <div id="sess-form" style="display:none">
+    <div class="form-group"><label class="label">اليوم</label><select id="edit-sess-newday" onchange="previewEditEnd()"></select></div>
     <div class="flex gap8 mb12">
       <div class="flex1">
         <label class="label">Start Time</label>
@@ -1322,14 +1333,11 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
       <input id="edit-sess-subject" placeholder="e.g. Quran, Arabic, Math..."/>
     </div>
     <div id="edit-conflict-alert" style="display:none;padding:8px 12px;background:var(--red-bg);border:1px solid var(--red-border);border-radius:6px;color:var(--red);font-size:12px;margin-bottom:10px"></div>
-    <div class="flex gap8 mt8 flex-wrap" dir="rtl">
-      <button class="btn-gold flex1" onclick="tmpSave(false)">🕒 تغيير اليوم فقط</button>
-      <button class="btn-gold flex1" onclick="saveEditSess()">💾 تغيير دائم</button>
-      <button class="btn-ghost flex1" onclick="tmpSave(true)">🚫 كنسلة حصة اليوم ده</button>
-      <button class="btn-danger flex1" onclick="removeEditSessDay()">🗑 حذف الموعد</button>
-      <button class="btn-ghost flex1" id="tmp-undo" onclick="tmpUndo()">↩️ رجوع للموعد الأصلي</button>
-      <button class="btn-ghost" onclick="sremFromEditSess()">🔔</button>
-      <button class="btn-ghost" onclick="closeEditSess()">إغلاق</button>
+    <div class="flex gap8 mt8" dir="rtl">
+      <button class="btn-gold flex1" id="sess-save-week" onclick="tmpSave()">حفظ لهذا الأسبوع فقط</button>
+      <button class="btn-gold flex1" id="sess-save-perm" onclick="saveEditSess()">حفظ كموعد دائم</button>
+      <button class="btn-ghost" onclick="sessMode()">رجوع</button>
+    </div>
     </div>
   </div>
 </div>
@@ -4565,7 +4573,7 @@ const dueRefresh = async force => {
   if (!isTeacherRole() || !currentUser || !currentUser.teacherId) { dueB.list = []; duePaint(); return; }
   if (dueB.busy || (!force && Date.now() - dueB.at < 20000)) return;
   dueB.busy = true;
-  try { dueB.list = await dueLoad(); dueB.at = Date.now(); } catch(e) { /* keep the last list on a network hiccup */ }
+  try { TMP = await tmpFetch('tmp:'); dueB.list = await dueLoad(); dueB.at = Date.now(); } catch(e) { /* keep the last list on a network hiccup */ }
   try { dueB.live = await dueLive(); } catch(e) { /* keep the last strip */ }
   dueB.busy = false;
   duePaint();
@@ -4694,8 +4702,8 @@ const dueLiveNow = () => {
   schedules.forEach(pkg => {
     const st = students.find(x => x.id === pkg.studentId);
     if (!st || st.teacherId !== tid || !isActiveStudent(st)) return;
-    (pkg.days || []).forEach(d => {
-      if (d.day !== wd) return;
+    weekDays(pkg).forEach(d => {
+      if (d.day !== wd || (d.o && d.o.cancel)) return;
       const a = timeToMins(d.start), b = a + (d.dur || 60);
       if (nowMin >= a - 15 && nowMin <= b) out.push({ sid: st.id, name: st.name, start: d.start, dur: d.dur || 60, end: attPad(Math.floor(b / 60) % 24) + ':' + attPad(b % 60) });
     });
@@ -4768,10 +4776,16 @@ const stuOccurrences = (sched, daysAhead, tmp = {}) => {
       if (x.day !== wd || !x.start) return;
       const o = tmp[currentUser.studentId + '|' + dk];
       if (o && o.cancel) return;
-      const at = (o && o.start) || x.start, dur = (o && o.dur) || x.dur || 60, st = stuCairoInstant(dk, at);
-      out.push({ dk, start: st, end: st + dur * 60000, cairoStart: at, changed: !!o, subject: pk.subject || '' });
+      const at = (o && o.start) || x.start, dur = (o && o.dur) || x.dur || 60, st = stuCairoInstant((o && o.date) || dk, at);
+      out.push({ dk: (o && o.date) || dk, start: st, end: st + dur * 60000, cairoStart: at, changed: !!o, subject: pk.subject || '' });
     }));
   }
+  Object.entries(tmp).forEach(([k, o]) => {
+    const [sid, dk] = k.split('|');
+    if (sid !== String(currentUser.studentId) || !o.date || dk >= todayDateKey() || o.date < todayDateKey()) return;
+    const dur = o.dur || 60, st = stuCairoInstant(o.date, o.start);
+    out.push({ dk: o.date, start: st, end: st + dur * 60000, cairoStart: o.start, changed: true, subject: (sched[0] && sched[0].subject) || '' });
+  });
   return out.sort((a, b) => a.start - b.start);
 };
 const stuLinkify = t => _esc(t).replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" target="_blank" rel="noopener" style="color:var(--gold)">${u}</a>`);
@@ -5693,11 +5707,12 @@ const attDueList = monthKey => {
     (pkg.days||[]).forEach(d => {
       for (let day = 1; day <= b.days; day++) {
         const dk = `${b.y}-${attPad(b.m)}-${attPad(day)}`;
-        if (dk > todayKey) break;
-        if (ATT_WD[new Date(Date.UTC(b.y, b.m-1, day)).getUTCDay()] !== d.day) continue;
-        if (dk === todayKey && timeToMins(d.start) + (d.dur||60) > nowMin) continue;   // today's session hasn't finished yet
-        if (attRemOff(stu.id, d.day, dk)) continue;
-        out.push({ sid: stu.id, tid: stu.teacherId, dk, day: d.day, start: d.start, dur: d.dur||60 });
+                if (ATT_WD[new Date(Date.UTC(b.y, b.m-1, day)).getUTCDay()] !== d.day) continue;
+        const o = TMP[stu.id+'|'+dk], at = (o && o.date) || dk, st = (o && o.start) || d.start, du = (o && o.dur) || d.dur || 60;
+        if (at > todayKey) continue;
+        if (at === todayKey && timeToMins(st) + du > nowMin) continue;   // today's session hasn't finished yet
+        if ((!(o && o.start) && attRemOff(stu.id, d.day, dk))) continue;
+        out.push({ sid: stu.id, tid: stu.teacherId, dk: at, day: d.day, start: st, dur: du });
       }
     });
   });
@@ -7091,7 +7106,7 @@ const renderTrialAlert = () => {
   const trialAlerts = myStudents.map(s => {
     const pkg = schedules.find(p => p.studentId === s.id);
     if (!pkg) return null;
-    const todaySess = pkg.days.find(d => d.day === todayDay);
+    const todaySess = weekDays(pkg).find(d => d.day === todayDay && !(d.o && d.o.cancel));
     if (!todaySess) return null;
     // check if session is within next 2 hours
     const [h, m] = (todaySess.start||'00:00').split(':').map(Number);
@@ -7206,19 +7221,19 @@ const renderMySchedule = () => {
   const todayDay = DAYS[[1,2,3,4,5,6,0][now.getDay()]];
 
   const byDay = DAYS.map(day=>{
-    const daySess = mySchedules.filter(({pkg})=>pkg.days.find(d=>d.day===day))
-      .sort((a,b)=>timeToMins(a.pkg.days.find(d=>d.day===day).start)-timeToMins(b.pkg.days.find(d=>d.day===day).start));
+    const daySess = mySchedules.flatMap(({stu,pkg}) => weekDays(pkg).filter(d=>d.day===day).map(d=>({stu,pkg,d})))
+      .sort((a,b)=>timeToMins(a.d.start)-timeToMins(b.d.start));
     if (!daySess.length) return '';
     const isToday = day === todayDay;
     const sessHtml = daySess
-      .map(({stu,pkg},ri)=>{
-        const o = tmpFor(stu.id, day), base = pkg.days.find(d=>d.day===day), d = o && o.start ? { ...base, start:o.start, dur:o.dur } : base;
+      .map(({stu,pkg,d},ri)=>{
+        const o = d.o;
         const li = o && o.cancel ? null : liveInfo(day, d.start, d.dur, stu.id);
         const tone = rowTone(ri);
         return `<div class="${li?'live-row':''}" style="display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:6px;border-radius:10px;background:${tone.bg};border:1px solid ${tone.border};border-inline-start:4px solid ${tone.accent};box-shadow:0 1px 2px rgba(0,0,0,.25);flex-wrap:wrap">
           ${liveBadge(li)}
           <span class="mono f13" style="min-width:130px;color:${tone.text}">${fmtSess(d.start,d.dur)}</span>
-          <span class="badge badge-blue">${stu.name}</span>${o ? `<span class="badge badge-amber">${o.cancel ? '🚫 متكنسلة' : '🕒 موعد مؤقت'} ${nextDk(day).slice(5)}</span>` : ''}
+          <span class="badge badge-blue">${stu.name}</span>${o ? `<span class="badge badge-amber">${tmpBadge({...d, sid:stu.id})}</span>` : ''}
           ${pkg.subject?`<span class="badge badge-amber f12">${pkg.subject}</span>`:''}
           ${(!isVolunteer(stu) && ((stu.hoursBought||0)-(stu.hoursUsed||0))<=0)?`<span class="badge badge-red f12">⛔ No hours</span>`:''}
         </div>`;
@@ -7582,7 +7597,7 @@ const previewEditEnd = () => {
   if (preview) preview.textContent = start ? 'Ends at: '+fmt12(minsToTime(timeToMins(start)+dur)) : 'Ends at: —';
   // check conflict
   const sid = document.getElementById('edit-sess-pkg-sid')?.value;
-  const day = document.getElementById('edit-sess-day')?.value;
+  const day = document.getElementById('edit-sess-newday')?.value;
   if (sid && day && start) {
     const conflicts = getConflicts(sid, [{day, start, dur}]);
     if (conflicts.length && alert) { alert.style.display='block'; alert.textContent=conflicts.join(' | '); }
@@ -7606,26 +7621,67 @@ const tmpRefresh = () => {
   tmpAt = Date.now();
   tmpFetch('tmp:').then(t => { TMP = t; renderSchedule(); renderMySchedule(); }).catch(() => {});
 };
-const tmpFor = (sid, day) => TMP[sid + '|' + nextDk(day)];
-const tmpKey = () => { const sid = document.getElementById('edit-sess-pkg-sid').value; return sid + '|' + nextDk(document.getElementById('edit-sess-day').value); };
+const ovDk = (sid, day) => {
+  const today = todayDateKey();
+  return Object.keys(TMP).filter(k => k.startsWith(sid + '|')).map(k => [k.slice(sid.length + 1), TMP[k]])
+    .filter(([dk, o]) => STU_DAYS[new Date(dk + 'T00:00:00Z').getUTCDay()] === day && (o.date > dk ? o.date : dk) >= today)
+    .map(x => x[0]).sort()[0] || nextDk(day);
+};
+const tmpFor = (sid, day) => TMP[sid + '|' + ovDk(sid, day)];
+// مواعيد الأسبوع الفعلية: day = الخانة اللي تظهر فيها، from = اليوم الأصلي
+const weekDays = pkg => (pkg.days || []).map(d => {
+  const o = tmpFor(pkg.studentId, d.day), x = { ...d, from: d.day, o };
+  return o && o.start ? { ...x, day: o.day || d.day, start: o.start, dur: o.dur } : x;
+});
+const tmpBadge = d => !d.o ? '' : d.o.cancel ? '🚫 متكنسلة ' + ovDk(d.sid, d.from).slice(5) : d.o.day ? '🕒 منقولة من ' + d.from + ' · ' + d.o.date.slice(5) : '🕒 موعد مؤقت ' + ovDk(d.sid, d.from).slice(5);
+const tmpKey = () => { const sid = document.getElementById('edit-sess-pkg-sid').value; return sid + '|' + ovDk(sid, document.getElementById('edit-sess-day').value); };
 const tmpDrop = async key => { await sbFetch(`settings?key=eq.${encodeURIComponent('tmp:' + key)}`, { method:'DELETE' }); delete TMP[key]; };
-const tmpSave = async cancel => {
-  const key = tmpKey(), [sid, dk] = key.split('|'), day = document.getElementById('edit-sess-day').value;
-  const start = document.getElementById('edit-sess-start').value, dur = parseInt(document.getElementById('edit-sess-dur').value) || 60;
-  if (!cancel && !start) return notify('Set start time', false);
-  if (cancel && !confirm(`كنسلة حصة يوم ${dk}؟`)) return;
-  const clash = cancel ? [] : getConflicts(sid, [{ day, start, dur }]);
-  if (clash.length && !confirm('⚠️ Conflict:\n' + clash.join('\n') + '\n\nSave anyway?')) return;
-  const v = cancel ? { cancel: true } : { start, dur };
+const sessMode = mode => {
+  document.getElementById('sess-menu').style.display = mode ? 'none' : 'flex';
+  document.getElementById('sess-form').style.display = mode ? '' : 'none';
+  document.getElementById('sess-save-week').style.display = mode === 'week' ? '' : 'none';
+  document.getElementById('sess-save-perm').style.display = mode === 'perm' ? '' : 'none';
+};
+// يمسح تسجيل الإلغاء (اللي اتعمل من قائمة الجدول) لو الأدمن رجع فيه
+const sessDropDecision = async key => {
+  if (!(TMP[key] && TMP[key].cancel && TMP[key].by)) return;
+  const [sid, dk] = key.split('|');
+  await sbFetch(`settings?key=eq.${encodeURIComponent(attDecKey(sid, dk))}`, { method:'DELETE' });
+  attDecCache = null; Object.keys(ATT_T).forEach(k => delete ATT_T[k]);
+};
+const sessPut = (key, v) => sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key: 'tmp:' + key, value: JSON.stringify(v) }]) });
+const sessCancel = async by => {
+  const key = tmpKey(), [sid, dk] = key.split('|'), name = students.find(s => s.id === sid)?.name || sid;
+  const who = { cancel_teacher:'بطلب المدرس', cancel_student:'بطلب الطالب', cancel_admin:'من الإدارة' }[by];
+  if (!confirm(`إلغاء حصة ${name} يوم ${dk} ${who}؟`)) return;
   try {
-    await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key: 'tmp:' + key, value: JSON.stringify(v) }]) });
+    await dueWriteDecision(sid, dk, by);
+    const v = { cancel:true, by };
+    await sessPut(key, v);
     TMP[key] = v; closeEditSess(); renderSchedule();
-    notify(cancel ? `✅ اتكنسلت حصة ${dk}` : `✅ اتغير موعد ${dk} فقط`);
-    logAction(cancel ? 'Cancelled one session' : 'Temporary time change', `${students.find(s => s.id === sid)?.name || sid}: ${dk} ${cancel ? '' : start}`);
+    notify(`🚫 اتلغت حصة ${dk} ${who}`);
+    logAction('Cancelled one session', `${name}: ${dk} · ${by}`);
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+const tmpSave = async () => {
+  const key = tmpKey(), [sid, dk] = key.split('|'), day = document.getElementById('edit-sess-day').value;
+  const newDay = document.getElementById('edit-sess-newday').value;
+  const start = document.getElementById('edit-sess-start').value, dur = parseInt(document.getElementById('edit-sess-dur').value) || 60;
+  if (!start) return notify('Set start time', false);
+  const clash = getConflicts(sid, [{ day:newDay, start, dur }]);
+  if (clash.length && !confirm('⚠️ Conflict:\n' + clash.join('\n') + '\n\nSave anyway?')) return;
+  const v = { start, dur };
+  if (newDay !== day || dk < todayDateKey()) { v.day = newDay; v.date = nextDk(newDay); }
+  try {
+    await sessDropDecision(key);
+    await sessPut(key, v);
+    TMP[key] = v; closeEditSess(); renderSchedule();
+    notify(`✅ اتغير موعد حصة ${dk} لهذا الأسبوع فقط`);
+    logAction('Temporary time change', `${students.find(s => s.id === sid)?.name || sid}: ${dk} → ${v.date || dk} ${start}`);
   } catch(e) { notify('⚠️ ' + e.message, false); }
 };
 const tmpUndo = async () => {
-  try { await tmpDrop(tmpKey()); closeEditSess(); renderSchedule(); notify('✅ رجع الموعد الأصلي'); }
+  try { const key = tmpKey(); await sessDropDecision(key); await tmpDrop(key); closeEditSess(); renderSchedule(); notify('✅ رجع الموعد الأصلي'); }
   catch(e) { notify('⚠️ ' + e.message, false); }
 };
 
@@ -7638,12 +7694,16 @@ const openEditSess = (sid, day) => {
   document.getElementById('edit-sess-pkg-sid').value = sid;
   document.getElementById('edit-sess-day').value = day;
   const o = tmpFor(sid, day);
-  document.getElementById('edit-sess-label').textContent = `${day} ${nextDk(day)} · ${stu?.name||''}`;
+  document.getElementById('edit-sess-label').textContent = `${day} ${ovDk(sid, day)} · ${stu?.name||''}`;
   document.getElementById('tmp-undo').style.display = o ? '' : 'none';
   document.getElementById('edit-sess-start').value = (o && o.start) || d.start;
   document.getElementById('edit-sess-dur').value = (o && o.dur) || d.dur||60;
   document.getElementById('edit-sess-subject').value = pkg.subject||'';
   document.getElementById('edit-conflict-alert').style.display='none';
+  const nd = document.getElementById('edit-sess-newday');
+  nd.innerHTML = DAYS.map(x => `<option value="${x}">${x}</option>`).join('');
+  nd.value = (o && o.day) || day;
+  sessMode();
   previewEditEnd();
   document.getElementById('edit-sess-overlay').style.display = 'flex';
 };
@@ -7655,18 +7715,20 @@ const saveEditSess = () => {
   const dur = parseInt(document.getElementById('edit-sess-dur').value)||60;
   const subject = document.getElementById('edit-sess-subject').value.trim();
   if (!start) return notify('Set start time',false);
-  const conflicts = getConflicts(sid, [{day, start, dur}]);
+  const newDay = document.getElementById('edit-sess-newday').value;
+  if (newDay !== day && schedules.find(p=>p.studentId===sid)?.days.some(d=>d.day===newDay)) return notify('الطالب عنده حصة في اليوم ده بالفعل', false);
+  const conflicts = getConflicts(sid, [{day:newDay, start, dur}]);
   if (conflicts.length) {
     if (!confirm('⚠️ Conflict:\n'+conflicts.join('\n')+'\n\nSave anyway?')) return;
   }
   schedules = schedules.map(p=>p.studentId!==sid?p:{
     ...p, subject,
-    days: p.days.map(d=>d.day!==day?d:{...d,start,dur})
+    days: p.days.map(d=>d.day!==day?d:{...d,day:newDay,start,dur})
   });
-  if (tmpFor(sid, day)) tmpDrop(sid + '|' + nextDk(day)).then(renderSchedule).catch(() => notify('⚠️ التعديل المؤقت لسه موجود', false));
+  if (tmpFor(sid, day) && !tmpFor(sid, day).cancel) tmpDrop(sid + '|' + ovDk(sid, day)).then(renderSchedule).catch(() => notify('⚠️ التعديل المؤقت لسه موجود', false));
   persistSchedules(); notify('Session updated ✓'); closeEditSess(); renderSchedule();
   const stu = students.find(s=>s.id===sid);
-  logAction('Edited session', `${stu?.name||sid}: ${day} ${start}`);
+  logAction('Edited session', `${stu?.name||sid}: ${day} → ${newDay} ${start}`);
 };
 const removeEditSessDay = () => {
   const sid = document.getElementById('edit-sess-pkg-sid').value;
@@ -7921,7 +7983,7 @@ const renderLiveBanner = () => {
   const today = DAYS[[1,2,3,4,5,6,0][now.getDay()]];
   const nowM = now.getHours()*60 + now.getMinutes();
   const live = [], upcoming = [];
-  items.forEach(({stu,pkg}) => pkg.days.forEach(d => {
+  items.forEach(({stu,pkg}) => weekDays(pkg).filter(d => !(d.o && d.o.cancel)).forEach(d => {
     const li = liveInfo(d.day, d.start, d.dur, stu.id);
     if (li) live.push({stu, pkg, d, li});
     else if (d.day === today && timeToMins(d.start) > nowM && !sessionOff(stu.id, d.day)) upcoming.push({stu, pkg, d, inMin: timeToMins(d.start) - nowM});
@@ -8348,11 +8410,9 @@ const renderWeekGrid = () => {
     // collect all sessions for this day across all packages
     const daySessions = [];
     activeSchedules().forEach(pkg => {
-      const d = pkg.days.find(d=>d.day===day);
-      if (!d) return;
       const stu = students.find(s=>s.id===pkg.studentId);
       const teacher = stu ? teachers.find(t=>t.id===stu.teacherId) : null;
-      daySessions.push({pkg, d, stu, teacher});
+      weekDays(pkg).filter(d=>d.day===day).forEach(d=>daySessions.push({pkg, d, stu, teacher}));
     });
     daySessions.sort((a,b)=>a.d.start.localeCompare(b.d.start));
 
@@ -8369,7 +8429,7 @@ const renderWeekGrid = () => {
     });
 
     const chips = daySessions.map(({pkg,d:base,stu,teacher},rowIdx) => {
-      const o = tmpFor(pkg.studentId, day), d = o && o.start ? { ...base, start:o.start, dur:o.dur } : base;
+      const d = base, o = d.o;
       const c = rowTone(rowIdx);
       const isConflict = conflictSids.has(pkg.studentId);
       const endStr = minsToTime(timeToMins(d.start)+(d.dur||60));
@@ -8377,13 +8437,13 @@ const renderWeekGrid = () => {
       const isZero = remaining !== null && remaining <= 0;
       const li = o && o.cancel ? null : liveInfo(day, d.start, d.dur, pkg.studentId);
       return `<div class="session-chip${li?' live-now':''}" style="background:${isZero?'var(--red-bg)':c.bg};border-color:${isConflict?'var(--red)':isZero?'var(--red)':c.border};border-inline-start-color:${isConflict||isZero?'var(--red)':c.accent};color:${isZero?'var(--red)':c.text};${isConflict?'box-shadow:0 0 0 1px var(--red)':isZero?'box-shadow:0 0 0 1px var(--red)':''}"
-        data-rem-sid="${pkg.studentId}" data-rem-day="${day}"
-        onclick="openEditSess('${pkg.studentId}','${day}')">
-        ${sremBadge(pkg.studentId, day)}
+        data-rem-sid="${pkg.studentId}" data-rem-day="${d.from}"
+        onclick="openEditSess('${pkg.studentId}','${d.from}')">
+        ${sremBadge(pkg.studentId, d.from)}
         ${li?`<div style="margin-bottom:5px">${liveBadge(li)}</div>`:''}
         ${isConflict?'<div style="font-size:10px;color:var(--red);font-weight:700;margin-bottom:3px">⚠️ CONFLICT</div>':''}
         ${isZero?'<div style="font-size:10px;color:var(--red);font-weight:700;margin-bottom:3px">⛔ No hours left</div>':''}
-        ${o ? `<div style="font-size:10px;font-weight:700;color:var(--gold)">${o.cancel ? '🚫 متكنسلة' : '🕒 موعد مؤقت'} ${nextDk(day).slice(5)}</div>` : ''}
+        ${o ? `<div style="font-size:10px;font-weight:700;color:var(--gold)">${tmpBadge({...d, sid:pkg.studentId})}</div>` : ''}
         <div class="chip-name">${stu?.name||'—'}${tzFlagBadge(stu)}</div>
         <div class="chip-time">${fmt12(d.start)} – ${fmt12(endStr)}</div>
         ${(()=>{const l=tzLocalMins(stu,d.start);return l?`<div style="font-size:10px;opacity:.75;margin-top:1px">${TZ_COUNTRIES[l.code].f} ${fmt12(minsToTime(l.mins))} local</div>`:'';})()}
@@ -8420,16 +8480,16 @@ const renderStudentScheduleView = () => {
       const pkg = schedules.find(p=>p.studentId===stu.id);
       const teacher = teachers.find(t=>t.id===stu.teacherId);
       const c = studentColor(stu.id);
-      const daysHtml = DAYS.filter(d=>pkg.days.find(pd=>pd.day===d)).map((day,ri)=>{
-        const tone = rowTone(ri);
-        const d = pkg.days.find(pd=>pd.day===day);
+      const daysHtml = DAYS.flatMap(day=>weekDays(pkg).filter(d=>d.day===day)).map((d,ri)=>{
+        const day = d.day, tone = rowTone(ri);
         const isToday = day === DAYS[[1,2,3,4,5,6,0][new Date().getDay()]];
-        const li = liveInfo(day, d.start, d.dur, stu.id);
+        const li = d.o && d.o.cancel ? null : liveInfo(day, d.start, d.dur, stu.id);
         return `<div class="sched-row${li?' live-now':''}" style="background:${tone.bg};border-color:${tone.border};border-inline-start-color:${isToday?'var(--gold)':tone.accent};">
           <span class="sched-day-badge" style="${isToday?'color:var(--gold);':''}">
             ${day}${isToday?' ✨':''}
           </span>
           ${liveBadge(li)}
+          ${d.o ? `<span class="badge badge-amber">${tmpBadge({...d, sid:stu.id})}</span>` : ''}
           <span style="font-family:'JetBrains Mono',monospace;font-size:12px;color:${tone.text}">${fmtSess(d.start,d.dur)}</span>${tzLocalHtml(stu,d.start)}
           ${pkg.subject?`<span class="badge" style="background:${c.bg};border:1px solid ${c.border};color:${c.text};margin-left:4px">${pkg.subject}</span>`:''}
         </div>`;
@@ -8486,22 +8546,22 @@ const renderTeacherScheduleView = () => {
     // build day-grouped view
     let rowCounter = 0;
     const byDay = DAYS.map(day=>{
-      const daySess = tSchedules.filter(({pkg})=>pkg.days.find(d=>d.day===day))
-        .sort((a,b)=>timeToMins(a.pkg.days.find(d=>d.day===day).start)-timeToMins(b.pkg.days.find(d=>d.day===day).start));
+      const daySess = tSchedules.flatMap(({stu,pkg}) => weekDays(pkg).filter(d=>d.day===day).map(d=>({stu,pkg,d})))
+        .sort((a,b)=>timeToMins(a.d.start)-timeToMins(b.d.start));
       if (!daySess.length) return '';
-      return daySess.map(({stu,pkg})=>{
-        const d = pkg.days.find(d=>d.day===day);
+      return daySess.map(({stu,pkg,d})=>{
         const sc = studentColor(stu.id);
         // check conflict with other students of same teacher on this day+time
-        const otherSess = tSchedules.filter(x=>x.stu.id!==stu.id).map(x=>x.pkg.days.find(pd=>pd.day===day)).filter(Boolean);
+        const otherSess = daySess.filter(x=>x.stu.id!==stu.id && !(x.d.o && x.d.o.cancel)).map(x=>x.d);
         const ds=timeToMins(d.start),de=ds+(d.dur||60);
         const isConflict = otherSess.some(od=>{ const os=timeToMins(od.start),oe=os+(od.dur||60); return ds<oe&&de>os; });
-        const li = liveInfo(day, d.start, d.dur, stu.id);
+        const li = d.o && d.o.cancel ? null : liveInfo(day, d.start, d.dur, stu.id);
         const tone = rowTone(rowCounter++);
-        return `<div class="sched-row${li?' live-now':''}" style="${isConflict?'background:var(--red-bg);border-color:var(--red-border);':`background:${tone.bg};border-color:${tone.border};border-inline-start-color:${tone.accent};`}cursor:pointer" data-rem-sid="${stu.id}" data-rem-day="${day}" onclick="openEditSess('${stu.id}','${day}')">
+        return `<div class="sched-row${li?' live-now':''}" style="${isConflict?'background:var(--red-bg);border-color:var(--red-border);':`background:${tone.bg};border-color:${tone.border};border-inline-start-color:${tone.accent};`}cursor:pointer" data-rem-sid="${stu.id}" data-rem-day="${d.from}" onclick="openEditSess('${stu.id}','${d.from}')">
           <span class="sched-day-badge">${day}</span>
           ${liveBadge(li)}
-          ${sremBadge(stu.id, day)}
+          ${d.o ? `<span class="badge badge-amber">${tmpBadge({...d, sid:stu.id})}</span>` : ''}
+          ${sremBadge(stu.id, d.from)}
           ${isConflict?'<span style="color:var(--red);font-size:11px;font-weight:700">⚠️</span>':''}
           <span style="font-family:\'JetBrains Mono\',monospace;font-size:12px;color:${isConflict?'var(--red)':tone.text}">${fmtSess(d.start,d.dur)}</span>
           <span class="badge" style="background:${sc.bg};border:1px solid ${sc.border};color:${sc.text}">${stu.name}</span>
