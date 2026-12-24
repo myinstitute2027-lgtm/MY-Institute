@@ -615,6 +615,7 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
     </div>
     <div class="f12" id="current-user-pill" style="border-left:1px solid var(--border);padding-left:12px"></div>
     <button type="button" class="theme-toggle" onclick="toggleTheme()" aria-label="Switch day / night mode" title="Day / Night"><svg class="ico-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><svg class="ico-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.7 6.7 0 0 0 10.7 10.7z"/></svg></button>
+    <button class="btn-ghost f12" style="padding:6px 12px" onclick="openChangePw(false)">🔑 Password</button>
     <button class="btn-ghost f12" style="padding:6px 12px" onclick="doLogout()">🚪 Log Out</button>
   </div>
 </div>
@@ -2186,6 +2187,7 @@ const adminIsBusy = () => {
   return false;
 };
 const afterLogin = async () => {
+  pwCheck();
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app-shell').style.display = '';
   applyRoleUI();
@@ -2657,6 +2659,7 @@ const showPage = async id => {
   document.getElementById('page-'+id).classList.add('active');
   try { decoShow(id); } catch(_) {}
   starBanner(id);
+  if (id === 'dashboard') riskPaint();
   const navBtn = document.getElementById('nav-'+id);
   if (navBtn) navBtn.classList.add('active');
   if (id === 'stureports') { loadStudentReports(); return; }
@@ -4809,7 +4812,9 @@ const stuLoad = async () => {
   const lessons = (lrows || []).filter(r => !String(r.note || '').startsWith('❌ ABSENT')).length;
   const bought = parseFloat(st && st.hours_bought) || 0, used = parseFloat(st && st.hours_used) || 0;
   const bal = st ? { bought, used, rem: Math.round((bought - used) * 100) / 100, trial: !!st.is_trial, vol: st.status === 'volunteer' } : null;
-  return { tmp, bal, lessons, st, tid, teacherName, zoom: zm[zoomKeyS(sid)] || (tid ? zm[zoomKeyT(tid)] : '') || '', sched: (sch || []).map(scheduleFromDb), joins, hw };
+  const recent = (hwRows || []).filter(r => Date.now() - new Date(r.logged_at) < 28 * 86400000);
+  const steady = recent.length >= 4 && !recent.some(r => String(r.note || '').startsWith('❌ ABSENT'));
+  return { steady, tmp, bal, lessons, st, tid, teacherName, zoom: zm[zoomKeyS(sid)] || (tid ? zm[zoomKeyT(tid)] : '') || '', sched: (sch || []).map(scheduleFromDb), joins, hw };
 };
 const stuSeenKey = () => 'stuhw_seen:' + currentUser.studentId;
 const stuRender = () => {
@@ -4853,7 +4858,7 @@ const stuRender = () => {
   const moved = Object.entries(D.tmp || {}).map(([k, o]) => [k.split('|')[1], o]).filter(([dk]) => dk >= todayDateKey()).sort();
   const alerts = moved.map(([dk, o]) => `<div class="card mb8" dir="rtl" style="border-color:var(--gold)">${o.cancel ? '🚫 حصة يوم ' + dk + ' اتلغت' : '🕒 موعد حصة يوم ' + dk + ' اتغير مؤقتًا — شوف الموعد الجديد في الجدول'}</div>`).join('');
   stuNotePopup();
-  home.innerHTML = alerts + stuHoursHTML(D) + html + (D.hw.length ? '<div class="bold mb8">📚 واجب الحصة اللي فاتت</div>' + hwCard(D.hw[0]) : '') + homeRemsHTML() + stuStickersHTML(D) + homeCoursesHTML() + homeReviewsHTML();
+  home.innerHTML = alerts + stuHoursHTML(D) + html + (D.hw.length ? '<div class="bold mb8">📚 واجب الحصة اللي فاتت</div>' + hwCard(D.hw[0]) : '') + homeRemsHTML() + stuStickersHTML(D) + stuBadgesHTML(D) + homeCoursesHTML() + homeReviewsHTML();
 
   const seen = (() => { try { return localStorage.getItem(stuSeenKey()) || ''; } catch(_) { return ''; } })();
   const onHw = document.getElementById('page-stuhw')?.classList.contains('active');
@@ -4985,61 +4990,60 @@ const navFindKey = e => {
   navMoreUpdate();
 })();
 
-// ── Admin: create accounts for every student that has none ─────────────────────
-// username = first name (plus the last-name initial when two students share a first name), password = 123
-const BULK_PW = '123';
-const bulkBase = name => String(name || '').trim().split(/\s+/)[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+// ── Admin: create accounts for every student ─────────────────────
+// username = student email, password = 123456
+const BULK_PW = '123456';
 const bulkPlan = () => {
-  const taken = new Set(allUsers.map(u => String(u.username || '').trim().toLowerCase()));
-  const has = new Set(allUsers.filter(u => u.studentId).map(u => u.studentId));
-  const todo = students.filter(s => !has.has(s.id)).slice().sort((a, b) => a.name.localeCompare(b.name));
-  const groups = {}; todo.forEach(s => { const b = bulkBase(s.name) || 'student'; groups[b] = (groups[b] || 0) + 1; });
-  return todo.map(s => {
-    const b = bulkBase(s.name) || 'student', parts = String(s.name).trim().split(/\s+/);
-    let u = b, changed = false;
-    if (groups[b] > 1 || taken.has(b)) { changed = true; const li = parts.length > 1 ? bulkBase(parts[parts.length - 1]).charAt(0) : ''; u = li ? b + '.' + li : b; }
-    const base = u; let n = 2; while (taken.has(u)) { u = base + n++; changed = true; }
-    taken.add(u);
-    return { s, username: u, changed };
+  const norm = x => String(x || '').trim().toLowerCase();
+  const owner = new Map(allUsers.map(u => [norm(u.username), u.id]));
+  const plan = [], skipped = [], used = new Set();
+  students.slice().sort((a, b) => a.name.localeCompare(b.name)).forEach(s => {
+    const acc = allUsers.find(u => u.studentId === s.id && u.role === 'student');
+    if (acc && norm(acc.username) === norm(s.email) && acc.password !== '123') return;
+    const email = norm(s.email), skip = why => skipped.push(`${s.name} — ${why}`);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return skip('مفيش إيميل صحيح');
+    if (used.has(email) || (owner.has(email) && owner.get(email) !== (acc && acc.id))) return skip('الإيميل مستخدم في حساب تاني');
+    used.add(email);
+    plan.push({ s, acc, username: email });
   });
+  return { plan, skipped };
 };
 const bulkClose = () => { const o = document.getElementById('bulk-overlay'); if (o) o.remove(); };
 const bulkOpen = async () => {
-  try { await loadAccounts(true); } catch(e) {}
+  try { await loadAccounts(true); } catch(e) { return notify('⚠️ ' + e.message, false); }
   bulkClose();
-  const plan = bulkPlan();
-  if (!plan.length) { notify('✅ Every student already has an account'); return; }
-  window.__bulkPlan = plan;
+  const { plan, skipped } = bulkPlan();
+  window.__bulk = { plan };
   const ov = document.createElement('div'); ov.id = 'bulk-overlay'; ov.className = 'overlay-base open'; ov.onclick = bulkClose;
-  ov.innerHTML = `<div class="modal-base" onclick="event.stopPropagation()" style="width:560px;max-width:96vw;max-height:88vh;display:flex;flex-direction:column">
-    <div class="f15 bold gold mb4">👥 Create accounts for all students</div>
-    <div class="f12 muted mb8">${plan.length} student${plan.length === 1 ? '' : 's'} without an account · password for everyone: <b class="mono">${BULK_PW}</b><br>Username = first name. When two students share a first name, the last-name initial is added (marked ✏️).</div>
-    <div style="overflow:auto;border:1px solid var(--border);border-radius:8px;flex:1;min-height:120px">
-      ${plan.map(p => `<div class="flex justify-between gap8" style="padding:7px 12px;border-bottom:1px solid var(--border)"><span>${_esc(p.s.name)}</span><span class="mono ${p.changed ? 'gold' : ''}">${p.changed ? '✏️ ' : ''}${_esc(p.username)}</span></div>`).join('')}
+  ov.innerHTML = `<div class="modal-base" dir="rtl" onclick="event.stopPropagation()" style="width:560px;max-width:96vw;max-height:88vh;display:flex;flex-direction:column">
+    <div class="f15 bold gold mb4">👥 إنشاء حسابات لكل الطلبة</div>
+    <div class="f12 muted mb8">اليوزر: الإيميل — الباسورد: <b class="mono">${BULK_PW}</b></div>
+    <div class="f12 mb8">➕ حساب جديد — 🔁 حساب قديم هيتغير. الحسابات اللي يوزرها الإيميل خلاص مش هتتلمس.</div>
+    <div style="overflow:auto;border:1px solid var(--border);border-radius:8px;flex:1;min-height:100px;padding:8px 12px">
+      ${plan.map(p => `<div>${p.acc ? '🔁' : '➕'} ${_esc(p.s.name)} — <span class="mono" dir="ltr">${_esc(p.username)}</span></div>`).join('') || 'مفيش حسابات جديدة'}
+      ${skipped.length ? `<div class="bold mt8">⚠️ مش هيتعملهم حساب (${skipped.length}):</div>${skipped.map(x => `<div class="red">${_esc(x)}</div>`).join('')}` : ''}
     </div>
     <div id="bulk-msg" class="f12 red mt8" style="display:none"></div>
-    <div class="flex gap8 mt8"><button class="btn-gold flex1" id="bulk-go" onclick="bulkRun()">✅ Create ${plan.length} account${plan.length === 1 ? '' : 's'} &amp; copy the list</button><button class="btn-ghost" onclick="bulkClose()">Cancel</button></div>
+    <div class="flex gap8 mt8">${plan.length ? `<button class="btn-gold flex1" id="bulk-go" onclick="bulkRun()">✅ تنفيذ (${plan.length}) ونسخ القائمة</button>` : ''}<button class="btn-ghost" onclick="bulkClose()">إغلاق</button></div>
   </div>`;
   document.body.appendChild(ov);
 };
 const bulkRun = async () => {
-  const plan = window.__bulkPlan || [], btn = document.getElementById('bulk-go'), msg = document.getElementById('bulk-msg');
-  if (!plan.length || !btn) return;
-  btn.disabled = true; btn.textContent = '⏳ Creating…'; msg.style.display = 'none';
-  const rows = plan.map(p => ({ id: 'u_' + uid(), username: p.username, password: BULK_PW, role: 'student', teacher_id: null, student_id: p.s.id, display_name: p.s.name, created_at: new Date().toISOString() }));
+  const { plan } = window.__bulk, btn = document.getElementById('bulk-go'), msg = document.getElementById('bulk-msg');
+  if (plan.some(p => p.acc) && !confirm('الباسورد الحالي للحسابات الموجودة هيتغير. متأكد؟')) return;
+  btn.disabled = true; btn.textContent = '⏳ …';
   let done = 0;
   try {
-    for (let i = 0; i < rows.length; i += 50) { await sbFetch('users', { method: 'POST', body: JSON.stringify(rows.slice(i, i + 50)) }); done = Math.min(rows.length, i + 50); }
+    const rows = plan.filter(p => !p.acc).map(p => ({ id: 'u_' + uid(), username: p.username, password: BULK_PW, role: 'student', teacher_id: null, student_id: p.s.id, display_name: p.s.name, created_at: new Date().toISOString() }));
+    for (let i = 0; i < rows.length; i += 50) { const c = rows.slice(i, i + 50); await sbFetch('users', { method: 'POST', body: JSON.stringify(c) }); done += c.length; }
+    for (const p of plan.filter(p => p.acc)) { await sbFetch(`users?id=eq.${encodeURIComponent(p.acc.id)}`, { method: 'PATCH', body: JSON.stringify({ username: p.username, password: BULK_PW }) }); done++; }
   } catch(e) {
-    msg.textContent = `Stopped after ${done} of ${rows.length}. ` + usersErr(e); msg.style.display = 'block';
-    btn.disabled = false; btn.textContent = '↻ Try again for the rest';
-    try { await loadAccounts(true); } catch(_) {}
-    window.__bulkPlan = bulkPlan();      // the ones already created drop out of the plan
+    await bulkOpen();
+    const m = document.getElementById('bulk-msg'); m.textContent = `وقف بعد ${done}. ` + usersErr(e); m.style.display = 'block';
     return;
   }
-  const list = plan.map(p => `${p.s.name}\t${p.username}\t${BULK_PW}`).join('\n');
-  try { await navigator.clipboard.writeText('Student\tUsername\tPassword\n' + list); } catch(_) {}
-  notify(`✅ ${done} student accounts created — the list was copied`);
+  try { await navigator.clipboard.writeText('Student\tUsername\tPassword\n' + plan.map(p => `${p.s.name}\t${p.username}\t${BULK_PW}`).join('\n')); } catch(_) {}
+  notify(`✅ تم ${done} حساب — القائمة اتنسخت`);
   try { logAction('Created student accounts (bulk)', `${done} accounts`); } catch(_) {}
   bulkClose(); try { await loadAccounts(true); } catch(_) {}
 };
@@ -5897,6 +5901,57 @@ let adminHoursCache = null; // admin manual hour adjustments (from audit_log), u
 
 // ── نجوم الطالب و«الطالب المثالي» ──────────────────────────────
 const STAR_PAGES = ['stuhome','mystudents','dashboard','teachers'];
+// ── شهادة الطالب المثالي (صورة PNG للمشاركة) ──
+const certMake = async (name, month) => {
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 850;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fdf6e3'; g.fillRect(0, 0, 1200, 850);
+  g.strokeStyle = '#b58e2a'; g.lineWidth = 14; g.strokeRect(30, 30, 1140, 790); g.lineWidth = 3; g.strokeRect(55, 55, 1090, 740);
+  const src = (getComputedStyle(document.documentElement).getPropertyValue('--logo-mark').match(/data:[^)"']+/) || [])[0];
+  if (src) { const im = new Image(); im.src = src; try { await im.decode(); g.drawImage(im, 535, 85, 130, 120); } catch(_) {} }
+  g.textAlign = 'center'; g.direction = 'rtl';
+  const line = (t, y, size, color) => { g.fillStyle = color; g.font = `bold ${size}px Cairo, Tahoma, sans-serif`; g.fillText(t, 600, y, 1000); };
+  line('MY Institute', 260, 40, '#1f3a5f'); line('شهادة تقدير', 355, 72, '#b58e2a');
+  line('يسعدنا منح لقب الطالب المثالي إلى', 440, 34, '#333');
+  line(name, 540, 68, '#1f3a5f'); line(`عن شهر ${month}`, 620, 34, '#333');
+  line('★★★★★', 700, 48, '#b58e2a'); line('بارك الله فيك وزادك علمًا', 765, 30, '#333');
+  const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'certificate.png'; a.click();
+};
+
+// ── طلاب محتاجين متابعة (للأدمن) ──
+const riskPaint = async () => {
+  if (!isAdmin()) return;
+  try {
+    const since = new Date(Date.now() - 60 * 86400000).toISOString(), rows = [];
+    for (let off = 0; ; off += 1000) {
+      const r = await sbFetch(`attendance_log?logged_at=gte.${since}&select=student_id,note,logged_at&order=logged_at.desc&limit=1000&offset=${off}`) || [];
+      rows.push(...r); if (r.length < 1000) break;
+    }
+    const by = {}; rows.forEach(r => (by[r.student_id] = by[r.student_id] || []).push(r));
+    const absent = r => r && String(r.note || '').startsWith('❌ ABSENT');
+    const list = students.filter(x => (x.status || 'active') === 'active').map(x => {
+      const L = by[x.id] || [];
+      const why = absent(L[0]) && absent(L[1]) ? 'غاب آخر مرتين' : L[0] && Date.now() - new Date(L[0].logged_at) > 14 * 86400000 ? 'مفيش حصة من أكتر من أسبوعين' : '';
+      return why && { x, why };
+    }).filter(Boolean);
+    const page = document.getElementById('page-dashboard');
+    page.querySelector('#risk-card')?.remove();
+    if (!list.length) return;
+    page.insertAdjacentHTML('beforeend', `<details class="card mb16" id="risk-card" dir="rtl"><summary class="bold" style="cursor:pointer">⚠️ طلاب محتاجين متابعة (${list.length})</summary>${list.map(({ x, why }) => {
+      const phone = String(x.phone || '').replace(/\D/g, '');
+      return `<div class="flex justify-between gap8 mt8"><span>${_esc(x.name)} — <span class="muted">${why}</span></span>${phone ? `<a target="_blank" rel="noopener" href="https://wa.me/${phone}?text=${encodeURIComponent(`Dear ${x.name}, we miss you at MY Institute! Shall we book your next lesson?`)}">واتساب</a>` : ''}</div>`;
+    }).join('')}</details>`);
+  } catch(_) {}
+};
+
+// ── أوسمة الطالب ودعوة صديق ──
+const stuBadgesHTML = D => {
+  const got = [10, 25, 50, 100].filter(n => D.lessons >= n).map(n => `🏅 ${n} lessons`);
+  if (D.steady) got.unshift('🔥 4 weeks without absence');
+  const invite = `https://wa.me/?text=${encodeURIComponent(`I am learning at MY Institute and I recommend it! Tell them ${currentUser.displayName} invited you.`)}`;
+  return `<div class="card mb12">${got.length ? `<div class="bold mb8">My badges</div><div class="flex gap8 flex-wrap mb12">${got.map(b => `<span class="badge badge-amber">${b}</span>`).join('')}</div>` : ''}<a class="btn-gold" target="_blank" rel="noopener" href="${invite}">🎁 Invite a friend</a></div>`;
+};
+
 const starSet = n => {
   document.getElementById('attendance-stars').value = n;
   document.querySelectorAll('#star-pick button').forEach((b,i) => b.classList.toggle('on', i < n));
@@ -5950,7 +6005,9 @@ const starBanner = async (id, preview) => {
       <div aria-hidden="true" class="star-row">★★★★★</div>
       <div>🏆 ${W.length > 1 ? 'الطلاب المثاليون' : 'الطالب المثالي'} لشهر ${monthName}${preview ? ' (معاينة)' : ''}</div>
       <div class="star-name">${W.map(w => _esc(w.name)).join(' و ')}</div>
-      <div class="muted f13">مجموع النجوم: ${W[0].sum} ⭐ — ألف مبروك</div></div>`);
+      <div class="muted f13">مجموع النجوم: ${W[0].sum} ⭐ — ألف مبروك</div>
+      ${W.map((w, i) => isAdmin() || w.name === currentUser.displayName ? `<button type="button" class="btn-gold mt8 cert-btn" data-i="${i}">📜 شهادة ${_esc(w.name)}</button>` : '').join(' ')}</div>`);
+    page.querySelectorAll('.star-banner .cert-btn').forEach(b => b.onclick = () => certMake(W[b.dataset.i].name, monthName));
   } catch(_) {}
 };
 window.starPreview = () => starBanner(document.querySelector('.page.active').id.slice(5), true);
@@ -10614,28 +10671,56 @@ const loadAccounts = async (forceRefresh=false) => {
     allUsers = (rows||[]).map(userFromDb);
   } catch(e) { el.innerHTML=`<div class="card muted" style="text-align:center;padding:40px">⚠️ ${e.message}</div>`; return; }
 
-  if (!allUsers.length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">No accounts yet.</div>'; return; }
+  accRender();
+};
 
-  el.innerHTML = allUsers.map(u=>{
-    const t = teachers.find(t=>t.id===u.teacherId);
-    const isStu = u.role==='student';
-    const roleBadge = u.role==='admin'
-      ? '<span class="badge badge-amber">Admin</span>'
-      : isStu ? '<span class="badge badge-green">Student</span>' : '<span class="badge badge-blue">Teacher</span>';
-    return `<div class="card mb12">
-      <div class="flex justify-between items-center flex-wrap gap8">
-        <div>
-          <span class="bold f14">${u.displayName}</span>
-          ${roleBadge}
-          <div class="f12 muted mt4">Username: <span class="mono">${u.username}</span>${t?' · '+t.name:''}</div>
-        </div>
-        <div class="flex gap8">
-          ${isStu?`<button class="btn-ghost" onclick="resetStudentPassword('${u.id}')">🔑 Password</button>`:u.role!=='admin'?`<button class="btn-ghost" onclick="openEditAccount('${u.id}')">✏️ Edit</button>`:''}
-          ${u.role!=='admin'?`<button class="btn-danger" onclick="deleteAccount('${u.id}','${u.displayName}')">Remove</button>`:''}
-        </div>
-      </div>
-    </div>`;
-  }).join('');
+// ── قائمتين: المعلمين والطلاب + بحث ──
+let accTab = 'teacher', accQuery = '';
+const accNorm = x => String(x || '').toLowerCase().replace(/[\u064B-\u065F]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+const accRender = () => {
+  const el = document.getElementById('accounts-list');
+  if (!document.getElementById('acc-q')) el.innerHTML = `<div class="flex gap8 mb12 flex-wrap" id="acc-tabs"></div>
+    <input id="acc-q" class="mb12" type="search" placeholder="🔍 ابحث بالاسم أو اليوزر أو الإيميل" dir="auto" oninput="accQuery=this.value;accRender()"/><div id="acc-rows"></div>`;
+  document.getElementById('acc-q').value = accQuery;
+  const count = t => allUsers.filter(u => (u.role === 'student') === (t === 'student')).length;
+  document.getElementById('acc-tabs').innerHTML = [['teacher', '👨‍🏫 المدرسين'], ['student', '🎓 الطلاب']]
+    .map(([t, l]) => `<button class="${accTab === t ? 'btn-gold' : 'btn-ghost'}" onclick="accTab='${t}';accRender()">${l} (${count(t)})</button>`).join('');
+  const q = accNorm(accQuery.trim());
+  const rows = allUsers.filter(u => (u.role === 'student') === (accTab === 'student') &&
+    accNorm([u.displayName, u.username, (students.find(x => x.id === u.studentId) || {}).email].join(' ')).includes(q));
+  document.getElementById('acc-rows').innerHTML = rows.map(u => {
+    const t = teachers.find(t => t.id === u.teacherId), admin = u.role === 'admin', stu = u.role === 'student';
+    return `<div class="card mb12"><div class="flex justify-between items-center flex-wrap gap8">
+      <div><span class="bold f14">${_esc(u.displayName)}</span> ${admin ? '<span class="badge badge-amber">Admin</span>' : ''}
+        <div class="f12 muted mt4">Username: <span class="mono">${_esc(u.username)}</span>${t ? ' · ' + _esc(t.name) : ''}</div></div>
+      ${admin ? '' : `<div class="flex gap8 flex-wrap"><button class="btn-ghost" onclick="${stu ? 'openEditStudentAccount' : 'openEditAccount'}('${u.id}')">✏️ تعديل</button>${stu ? `<button class="btn-ghost" onclick="resetStudentPassword('${u.id}')">🔑 ريست</button>` : ''}<button class="btn-danger" onclick="accRemove('${u.id}')">حذف</button></div>`}
+    </div></div>`;
+  }).join('') || '<div class="card muted" style="text-align:center;padding:30px">مفيش حسابات مطابقة</div>';
+};
+const accRemove = id => { const u = allUsers.find(x => x.id === id); if (u) deleteAccount(u.id, u.displayName); };
+const openEditStudentAccount = id => {
+  const u = allUsers.find(x => x.id === id); if (!u) return;
+  const ov = document.createElement('div'); ov.className = 'overlay-base open';
+  ov.innerHTML = `<div class="modal-base" dir="rtl" style="width:380px;max-width:94vw"><div class="bold gold mb8">✏️ تعديل حساب الطالب</div>
+    <label class="label">الاسم</label><input id="es-name" class="mb8"/>
+    <label class="label">اليوزر</label><input id="es-user" class="mb8" dir="ltr"/>
+    <label class="label">باسورد جديد (سيبه فاضي لو مش هتغيره)</label><input id="es-pw" class="mb8" dir="ltr" autocomplete="new-password"/>
+    <div id="es-err" class="red f12 mb8"></div>
+    <div class="flex gap8"><button class="btn-gold flex1" id="es-save">💾 حفظ</button><button class="btn-ghost" id="es-x">إلغاء</button></div></div>`;
+  document.body.appendChild(ov);
+  const el = i => document.getElementById(i), fail = m => { el('es-err').textContent = m; };
+  el('es-name').value = u.displayName; el('es-user').value = u.username;
+  el('es-x').onclick = () => ov.remove();
+  el('es-save').onclick = async () => {
+    const display_name = el('es-name').value.trim(), username = el('es-user').value.trim(), password = el('es-pw').value.trim();
+    if (!display_name || !username) return fail('اكتب الاسم واليوزر');
+    if (password && password.length < 6) return fail('الباسورد 6 حروف على الأقل');
+    if (allUsers.some(x => x.id !== id && x.username.toLowerCase() === username.toLowerCase())) return fail('اليوزر ده مستخدم');
+    try {
+      await sbFetch(`users?id=eq.${encodeURIComponent(id)}`, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify({ display_name, username, ...(password ? { password } : {}) }) });
+      ov.remove(); notify('✅ اتحفظ'); logAction('Updated account', display_name); await loadAccounts(true);
+    } catch(e) { fail(e.message); }
+  };
 };
 
 const openNewAccount = () => {
@@ -10768,15 +10853,60 @@ const saveStudentAccount = async () => {
   } catch(e) { fail(usersErr(e)); }
 };
 const resetStudentPassword = async id => {
-  const u = allUsers.find(x=>x.id===id); if (!u) return;
-  const pw = prompt(`New password for ${u.displayName}:`, _pw());
-  if (!pw || pw.trim().length < 3) return;
+  const u = allUsers.find(x=>x.id===id); if (!u || !confirm(`Reset password for ${u.displayName}?`)) return;
+  const pw = 'MY-' + Array.from(crypto.getRandomValues(new Uint32Array(6)), n => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31]).join('');
   try {
-    await sbFetch(`users?id=eq.${id}`, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify({ password: pw.trim() }) });
-    try { await navigator.clipboard.writeText(`Username: ${u.username}\nPassword: ${pw.trim()}`); } catch(_) {}
-    notify('✅ Password updated — login details copied');
-    logAction('Reset student password', u.displayName);
-  } catch(e) { notify('⚠️ ' + e.message, false); }
+    await sbFetch(`users?id=eq.${encodeURIComponent(id)}`, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify({ password: pw }) });
+  } catch(e) { return notify('⚠️ ' + e.message, false); }
+  u.password = pw;
+  logAction('Reset student password', u.displayName);
+  const email = String((students.find(x=>x.id===u.studentId) || {}).email || (u.username.includes('@') ? u.username : '')).trim();
+  const body = `Dear ${u.displayName},\n\nYour password has been reset.\nUsername: ${u.username}\nNew password: ${pw}\n\nPlease change it after you log in.\n\n${INSTITUTE_NAME}`;
+  const q = `subject=${encodeURIComponent('Your new password')}&body=${encodeURIComponent(body)}`;
+  try { await navigator.clipboard.writeText(body); } catch(_) {}
+  const ov = document.createElement('div'); ov.className = 'overlay-base open';
+  ov.innerHTML = `<div class="modal-base" dir="rtl" style="max-width:96vw"><div class="bold mb8">✅ الباسورد الجديد: <span class="mono" dir="ltr">${pw}</span></div>
+    <div class="f12 muted mb12">${email ? 'دوس على زرار الإرسال وبعدين Send في الإيميل.' : 'الطالب ملوش إيميل — الرسالة اتنسخت، ابعتها بأي طريقة.'}</div>
+    <div class="flex gap8 flex-wrap">${email ? `<a class="btn-gold" href="mailto:${encodeURIComponent(email)}?${q}">📧 إرسال بالإيميل</a><a class="btn-ghost" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&${q.replace('subject=','su=')}">Gmail</a>` : ''}<button class="btn-ghost">إغلاق</button></div></div>`;
+  ov.querySelector('button').onclick = () => ov.remove();
+  document.body.appendChild(ov);
+};
+
+// ── تغيير الباسورد (إجباري لو لسه الباسورد الموحد أو المؤقت) ──
+const pwIsTemp = p => p === '123' || p === '123456' || String(p).startsWith('MY-');
+const openChangePw = forced => {
+  if (document.getElementById('pw-overlay')) return;
+  const ov = document.createElement('div'); ov.id = 'pw-overlay'; ov.className = 'overlay-base open'; ov.style.zIndex = 10001;
+  ov.innerHTML = `<div class="modal-base" style="width:360px;max-width:94vw"><div class="bold mb8">🔑 ${forced ? 'Please choose a new password' : 'Change password'}</div>
+    ${forced ? '' : '<input type="password" id="pw-old" class="mb8" placeholder="Current password" autocomplete="current-password"/>'}
+    <input type="password" id="pw-new" class="mb8" placeholder="New password (6+ characters)" autocomplete="new-password"/>
+    <input type="password" id="pw-rep" class="mb8" placeholder="Repeat new password" autocomplete="new-password"/>
+    <div id="pw-err" class="red f12 mb8"></div>
+    <div class="flex gap8"><button class="btn-gold flex1" id="pw-save">Save</button><button class="btn-ghost" id="pw-x">${forced ? 'Log Out' : 'Cancel'}</button></div></div>`;
+  document.body.appendChild(ov);
+  const el = i => document.getElementById(i), fail = m => { el('pw-err').textContent = m; };
+  el('pw-x').onclick = () => { ov.remove(); if (forced) doLogout(); };
+  el('pw-save').onclick = async () => {
+    const pw = el('pw-new').value;
+    if (pw.length < 6 || pwIsTemp(pw)) return fail('Choose a different password, 6 characters or more.');
+    if (pw !== el('pw-rep').value) return fail('The two passwords do not match.');
+    const q = `users?id=eq.${encodeURIComponent(currentUser.id)}`;
+    try {
+      if (!forced) {
+        const r = await sbFetch(q + '&select=password');
+        if (!r || !r[0] || r[0].password !== el('pw-old').value) return fail('Current password is wrong.');
+      }
+      await sbFetch(q, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify({ password: pw }) });
+      ov.remove(); notify('✅ Password changed');
+    } catch(e) { fail(e.message); }
+  };
+};
+const pwCheck = async () => {
+  if (!isStudentRole()) return;
+  try {
+    const r = await sbFetch(`users?id=eq.${encodeURIComponent(currentUser.id)}&select=password`);
+    if (r && r[0] && pwIsTemp(r[0].password)) openChangePw(true);
+  } catch(_) {}
 };
 
 // Student view: only THEIR reports, and only those the admin has approved
