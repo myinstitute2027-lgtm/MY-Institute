@@ -244,6 +244,13 @@ button.ie-star.on{color:var(--gold)}
 .star-banner{text-align:center;border:2px solid var(--gold)}
 .star-row{color:var(--gold);font-size:22px;letter-spacing:6px}
 .star-name{color:var(--gold);font-size:28px;font-weight:700;margin:6px 0}
+.sheet{position:relative;margin:30px 4px;padding:30px 18px 14px;color:#2b2a33;border-radius:3px;box-shadow:0 8px 18px rgba(0,0,0,.28);transform:rotate(-.6deg)}
+.sheet.yellow{background:#fff3a8}.sheet.pink{background:#ffd3df;transform:rotate(.7deg)}.sheet.blue{background:#cfe8ff}
+.sheet .pin{position:absolute;top:-11px;left:calc(50% - 11px);width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9a9a,#c62828 65%);box-shadow:2px 5px 5px rgba(0,0,0,.35)}
+.sheet h3{text-align:center;margin:0 0 8px;font-size:20px}
+.sheet-item{padding:10px 0;border-top:1px dashed rgba(0,0,0,.25);line-height:1.8;overflow-wrap:anywhere}
+.sheet a{color:#0b4f9c;font-weight:700;display:block}
+.sheet img{display:block;width:100%;max-width:360px;border-radius:6px;margin-top:6px}
 .hw-q{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px}
 .hw-opt-row{display:flex;gap:6px;align-items:center;margin-top:6px}
 .hw-opt-row .hw-letter{width:22px;text-align:center;color:var(--gold);font-weight:700;flex-shrink:0}
@@ -1122,6 +1129,7 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
     <div class="flex gap8 mb16 flex-wrap">
       <button class="btn-gold" id="ptab-courses" onclick="portalTab('courses')">🎓 Courses</button>
       <button class="btn-ghost" id="ptab-rems" onclick="portalTab('rems')">🔔 Reminders</button>
+      <button class="btn-ghost" id="ptab-reviews" onclick="portalTab('reviews')">💬 آراء الطلبة</button>
       <button class="btn-ghost" id="ptab-photos" onclick="portalTab('photos')">🖼️ Photos</button>
       <button class="btn-ghost" id="ptab-cfg" onclick="portalTab('cfg')">💬 Support</button>
     </div>
@@ -1300,11 +1308,14 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
       <input id="edit-sess-subject" placeholder="e.g. Quran, Arabic, Math..."/>
     </div>
     <div id="edit-conflict-alert" style="display:none;padding:8px 12px;background:var(--red-bg);border:1px solid var(--red-border);border-radius:6px;color:var(--red);font-size:12px;margin-bottom:10px"></div>
-    <div class="flex gap8 mt8">
-      <button class="btn-gold flex1" onclick="saveEditSess()">💾 Save</button>
-      <button class="btn-ghost" style="border-color:var(--gold);color:var(--gold)" onclick="sremFromEditSess()">🔔</button>
-      <button class="btn-danger" onclick="removeEditSessDay()">🗑 Remove Day</button>
-      <button class="btn-ghost" onclick="closeEditSess()">Cancel</button>
+    <div class="flex gap8 mt8 flex-wrap" dir="rtl">
+      <button class="btn-gold flex1" onclick="tmpSave(false)">🕒 تغيير اليوم فقط</button>
+      <button class="btn-gold flex1" onclick="saveEditSess()">💾 تغيير دائم</button>
+      <button class="btn-ghost flex1" onclick="tmpSave(true)">🚫 كنسلة حصة اليوم ده</button>
+      <button class="btn-danger flex1" onclick="removeEditSessDay()">🗑 حذف الموعد</button>
+      <button class="btn-ghost flex1" id="tmp-undo" onclick="tmpUndo()">↩️ رجوع للموعد الأصلي</button>
+      <button class="btn-ghost" onclick="sremFromEditSess()">🔔</button>
+      <button class="btn-ghost" onclick="closeEditSess()">إغلاق</button>
     </div>
   </div>
 </div>
@@ -4707,14 +4718,16 @@ const stuCairoInstant = (dk, hhmm) => {
   t = wall - stuZoneOff('Africa/Cairo', t) * 60000;
   return t;
 };
-const stuOccurrences = (sched, daysAhead) => {
+const stuOccurrences = (sched, daysAhead, tmp = {}) => {
   const out = [], [y, m, d] = todayDateKey().split('-').map(Number);
   for (let i = 0; i < daysAhead; i++) {
     const dt = new Date(Date.UTC(y, m - 1, d + i)), dk = dt.toISOString().slice(0, 10), wd = STU_DAYS[dt.getUTCDay()];
     sched.forEach(pk => (pk.days || []).forEach(x => {
       if (x.day !== wd || !x.start) return;
-      const st = stuCairoInstant(dk, x.start);
-      out.push({ dk, start: st, end: st + (x.dur || 60) * 60000, cairoStart: x.start, subject: pk.subject || '' });
+      const o = tmp[currentUser.studentId + '|' + dk];
+      if (o && o.cancel) return;
+      const at = (o && o.start) || x.start, dur = (o && o.dur) || x.dur || 60, st = stuCairoInstant(dk, at);
+      out.push({ dk, start: st, end: st + dur * 60000, cairoStart: at, changed: !!o, subject: pk.subject || '' });
     }));
   }
   return out.sort((a, b) => a.start - b.start);
@@ -4729,6 +4742,7 @@ const stuLoad = async () => {
     sbFetch(`settings?key=like.${stuEnc('arr:' + dk + '|join|')}*${stuEnc('|student|' + sid)}&select=key,value`),
     sbFetch(`attendance_log?student_id=eq.${stuEnc(sid)}&select=note&limit=1000`)
   ]);
+  const tmp = await tmpFetch(`tmp:${sid}|`);
   const st = (sr && sr[0]) || null, tid = st ? st.teacher_id : null;
   let teacherName = '';
   if (tid) { const tr = await sbFetch(`teachers?id=eq.${stuEnc(tid)}&select=id,name`); teacherName = (tr && tr[0]) ? tr[0].name : ''; }
@@ -4737,11 +4751,11 @@ const stuLoad = async () => {
   const zm = {}; zr.forEach(r => { zm[r.key] = String(r.value || ''); });
   const joins = {}; (jr || []).forEach(r => { try { const v = JSON.parse(r.value); if (v.id === sid) joins[r.key.split('|')[2]] = v.at; } catch(_) {} });
   const hw = (hwRows || []).filter(r => !(r.note || '').startsWith('❌ ABSENT'))
-    .map(r => ({ id: r.id, at: r.logged_at, teacher: r.teacher_name || '', text: (parseAttNote(r.note).homework || '').trim() })).filter(x => x.text);
+    .map(r => ({ id: r.id, at: r.logged_at, teacher: r.teacher_name || '', text: (pn => [(pn.homework || '').trim(), pn.sib && pn.sib.hw ? `${pn.sib.n2}:\n${pn.sib.hw}` : '', ...pn.imgs.filter(a => !a.u.includes('/storage/v1/')).map(a => `${a.l} ${a.u}`.trim())].filter(Boolean).join('\n\n'))(parseAttNote(r.note)) })).filter(x => x.text);
   const lessons = (lrows || []).filter(r => !String(r.note || '').startsWith('❌ ABSENT')).length;
   const bought = parseFloat(st && st.hours_bought) || 0, used = parseFloat(st && st.hours_used) || 0;
   const bal = st ? { bought, used, rem: Math.round((bought - used) * 100) / 100, trial: !!st.is_trial, vol: st.status === 'volunteer' } : null;
-  return { bal, lessons, st, tid, teacherName, zoom: zm[zoomKeyS(sid)] || (tid ? zm[zoomKeyT(tid)] : '') || '', sched: (sch || []).map(scheduleFromDb), joins, hw };
+  return { tmp, bal, lessons, st, tid, teacherName, zoom: zm[zoomKeyS(sid)] || (tid ? zm[zoomKeyT(tid)] : '') || '', sched: (sch || []).map(scheduleFromDb), joins, hw };
 };
 const stuSeenKey = () => 'stuhw_seen:' + currentUser.studentId;
 const stuRender = () => {
@@ -4754,7 +4768,7 @@ const stuRender = () => {
   const now = Date.now(), tomorrow = now + 86400000;
   const dayLabel = ms => ld(ms) === ld(now) ? 'Today' : ld(ms) === ld(tomorrow) ? 'Tomorrow' : fD(ms);
   const paused = D.st && !['active', 'volunteer'].includes(D.st.status || 'active');
-  const occ = stuOccurrences(D.sched, 8).filter(o => o.end > now);
+  const occ = stuOccurrences(D.sched, 8, D.tmp).filter(o => o.end > now);
   let html = '';
   if (paused) {
     html = '<div class="card muted" style="text-align:center;padding:30px">⏸️ Your lessons are currently on hold. Please contact the institute to resume.</div>';
@@ -4780,14 +4794,16 @@ const stuRender = () => {
       ${occ.slice(0, 10).map(o => `<div class="flex justify-between flex-wrap gap8" style="padding:8px 0;border-top:1px solid var(--border)"><span>${dayLabel(o.start)}</span><span class="bold">${fT(o.start)} – ${fT(o.end)}</span></div>`).join('')}
     </div>`;
   }
-  home.innerHTML = stuRemNoticeHTML() + stuHoursHTML(D) + html + stuStickersHTML(D);
+  if (!PORTAL.loaded && !PORTAL.busy) portalLoad().then(stuRender).catch(() => {});
+  const moved = Object.entries(D.tmp || {}).map(([k, o]) => [k.split('|')[1], o]).filter(([dk]) => dk >= todayDateKey()).sort();
+  const alerts = moved.map(([dk, o]) => `<div class="card mb8" dir="rtl" style="border-color:var(--gold)">${o.cancel ? '🚫 حصة يوم ' + dk + ' اتلغت' : '🕒 موعد حصة يوم ' + dk + ' اتغير مؤقتًا — شوف الموعد الجديد في الجدول'}</div>`).join('');
+  home.innerHTML = alerts + stuHoursHTML(D) + html + (D.hw.length ? '<div class="bold mb8">📚 واجب الحصة اللي فاتت</div>' + hwCard(D.hw[0]) : '') + homeRemsHTML() + stuStickersHTML(D) + homeCoursesHTML() + homeReviewsHTML();
 
   const seen = (() => { try { return localStorage.getItem(stuSeenKey()) || ''; } catch(_) { return ''; } })();
   const onHw = document.getElementById('page-stuhw')?.classList.contains('active');
   const fresh = D.hw.filter(x => x.at > seen).length;
-  hwEl.innerHTML = D.hw.length ? D.hw.map(h => `<div class="card mb12"${h.at > seen ? ' style="border:1px solid var(--gold)"' : ''}>
-      <div class="flex justify-between items-center flex-wrap gap8 mb8"><span class="muted f12">${new Intl.DateTimeFormat('en-GB', { weekday:'short', day:'numeric', month:'short', hour:'numeric', minute:'2-digit', hour12:true }).format(new Date(h.at))}${h.teacher ? ' · 👨‍🏫 ' + _esc(h.teacher) : ''}</span>${h.at > seen ? '<span class="badge badge-amber">NEW</span>' : ''}</div>
-      <div style="white-space:pre-wrap;line-height:1.7">${stuLinkify(h.text)}</div></div>`).join('')
+  const histOpen = hwEl.querySelector('details')?.open;
+  hwEl.innerHTML = D.hw.length ? hwCard(D.hw[0]) + (D.hw.length > 1 ? `<details${histOpen ? ' open' : ''}><summary class="bold mb12" style="cursor:pointer">🗂️ الهستوري — الواجبات السابقة (${D.hw.length - 1})</summary>${D.hw.slice(1).map(hwCard).join('')}</details>` : '')
     : '<div class="card muted" style="text-align:center;padding:40px">No homework yet. It will appear here as soon as your teacher sends it.</div>';
   const nb = document.getElementById('nav-stuhw'); if (nb) nb.textContent = '📚 Homework' + (!onHw && fresh ? ` (${fresh})` : '');
   if (onHw && D.hw.length) { try { localStorage.setItem(stuSeenKey(), D.hw[0].at); } catch(_) {} }
@@ -5233,17 +5249,17 @@ const stuStickersHTML = D => {
 const PORTAL = { courses: [], rems: [], photos: [], cfg: {}, loaded: false, at: 0, busy: null, tab: 'courses' };
 const portalUrl = u => { u = String(u || '').trim(); return /^https?:\/\//i.test(u) ? u : ''; };
 const portalParse = rows => {
-  const c = [], r = [], p = [];
+  const c = [], r = [], p = [], v2 = [];
   (rows || []).forEach(x => {
     if (x.key === 'portal:cfg') { try { PORTAL.cfg = JSON.parse(x.value) || {}; } catch(_) {} return; }
     let v; try { v = JSON.parse(x.value); } catch(_) { return; }
     if (!v || !v.id) return;
-    if (x.key.startsWith('portal:course:')) c.push(v); else if (x.key.startsWith('portal:rem:')) r.push(v); else if (x.key.startsWith('portal:photo:')) p.push(v);
+    if (x.key.startsWith('portal:review:')) v2.push(v); else if (x.key.startsWith('portal:course:')) c.push(v); else if (x.key.startsWith('portal:rem:')) r.push(v); else if (x.key.startsWith('portal:photo:')) p.push(v);
   });
   c.sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || String(a.title).localeCompare(String(b.title)));
   r.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.at || '').localeCompare(String(a.at || '')));
   p.sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
-  PORTAL.courses = c; PORTAL.rems = r; PORTAL.photos = p;
+  PORTAL.courses = c; PORTAL.rems = r; PORTAL.photos = p; PORTAL.reviews = v2.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 };
 const portalLoad = async force => {
   if (!force && PORTAL.loaded && Date.now() - PORTAL.at < 60000) return;
@@ -5259,7 +5275,50 @@ const portalSave = async (kind, obj) => {
   await portalLoad(true);
 };
 const portalDelete = async (kind, id) => { await sbFetch(`settings?key=eq.${encodeURIComponent(`portal:${kind}:${id}`)}`, { method:'DELETE' }); await portalLoad(true); };
-const portalList = kind => kind === 'course' ? PORTAL.courses : kind === 'rem' ? PORTAL.rems : PORTAL.photos;
+const portalList = kind => kind === 'course' ? PORTAL.courses : kind === 'rem' ? PORTAL.rems : kind === 'review' ? (PORTAL.reviews || []) : PORTAL.photos;
+
+const portalReviewsHTML = () => `<div class="card mb16" dir="rtl" style="max-width:600px">
+  <input id="rv-name" class="mb8" placeholder="اسم الطالب (اختياري)"/>
+  <textarea id="rv-text" class="mb8" placeholder="رأي الطالب أو تعليق على الفيديو / الصورة"></textarea>
+  <input id="rv-url" class="mb8" dir="ltr" placeholder="لينك يوتيوب أو صورة https://..."/>
+  <label class="f12 muted">أو ارفع صورة <input type="file" id="rv-file" accept="image/*"/></label>
+  <button class="btn-gold mt8" onclick="reviewAdd(this)">➕ إضافة</button></div>
+  ${(PORTAL.reviews || []).map(r => `<div class="card mb8 flex justify-between items-center gap8" dir="rtl"><span>${_esc([r.name, r.text, r.url].filter(Boolean).join(' — '))}</span><button class="btn-ghost" onclick="portalDel('review','${r.id}')">🗑️ حذف</button></div>`).join('')}`;
+const reviewAdd = async btn => {
+  const val = i => document.getElementById(i).value.trim(), file = document.getElementById('rv-file').files[0];
+  let url = portalUrl(val('rv-url'));
+  if (val('rv-url') && !url) return notify('⚠️ اللينك لازم يبدأ بـ https://', false);
+  if (!val('rv-text') && !url && !file) return notify('⚠️ اكتب رأي أو ضيف لينك أو صورة', false);
+  btn.disabled = true;
+  try {
+    let img = false;
+    if (file) { url = await portalUpload(await portalShrink(file, 1200, .82)); img = true; }
+    await portalSave('review', { id: uid(), name: val('rv-name'), text: val('rv-text'), url, img, at: new Date().toISOString() });
+    portalTab('reviews'); notify('✅ اتضاف');
+  } catch(e) { btn.disabled = false; notify('⚠️ ' + e.message, false); }
+};
+
+// ── أوراق الصفحة الرئيسية للطالب ──
+const pinSheet = (color, title, body) => `<section class="sheet ${color}" dir="rtl"><span class="pin" aria-hidden="true"></span><h3>${title}</h3>${body}</section>`;
+const ytId = u => (String(u).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/) || [])[1];
+const sheetLink = (u, label) => portalUrl(u) ? `<a href="${_esc(u)}" target="_blank" rel="noopener">${label}</a>` : '';
+const homeRemsHTML = () => {
+  const L = stuRemVisible();
+  return L.length ? pinSheet('blue', '🔔 تذكيرات', L.map(r => `<div class="sheet-item"><b>${_esc(r.title)}</b><div>${r.text ? stuLinkify(r.text) : ''}</div>${sheetLink(r.url, _esc(r.urlLabel || 'فتح'))}</div>`).join('')) : '';
+};
+const homeCoursesHTML = () => {
+  const L = PORTAL.courses.filter(c => c.active !== false);
+  return L.length ? pinSheet('yellow', 'الكورسات المتاحة', L.map(c => `<div class="sheet-item"><b>🎓 ${_esc(c.title)}</b><div>${_esc([c.level, c.meta].filter(Boolean).join(' — '))}</div><div>${_esc(c.desc || '')}</div>${sheetLink(c.url, 'افتح الكورس')}</div>`).join('')) : '';
+};
+const homeReviewsHTML = () => {
+  const L = PORTAL.reviews || [];
+  return L.length ? pinSheet('pink', 'آراء الطلبة', L.map(r => {
+    const u = portalUrl(r.url), y = ytId(u), isImg = r.img || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(u);
+    const media = y ? sheetLink(u, `<img src="https://img.youtube.com/vi/${y}/hqdefault.jpg" alt="فيديو"/>▶ شاهد الفيديو`) : u && isImg ? sheetLink(u, `<img src="${_esc(u)}" alt=""/>`) : sheetLink(u, 'فتح اللينك');
+    return `<div class="sheet-item">${r.text ? `<div>“${_esc(r.text)}”</div>` : ''}${r.name ? `<b>${_esc(r.name)}</b>` : ''}${media}</div>`;
+  }).join('')) : '';
+};
+const hwCard = h => `<div class="card mb12" dir="auto"><div class="muted f12 mb8">${new Date(h.at).toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' })}${h.teacher ? ' — ' + _esc(h.teacher) : ''}</div><div style="white-space:pre-wrap;line-height:1.8;overflow-wrap:anywhere">${stuLinkify(h.text)}</div></div>`;
 
 // ── image helpers (shrink in the browser, upload to Supabase Storage) ──
 const portalShrink = (file, max, q) => new Promise((res, rej) => {
@@ -5296,9 +5355,9 @@ const portalUpload = async blob => {
 const portalAdminOpen = async () => { try { await portalLoad(true); } catch(e) { notify('⚠️ ' + e.message, false); } portalTab(PORTAL.tab || 'courses'); };
 const portalTab = t => {
   PORTAL.tab = t;
-  ['courses', 'rems', 'photos', 'cfg'].forEach(k => { const b = document.getElementById('ptab-' + k); if (b) b.className = k === t ? 'btn-gold' : 'btn-ghost'; });
+  ['courses', 'rems', 'reviews', 'photos', 'cfg'].forEach(k => { const b = document.getElementById('ptab-' + k); if (b) b.className = k === t ? 'btn-gold' : 'btn-ghost'; });
   const el = document.getElementById('portal-body'); if (!el) return;
-  el.innerHTML = t === 'courses' ? portalCoursesHTML() : t === 'rems' ? portalRemsHTML() : t === 'cfg' ? portalCfgHTML() : portalPhotosHTML();
+  el.innerHTML = t === 'courses' ? portalCoursesHTML() : t === 'rems' ? portalRemsHTML() : t === 'cfg' ? portalCfgHTML() : t === 'reviews' ? portalReviewsHTML() : portalPhotosHTML();
 };
 const portalThumb = u => portalUrl(u) ? `<img src="${_esc(u)}" alt="" onerror="this.style.visibility='hidden'"/>` : '<div style="width:74px;height:46px;border-radius:8px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:22px">🎓</div>';
 const portalBtns = (kind, id, active) => `<div class="flex gap8 flex-wrap"><button class="btn-ghost" onclick="portalForm('${kind}','${id}')">✏️ Edit</button><button class="btn-ghost" onclick="portalToggle('${kind}','${id}')">${active === false ? '👁️ Show' : '🙈 Hide'}</button><button class="btn-danger" onclick="portalDel('${kind}','${id}')">🗑️</button></div>`;
@@ -7021,6 +7080,7 @@ const renderMyStudents = async () => {
 const renderMySchedule = () => {
   const el = document.getElementById('myschedule-list');
   if (!el || !currentUser) return;
+  tmpRefresh();
   renderLiveBanner();
   if (sremCache === null && !sremLoading) loadSchedReminders();
   const myStudents = students.filter(s=>s.teacherId===currentUser.teacherId && isActiveStudent(s));
@@ -7037,13 +7097,13 @@ const renderMySchedule = () => {
     const isToday = day === todayDay;
     const sessHtml = daySess
       .map(({stu,pkg},ri)=>{
-        const d = pkg.days.find(d=>d.day===day);
-        const li = liveInfo(day, d.start, d.dur, stu.id);
+        const o = tmpFor(stu.id, day), base = pkg.days.find(d=>d.day===day), d = o && o.start ? { ...base, start:o.start, dur:o.dur } : base;
+        const li = o && o.cancel ? null : liveInfo(day, d.start, d.dur, stu.id);
         const tone = rowTone(ri);
         return `<div class="${li?'live-row':''}" style="display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:6px;border-radius:10px;background:${tone.bg};border:1px solid ${tone.border};border-inline-start:4px solid ${tone.accent};box-shadow:0 1px 2px rgba(0,0,0,.25);flex-wrap:wrap">
           ${liveBadge(li)}
           <span class="mono f13" style="min-width:130px;color:${tone.text}">${fmtSess(d.start,d.dur)}</span>
-          <span class="badge badge-blue">${stu.name}</span>
+          <span class="badge badge-blue">${stu.name}</span>${o ? `<span class="badge badge-amber">${o.cancel ? '🚫 متكنسلة' : '🕒 موعد مؤقت'} ${nextDk(day).slice(5)}</span>` : ''}
           ${pkg.subject?`<span class="badge badge-amber f12">${pkg.subject}</span>`:''}
           ${(!isVolunteer(stu) && ((stu.hoursBought||0)-(stu.hoursUsed||0))<=0)?`<span class="badge badge-red f12">⛔ No hours</span>`:''}
         </div>`;
@@ -7415,6 +7475,45 @@ const previewEditEnd = () => {
   }
 };
 
+// ── تعديل مؤقت لحصة يوم واحد: settings  tmp:<studentId>|YYYY-MM-DD ──
+let TMP = {}, tmpAt = 0;
+const nextDk = day => {
+  const [y, m, d] = todayDateKey().split('-').map(Number);
+  for (let i = 0; i < 7; i++) { const t = new Date(Date.UTC(y, m - 1, d + i)); if (STU_DAYS[t.getUTCDay()] === day) return t.toISOString().slice(0, 10); }
+};
+const tmpFetch = async prefix => {
+  const out = {};
+  (await sbFetch(`settings?key=like.${encodeURIComponent(prefix)}*&select=key,value&limit=2000`) || []).forEach(r => { try { out[r.key.slice(4)] = JSON.parse(r.value); } catch(_) {} });
+  return out;
+};
+const tmpRefresh = () => {
+  if (Date.now() - tmpAt < 60000) return;
+  tmpAt = Date.now();
+  tmpFetch('tmp:').then(t => { TMP = t; renderSchedule(); renderMySchedule(); }).catch(() => {});
+};
+const tmpFor = (sid, day) => TMP[sid + '|' + nextDk(day)];
+const tmpKey = () => { const sid = document.getElementById('edit-sess-pkg-sid').value; return sid + '|' + nextDk(document.getElementById('edit-sess-day').value); };
+const tmpDrop = async key => { await sbFetch(`settings?key=eq.${encodeURIComponent('tmp:' + key)}`, { method:'DELETE' }); delete TMP[key]; };
+const tmpSave = async cancel => {
+  const key = tmpKey(), [sid, dk] = key.split('|'), day = document.getElementById('edit-sess-day').value;
+  const start = document.getElementById('edit-sess-start').value, dur = parseInt(document.getElementById('edit-sess-dur').value) || 60;
+  if (!cancel && !start) return notify('Set start time', false);
+  if (cancel && !confirm(`كنسلة حصة يوم ${dk}؟`)) return;
+  const clash = cancel ? [] : getConflicts(sid, [{ day, start, dur }]);
+  if (clash.length && !confirm('⚠️ Conflict:\n' + clash.join('\n') + '\n\nSave anyway?')) return;
+  const v = cancel ? { cancel: true } : { start, dur };
+  try {
+    await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key: 'tmp:' + key, value: JSON.stringify(v) }]) });
+    TMP[key] = v; closeEditSess(); renderSchedule();
+    notify(cancel ? `✅ اتكنسلت حصة ${dk}` : `✅ اتغير موعد ${dk} فقط`);
+    logAction(cancel ? 'Cancelled one session' : 'Temporary time change', `${students.find(s => s.id === sid)?.name || sid}: ${dk} ${cancel ? '' : start}`);
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+const tmpUndo = async () => {
+  try { await tmpDrop(tmpKey()); closeEditSess(); renderSchedule(); notify('✅ رجع الموعد الأصلي'); }
+  catch(e) { notify('⚠️ ' + e.message, false); }
+};
+
 const openEditSess = (sid, day) => {
   const pkg = schedules.find(p=>p.studentId===sid);
   if (!pkg) return;
@@ -7423,9 +7522,11 @@ const openEditSess = (sid, day) => {
   const stu = students.find(s=>s.id===sid);
   document.getElementById('edit-sess-pkg-sid').value = sid;
   document.getElementById('edit-sess-day').value = day;
-  document.getElementById('edit-sess-label').textContent = `${day} · ${stu?.name||''}`;
-  document.getElementById('edit-sess-start').value = d.start;
-  document.getElementById('edit-sess-dur').value = d.dur||60;
+  const o = tmpFor(sid, day);
+  document.getElementById('edit-sess-label').textContent = `${day} ${nextDk(day)} · ${stu?.name||''}`;
+  document.getElementById('tmp-undo').style.display = o ? '' : 'none';
+  document.getElementById('edit-sess-start').value = (o && o.start) || d.start;
+  document.getElementById('edit-sess-dur').value = (o && o.dur) || d.dur||60;
   document.getElementById('edit-sess-subject').value = pkg.subject||'';
   document.getElementById('edit-conflict-alert').style.display='none';
   previewEditEnd();
@@ -7447,6 +7548,7 @@ const saveEditSess = () => {
     ...p, subject,
     days: p.days.map(d=>d.day!==day?d:{...d,start,dur})
   });
+  if (tmpFor(sid, day)) tmpDrop(sid + '|' + nextDk(day)).then(renderSchedule).catch(() => notify('⚠️ التعديل المؤقت لسه موجود', false));
   persistSchedules(); notify('Session updated ✓'); closeEditSess(); renderSchedule();
   const stu = students.find(s=>s.id===sid);
   logAction('Edited session', `${stu?.name||sid}: ${day} ${start}`);
@@ -8122,6 +8224,7 @@ const renderConflictBanner = () => {
 };
 
 const renderWeekGrid = () => {
+  tmpRefresh();
   const now = new Date();
   const todayDay = DAYS[[1,2,3,4,5,6,0][now.getDay()]];
 
@@ -8150,13 +8253,14 @@ const renderWeekGrid = () => {
       });
     });
 
-    const chips = daySessions.map(({pkg,d,stu,teacher},rowIdx) => {
+    const chips = daySessions.map(({pkg,d:base,stu,teacher},rowIdx) => {
+      const o = tmpFor(pkg.studentId, day), d = o && o.start ? { ...base, start:o.start, dur:o.dur } : base;
       const c = rowTone(rowIdx);
       const isConflict = conflictSids.has(pkg.studentId);
       const endStr = minsToTime(timeToMins(d.start)+(d.dur||60));
       const remaining = stu ? (isVolunteer(stu)?null:(stu.hoursBought||0)-(stu.hoursUsed||0)) : null;
       const isZero = remaining !== null && remaining <= 0;
-      const li = liveInfo(day, d.start, d.dur, pkg.studentId);
+      const li = o && o.cancel ? null : liveInfo(day, d.start, d.dur, pkg.studentId);
       return `<div class="session-chip${li?' live-now':''}" style="background:${isZero?'var(--red-bg)':c.bg};border-color:${isConflict?'var(--red)':isZero?'var(--red)':c.border};border-inline-start-color:${isConflict||isZero?'var(--red)':c.accent};color:${isZero?'var(--red)':c.text};${isConflict?'box-shadow:0 0 0 1px var(--red)':isZero?'box-shadow:0 0 0 1px var(--red)':''}"
         data-rem-sid="${pkg.studentId}" data-rem-day="${day}"
         onclick="openEditSess('${pkg.studentId}','${day}')">
@@ -8164,6 +8268,7 @@ const renderWeekGrid = () => {
         ${li?`<div style="margin-bottom:5px">${liveBadge(li)}</div>`:''}
         ${isConflict?'<div style="font-size:10px;color:var(--red);font-weight:700;margin-bottom:3px">⚠️ CONFLICT</div>':''}
         ${isZero?'<div style="font-size:10px;color:var(--red);font-weight:700;margin-bottom:3px">⛔ No hours left</div>':''}
+        ${o ? `<div style="font-size:10px;font-weight:700;color:var(--gold)">${o.cancel ? '🚫 متكنسلة' : '🕒 موعد مؤقت'} ${nextDk(day).slice(5)}</div>` : ''}
         <div class="chip-name">${stu?.name||'—'}${tzFlagBadge(stu)}</div>
         <div class="chip-time">${fmt12(d.start)} – ${fmt12(endStr)}</div>
         ${(()=>{const l=tzLocalMins(stu,d.start);return l?`<div style="font-size:10px;opacity:.75;margin-top:1px">${TZ_COUNTRIES[l.code].f} ${fmt12(minsToTime(l.mins))} local</div>`:'';})()}
