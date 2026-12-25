@@ -32,7 +32,7 @@
   --red:#f07070;--red-bg:#2d1418;--red-border:#6b2030;--blue:#58a6ff;
 }
 body{background:var(--bg);color:var(--text);font-family:'EB Garamond',serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji','Segoe UI Symbol';min-height:100vh}
-#sess-time-row select { min-width:0;padding:10px 6px;font-size:16px;text-align:center;text-align-last:center }
+#edit-sess-start { padding:10px 8px;font-size:16px }
 input,select{background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:14px;padding:10px 14px;width:100%;outline:none;transition:border .2s}
 input:focus,select:focus{border-color:var(--gold)}
 input::placeholder{color:var(--muted)}
@@ -1313,12 +1313,7 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
     <div class="flex gap8 mb12">
       <div class="flex1">
         <label class="label">Start Time</label>
-        <input id="edit-sess-start" type="hidden"/>
-      <div id="sess-time-row" style="display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:6px;direction:ltr">
-        <select id="sess-h" onchange="sessTimeRead()"></select>
-        <select id="sess-m" onchange="sessTimeRead()"></select>
-        <select id="sess-ap" onchange="sessTimeRead()"><option value="0">صباحًا AM</option><option value="12">مساءً PM</option></select>
-      </div>
+        <select id="edit-sess-start" onchange="previewEditEnd()" dir="ltr"></select>
       </div>
       <div class="flex1">
         <label class="label">Duration</label>
@@ -7600,19 +7595,13 @@ const deleteStudentSchedule = () => {
 };
 
 // ── Edit single session day ────────────────────────────────────────────────────
-const sessTimeRead = () => {
-  const v = id => +document.getElementById(id).value;
-  document.getElementById('edit-sess-start').value = minsToTime((v('sess-h') % 12 + v('sess-ap')) * 60 + v('sess-m'));
-  previewEditEnd();
-};
+// قائمة واحدة بكل المواعيد (كل ٥ دقايق)
 const sessTimeSet = t => {
-  const [h, m] = String(t || '17:00').split(':').map(Number), two = n => String(n).padStart(2, '0');
-  const mins = [...new Set([0,5,10,15,20,25,30,35,40,45,50,55,m])].sort((a, b) => a - b);
-  const set = (id, list, val) => { const el = document.getElementById(id); el.innerHTML = list.map(x => `<option value="${x}">${two(x)}</option>`).join(''); el.value = val; };
-  set('sess-h', [12,1,2,3,4,5,6,7,8,9,10,11], h % 12 || 12);
-  set('sess-m', mins, m);
-  document.getElementById('sess-ap').value = h >= 12 ? '12' : '0';
-  document.getElementById('edit-sess-start').value = two(h) + ':' + two(m);
+  const val = String(t || '17:00').split(':').slice(0, 2).map(x => x.padStart(2, '0')).join(':');
+  const list = [...new Set([...Array.from({ length:288 }, (_, i) => minsToTime(i * 5)), val])].sort();
+  const el = document.getElementById('edit-sess-start');
+  el.innerHTML = list.map(x => `<option value="${x}">${fmt12(x)}</option>`).join('');
+  el.value = val;
 };
 const previewEditEnd = () => {
   const start = document.getElementById('edit-sess-start')?.value;
