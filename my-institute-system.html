@@ -651,7 +651,7 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
   <button class="nav-btn" id="nav-stuhw" onclick="showPage('stuhw')" style="display:none">📚 Homework</button>
   <button class="nav-btn" id="nav-exams" onclick="showPage('exams')" style="display:none">📝 Exams</button>
   <button class="nav-btn" id="nav-myzoom" onclick="showPage('myzoom')" style="display:none">🎥 My Zoom Link</button>
-  <button class="nav-btn" id="nav-stucourses" onclick="showPage('stucourses')" style="display:none">🎓 Courses</button>
+  <button class="nav-btn" id="nav-stucourses" onclick="showPage('stucourses')" style="display:none">🎓 Courses & Library</button>
   <button class="nav-btn" id="nav-sturem" onclick="showPage('sturem')" style="display:none">🔔 Reminders</button>
   <button class="nav-btn" id="nav-stureports" onclick="showPage('stureports')" style="display:none">📝 My Reports</button>
   <button class="nav-btn" id="nav-mynotifs" onclick="showPage('mynotifs')" style="display:none">🔔 Reminders <span id="notif-badge" style="display:none;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px"></span></button>
@@ -1125,7 +1125,7 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
 
   <!-- STUDENT: COURSES -->
   <div class="page" id="page-stucourses">
-    <div class="f18 bold mb16">🎓 Available Courses <span class="stk-a" style="font-size:19px">· الدَّوْرَاتُ الْمُتَاحَة</span></div>
+    <div class="f18 bold mb16">🎓 Courses &amp; Library</div>
     <div id="stucourses-list"></div>
   </div>
 
@@ -1140,7 +1140,7 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
     <div class="mb16"><div class="f18 bold">🌙 Portal Content</div>
       <div class="f12 muted">Courses and reminders shown to students, and the photos used in the welcome banner.</div></div>
     <div class="flex gap8 mb16 flex-wrap">
-      <button class="btn-gold" id="ptab-courses" onclick="portalTab('courses')">🎓 Courses</button>
+      <button class="btn-gold" id="ptab-courses" onclick="portalTab('courses')">🎓 Courses &amp; Library</button>
       <button class="btn-ghost" id="ptab-rems" onclick="portalTab('rems')">🔔 Reminders</button>
       <button class="btn-ghost" id="ptab-reviews" onclick="portalTab('reviews')">💬 آراء الطلبة</button>
       <button class="btn-ghost" id="ptab-photos" onclick="portalTab('photos')">🖼️ Photos</button>
@@ -5412,7 +5412,7 @@ const homeRemsHTML = () => {
   return L.length ? pinSheet('blue', '🔔 Reminders', L.map(r => `<div class="sheet-item"><b>${_esc(r.title)}</b><div>${r.text ? stuLinkify(r.text) : ''}</div>${sheetLink(r.url, _esc(r.urlLabel || 'فتح'))}</div>`).join('')) : '';
 };
 const homeCoursesHTML = () => {
-  const L = PORTAL.courses.filter(c => c.active !== false);
+  const L = PORTAL.courses.filter(c => c.active !== false && libCat(c) === 'course');
   return L.length ? pinSheet('yellow', 'Available courses', L.map(c => `<div class="sheet-item"><b>🎓 ${_esc(c.title)}</b><div>${_esc([c.level, c.meta].filter(Boolean).join(' — '))}</div><div>${_esc(c.desc || '')}</div>${sheetLink(c.url, 'Open course')}</div>`).join('')) : '';
 };
 const homeReviewsHTML = () => {
@@ -5466,11 +5466,33 @@ const portalTab = t => {
 };
 const portalThumb = u => portalUrl(u) ? `<img src="${_esc(u)}" alt="" onerror="this.style.visibility='hidden'"/>` : '<div style="width:74px;height:46px;border-radius:8px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:22px">🎓</div>';
 const portalBtns = (kind, id, active) => `<div class="flex gap8 flex-wrap"><button class="btn-ghost" onclick="portalForm('${kind}','${id}')">✏️ Edit</button><button class="btn-ghost" onclick="portalToggle('${kind}','${id}')">${active === false ? '👁️ Show' : '🙈 Hide'}</button><button class="btn-danger" onclick="portalDel('${kind}','${id}')">🗑️</button></div>`;
+const LIB = { course:{ t:'Courses', i:'🎓', go:'Open course' }, book:{ t:'Books', i:'📚', go:'Read / Download' }, link:{ t:'Links & Channels', i:'🔗', go:'Visit' } };
+const libCat = c => c.cat || 'course';
+const libInfo = k => LIB[k] || { t:k, i:'📁', go:'Open' };
+const libKeys = L => [...new Set([...Object.keys(LIB), ...L.map(libCat)])];
+const libCatChange = () => { document.getElementById('pf-newcat').style.display = document.getElementById('pf-cat').value === '__new' ? '' : 'none'; };
+const libUpload = async inp => {
+  const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
+  const st = document.getElementById('pf-file-st'); st.style.color = '';
+  const fail = t => { st.style.color = 'var(--red)'; st.textContent = '⚠️ ' + t; };
+  if (f.type !== 'application/pdf') return fail('ملف PDF فقط');
+  if (f.size > 20 * 1048576) return fail('الحد الأقصى 20 ميجا');
+  const name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.pdf`, btn = document.getElementById('pf-save');
+  st.textContent = '⏳ جاري الرفع…'; btn.disabled = true;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/books/${name}`, { method:'POST', body:f,
+      headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY, 'Content-Type':'application/pdf' } });
+    if (!res.ok) throw new Error(await res.text());
+    document.getElementById('pf-url').value = `${SUPABASE_URL}/storage/v1/object/public/books/${name}`;
+    st.textContent = '✅ اترفع — اضغط Save';
+  } catch (e) { fail('الرفع فشل. شغّل ملف books-bucket.sql في Supabase مرة واحدة. ' + String(e.message).slice(0, 80)); }
+  btn.disabled = false;
+};
 const portalCoursesHTML = () => {
   const L = PORTAL.courses;
-  return `<div class="flex justify-between items-center flex-wrap gap8 mb12"><div class="muted f13">${L.length} course${L.length === 1 ? '' : 's'} · students see the visible ones in their <b>Courses</b> page and open them with the link you add.</div><button class="btn-gold" onclick="portalForm('course')">➕ Add course</button></div>
+  return `<div class="flex justify-between items-center flex-wrap gap8 mb12"><div class="muted f13">${L.length} item${L.length === 1 ? '' : 's'} · courses, books, links and your own sections.</div><button class="btn-gold" onclick="portalForm('course')">➕ Add item</button></div>
   <div class="card">${L.length ? L.map(c => `<div class="pt-row ${c.active === false ? 'off' : ''}">${portalThumb(c.img)}
-      <div class="pt-grow"><div class="bold">${_esc(c.title)} ${c.active === false ? '<span class="badge badge-amber">hidden</span>' : ''}</div>
+      <div class="pt-grow"><div class="bold">${libInfo(libCat(c)).i} ${_esc(c.title)} <span class="badge badge-blue">${_esc(libInfo(libCat(c)).t)}</span> ${c.active === false ? '<span class="badge badge-amber">hidden</span>' : ''}</div>
       <div class="f12 muted">${[c.level, c.meta].filter(Boolean).map(_esc).join(' · ')}${portalUrl(c.url) ? ' · <a href="' + _esc(c.url) + '" target="_blank" rel="noopener" style="color:var(--gold)">course link ↗</a>' : ' · <span class="red">no link yet</span>'}</div></div>
       ${portalBtns('course', c.id, c.active)}</div>`).join('') : '<div class="muted f13" style="padding:10px 0">No courses yet — add the first one.</div>'}</div>`;
 };
@@ -5535,12 +5557,15 @@ const portalForm = (kind, id) => {
   portalClose(); let title = '', body = '';
   const chk = (i, label, on) => `<label class="flex gap8 items-center f13" style="cursor:pointer;margin-top:6px"><input type="checkbox" id="${i}" ${on ? 'checked' : ''} style="width:auto"/> ${label}</label>`;
   if (kind === 'course') {
-    title = id ? '✏️ Edit course' : '➕ New course';
-    body = pfRow('Course title *', `<input id="pf-title" value="${_esc(src.title || '')}" placeholder="e.g. Quran Recitation — Beginners"/>`) +
+    title = id ? '✏️ Edit item' : '➕ New item';
+    const cat = libCat(src);
+    body = pfRow('Section *', `<select id="pf-cat" onchange="libCatChange()">${libKeys(PORTAL.courses).map(k => `<option value="${_esc(k)}" ${k === cat ? 'selected' : ''}>${libInfo(k).i} ${_esc(libInfo(k).t)}</option>`).join('')}<option value="__new">➕ New section…</option></select><input id="pf-newcat" placeholder="Section name in English, e.g. Videos" style="display:none;margin-top:6px"/>`) +
+      pfRow('Title *', `<input id="pf-title" value="${_esc(src.title || '')}" placeholder="e.g. Quran Recitation — Beginners"/>`) +
       pfRow('Description', `<textarea id="pf-desc" rows="4" placeholder="What the student will learn…">${_esc(src.desc || '')}</textarea>`) +
       `<div class="grid-2"><div>${pfRow('Level', `<input id="pf-level" value="${_esc(src.level || '')}" placeholder="Beginner / Intermediate…"/>`)}</div><div>${pfRow('Schedule / duration', `<input id="pf-meta" value="${_esc(src.meta || '')}" placeholder="e.g. 3 months · 2 lessons/week"/>`)}</div></div>` +
       pfImgField(src.img, 'course') +
-      pfRow('Course link * (students are sent here)', `<input id="pf-url" dir="ltr" value="${_esc(src.url || '')}" placeholder="https://…"/>`, 'Registration page, a WhatsApp group link, a Zoom link — anything that opens in the browser.') +
+      pfRow('Upload a book (PDF)', `<input type="file" accept="application/pdf" onchange="libUpload(this)"/><div id="pf-file-st" class="f12 mt8"></div>`, 'Upload only books you have the right to share.') +
+      pfRow('Link * (or the uploaded book)', `<input id="pf-url" dir="ltr" value="${_esc(src.url || '')}" placeholder="https://…"/>`, 'Registration page, a WhatsApp group link, a Zoom link — anything that opens in the browser.') +
       pfRow('Order (smaller number = first)', `<input id="pf-order" type="number" value="${src.order ?? 100}"/>`) + chk('pf-active', 'Visible to students', src.active !== false);
   } else if (kind === 'rem') {
     title = id ? '✏️ Edit reminder' : '➕ New reminder';
@@ -5572,11 +5597,13 @@ const portalSubmit = async (kind, id) => {
   const link = (i, label) => { const x = v(i); if (!x) return ''; const n = zoomNorm(x); return n === null ? null : n; };
   let obj;
   if (kind === 'course') {
-    if (!v('pf-title')) return fail('The course title is required');
+    if (!v('pf-title')) return fail('The title is required');
+    const cat = v('pf-cat') === '__new' ? v('pf-newcat') : v('pf-cat');
+    if (!cat) return fail('Write the new section name');
     const url = link('pf-url'), img = link('pf-img');
-    if (!url) return fail('Add the course link (a valid https:// address)');
+    if (!url) return fail('Add a link (https://) or upload a PDF');
     if (img === null) return fail('The cover image link is not valid');
-    obj = { id: id || 'c_' + uid(), title: v('pf-title'), desc: v('pf-desc'), level: v('pf-level'), meta: v('pf-meta'), img: img || '', url, order: parseInt(v('pf-order'), 10) || 100, active: on('pf-active'), at: old.at || new Date().toISOString() };
+    obj = { id: id || 'c_' + uid(), cat, title: v('pf-title'), desc: v('pf-desc'), level: v('pf-level'), meta: v('pf-meta'), img: img || '', url, order: parseInt(v('pf-order'), 10) || 100, active: on('pf-active'), at: old.at || new Date().toISOString() };
   } else if (kind === 'rem') {
     if (!v('pf-title')) return fail('The title is required');
     const url = link('pf-url'); if (url === null) return fail('The link is not a valid address');
@@ -5618,13 +5645,13 @@ const stuRemNoticeHTML = () => {
 const stuPortalPaint = () => {
   const cEl = document.getElementById('stucourses-list'), rEl = document.getElementById('sturem-list'); if (!cEl || !rEl || !currentUser || !isStudentRole()) return;
   const cs = PORTAL.courses.filter(c => c.active !== false);
-  cEl.innerHTML = cs.length ? `<div class="crs-grid">${cs.map(c => {
+  cEl.innerHTML = cs.length ? libKeys(cs).filter(k => cs.some(c => libCat(c) === k)).map(k => `<div class="f15 bold mb8" style="margin-top:14px">${libInfo(k).i} ${_esc(libInfo(k).t)}</div><div class="crs-grid">${cs.filter(c => libCat(c) === k).map(c => {
     const u = portalUrl(c.url), im = portalUrl(c.img);
-    return `<div class="crs"><div class="crs-img">${im ? `<img src="${_esc(im)}" alt="" loading="lazy" onerror="this.remove()"/>` : '🎓'}</div><div class="crs-b"><div class="crs-t">${_esc(c.title)}</div>
+    return `<div class="crs"><div class="crs-img">${im ? `<img src="${_esc(im)}" alt="" loading="lazy" onerror="this.remove()"/>` : libInfo(k).i}</div><div class="crs-b"><div class="crs-t">${_esc(c.title)}</div>
       ${(c.level || c.meta) ? `<div class="crs-chips">${c.level ? `<span class="crs-chip">🎯 ${_esc(c.level)}</span>` : ''}${c.meta ? `<span class="crs-chip">🕒 ${_esc(c.meta)}</span>` : ''}</div>` : ''}
       ${c.desc ? `<div class="crs-d">${_esc(c.desc)}</div>` : ''}
-      ${u ? `<a class="btn-gold crs-go" href="${_esc(u)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;padding:10px 14px">Open course ↗</a>` : '<div class="muted f12 crs-go">Please contact the institute to enrol.</div>'}</div></div>`;
-  }).join('')}</div>` : '<div class="card muted" style="text-align:center;padding:40px">No courses are open right now — new courses will appear here.</div>';
+      ${u ? `<a class="btn-gold crs-go" href="${_esc(u)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;padding:10px 14px">${libInfo(k).go} ↗</a>` : '<div class="muted f12 crs-go">Please contact the institute.</div>'}</div></div>`;
+  }).join('')}</div>`).join('') : '<div class="card muted" style="text-align:center;padding:40px">Nothing here yet — new courses, books and links will appear here.</div>';
   const seen = stuRemSeen(), L = stuRemVisible(), fresh = L.filter(r => !seen.has(r.id)).length;
   rEl.innerHTML = L.length ? L.map(r => { const u = portalUrl(r.url), isNew = !seen.has(r.id);
     return `<div class="rem-card ${isNew ? 'new' : ''} ${r.pinned ? 'pin' : ''}"><div class="flex justify-between items-center flex-wrap gap8"><span class="rem-t">${r.pinned ? '📌 ' : ''}${_esc(r.title)}</span>${isNew ? '<span class="badge badge-amber">NEW</span>' : ''}</div>
@@ -11530,13 +11557,20 @@ const init = async () => {
 <script>
 const BOARD_INVITE='Share your code with a friend and ask them to mention it when they register.';
 const boardCfg=()=>(PORTAL.cfg&&PORTAL.cfg.board)||{};
-const boardCode=id=>{let h=2166136261;for(const c of String(id)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0;}return 'MY-'+h.toString(36).toUpperCase().padStart(6,'0').slice(-6);};
+let boardMine={id:'',code:'',at:0};
+const boardCode=id=>{
+  if(boardMine.id!==id||Date.now()-boardMine.at>60000){
+    boardMine={id,code:boardMine.id===id?boardMine.code:'',at:Date.now()};
+    rcPromoCode(id).then(c=>{if(boardMine.id===id){boardMine.code=String(c||'').toUpperCase();boardPaint();}});
+  }
+  return boardMine.code;
+};
 let boardShift=0;
 const boardSlides=()=>{
   const c=boardCfg(), out=[], code=boardCode(currentUser.studentId);
   String(c.msgs||'').split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).forEach(m=>out.push(`<div class="sb-title">Announcement</div><div dir="auto" style="white-space:pre-wrap">${_esc(m)}</div>`));
   const invite=c.invite||BOARD_INVITE;
-  out.push(`<div class="sb-title">Invite a friend</div><div dir="auto">${_esc(invite)}</div><div class="sb-code">${code}</div><a class="sb-btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(inviteText(currentUser.displayName,code))}">Share on WhatsApp</a>`);
+  if(code) out.push(`<div class="sb-title">Invite a friend</div><div dir="auto">${_esc(invite)}</div><div class="sb-code">${code}</div><a class="sb-btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(inviteText(currentUser.displayName,code))}">Share on WhatsApp</a>`);
   const pool=(DECO_Q.student||[]).concat(DECO_Q.all), day=Math.floor(Date.now()/86400000);
   [['Hadith of the day',pool.filter(q=>!/^سورة/.test(q.s))],['Ayah of the day',pool.filter(q=>/^سورة/.test(q.s))]].forEach(([t,L])=>{
     if(!L.length)return; const q=L[day%L.length];
@@ -11566,7 +11600,7 @@ const boardAdminHTML=()=>{
   <div class="f12 muted mt12">الكارت يتغير كل كام دقيقة</div>
   <input id="sb-mins" type="number" min="1" value="${+c.mins||5}"/>
   <div class="mt12"><button class="btn-gold" onclick="boardSave()">💾 حفظ</button></div>
-  <details style="margin-top:14px"><summary class="bold">أكواد الطلاب</summary>${L.map(x=>`<div class="flex justify-between gap8 mt8"><span>${_esc(x.name)}</span><b dir="ltr">${boardCode(x.id)}</b></div>`).join('')}</details></div>`;
+  <details style="margin-top:14px"><summary class="bold">أكواد الطلاب</summary>${L.map(x=>`<div class="flex justify-between gap8 mt8"><span>${_esc(x.name)}</span><b dir="ltr">${_esc(x.code||'— لا يوجد —')}</b></div>`).join('')}</details></div>`;
 };
 const boardSave=async()=>{
   const v=id=>document.getElementById(id).value.trim();
