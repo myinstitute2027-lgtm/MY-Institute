@@ -2167,7 +2167,7 @@ const doLogout = () => {
 // Apply role-based visibility of nav items and pages
 const applyRoleUI = () => {
   document.getElementById('nav-exams').style.display='';
-  const adminNav = ['nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-arrivals','nav-portal','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
+  const adminNav = ['nav-renew','nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-arrivals','nav-portal','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
   const teacherNav = ['nav-myzoom','nav-mystudents','nav-myschedule','nav-mysalary','nav-myreports','nav-mynotifs'];
   if (isStudentRole()) {
     [...adminNav,...teacherNav].forEach(id=>document.getElementById(id).style.display='none');
@@ -6466,9 +6466,10 @@ const submitAttendance = async () => {
     await saveQuestionsToBank(hwRes.items, stu, attId);
     if (isAdmin()) await logAction('Logged attendance (admin)', `${stu.name}: ${hours}h${stuTeacher ? ' — credited to ' + stuTeacher.name : ''}`);
     await window.pgLesson?.(sid, document.getElementById('pgl-box'));
+    await hcMapSave(sid, document.getElementById('attendance-homework'));
     if (sibPair) {
       const roots = [document.getElementById('attendance-sib-block'), ...sibRows()];
-      for (let i = 0; i < roots.length; i++) await window.pgLesson?.(`${sid}~${i + 2}`, roots[i]);
+      for (let i = 0; i < roots.length; i++) { await window.pgLesson?.(`${sid}~${i + 2}`, roots[i]); await hcMapSave(`${sid}~${i + 2}`, roots[i].querySelector('#attendance-sib-hw,.sx-h')); }
     }
     closeAttendanceModal();
     notify(`✅ ${hours}h logged for ${sibNames || stu.name}`);
@@ -11763,6 +11764,18 @@ const boardSave=async()=>{
   };
   $('pg-zoom').onclick = () => $('page-progress').classList.toggle('pg-zoom');
   $('pg-stu').onchange = load;
+  $('pg-stu').insertAdjacentHTML('afterend', '<button type="button" class="btn-gold mb12" id="pg-month">📅 ملخص الشهر</button>');
+  $('pg-month').onclick = () => hcMonth($('pg-stu').value, 0, $('pg-stu').selectedOptions[0]?.textContent || '');
+  $('pg-stu').insertAdjacentHTML('beforebegin', '<div id="pg-find" class="mb8"><input type="search" id="pg-q" placeholder="🔍 اكتب اسم الطالب" autocomplete="off" dir="auto" style="width:100%"><div id="pg-res" class="flex gap8 flex-wrap mt4"></div></div>');
+  $('pg-q').oninput = () => {
+    const n = srNorm($('pg-q').value), hit = n ? [...$('pg-stu').options].filter(o => srNorm(o.textContent).includes(n)) : [];
+    $('pg-res').innerHTML = hit.slice(0, 10).map(o => `<button type="button" class="btn-ghost" data-v="${_esc(o.value)}" style="padding:5px 10px;font-size:12px">👤 ${_esc(o.textContent)}</button>`).join('') || (n ? '<span class="f12 muted">مفيش طالب بالاسم ده</span>' : '');
+  };
+  $('pg-q').onkeydown = ev => { if (ev.key === 'Enter') $('pg-res').querySelector('button')?.click(); };
+  $('pg-res').onclick = ev => {
+    const b = ev.target.closest('button[data-v]'); if (!b) return;
+    $('pg-stu').value = b.dataset.v; $('pg-q').value = ''; $('pg-res').innerHTML = ''; load();
+  };
   $('pg-tq').onclick = () => track('q');
   $('pg-ta').onclick = () => track('a');
   const save = (key, value) => {
@@ -11905,7 +11918,8 @@ const boardSave=async()=>{
   });
   $('nav-progress').onclick = async () => {
     await showPage('progress');
-    $('pg-stu').style.display = isStudentRole() ? 'none' : '';
+    $('pg-stu').style.display = $('pg-find').style.display = isStudentRole() ? 'none' : '';
+    $('pg-q').value = ''; $('pg-res').innerHTML = '';
     try {
       const list = isStudentRole() ? [{ id:currentUser.studentId, name:currentUser.displayName }]
         : await sbFetch('students?select=id,name&order=name' + (isTeacherRole() ? `&teacher_id=eq.${e(currentUser.teacherId)}` : ''));
@@ -11998,6 +12012,7 @@ const srFind=q=>{const n=srNorm(q);if(!n)return[];
 const hcCompose=ta=>{
   const box=ta._hc; if(!box)return;
   ta.value=Object.keys(HC_T).map(k=>{const v=box.querySelector(`[data-k="${k}"]`).value.trim().replace(/\s*\n\s*/g,' · ').replace(/ \| /g,' - ');return v?HC_T[k][0]+': '+v:''}).filter(Boolean).join('\n');
+  hcMapPaint(ta);
 };
 const hcFields=ta=>{
   if(!ta||ta._hc)return;
@@ -12013,7 +12028,8 @@ const hcFields=ta=>{
     else hcCompose(ta);
   });
   box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.hc-q')){e.preventDefault();e.target.nextElementSibling.querySelector('button')?.click()}});
-  box.addEventListener('click',e=>{const b=e.target.closest('button[data-s]');if(!b)return;
+  box.addEventListener('click',e=>{const st=e.target.closest('button[data-st]');if(st){const i=+st.dataset.i,v=+st.dataset.st;box._st[i]=box._st[i]===v?0:v;hcMapPaint(ta);return}
+    const b=e.target.closest('button[data-s]');if(!b)return;
     const g=b.closest('.form-group'), f=g.querySelector('textarea'), cur=f.value.trim();
     f.value=(cur?cur+' · ':'')+'Surah '+SR_EN[b.dataset.s]+' ';
     g.querySelector('.hc-q').value=''; g.querySelector('.hc-res').innerHTML=''; f.focus(); hcCompose(ta);});
@@ -12031,11 +12047,16 @@ const hcPickSearch=root=>root.querySelectorAll('select.pgf,select.pgt').forEach(
 });
 const hcTrackApply=()=>{const q=$hc('hc-track').value==='Quran';
   $hc('attendance-overlay').querySelectorAll('.hc-sr').forEach(x=>x.style.display=q?'':'none');
-  try{localStorage.setItem('hc_t_'+hcSid,$hc('hc-track').value)}catch(e){}};
+  try{localStorage.setItem('hc_t_'+hcSid,$hc('hc-track').value)}catch(e){}
+  hcBoxes().forEach(hcMapPaint)};
 const hcEnhance=()=>{
   const ov=$hc('attendance-overlay');
   ov.querySelectorAll('#attendance-homework,#attendance-sib-hw,.sx-h').forEach(hcFields);
   ov.querySelectorAll('#pgl-box,#attendance-sib-block,#attendance-sib-more > div').forEach(r=>r.querySelectorAll('select.pgf,select.pgt').forEach(s=>{if(!s._q)hcPickSearch(s.parentElement)}));
+  // القايمة القديمة (نطاق سور) بقت مطوية
+  ov.querySelectorAll('select.pgf').forEach(s=>{const w=s.closest('.mt8');if(!w||w.parentElement.tagName==='DETAILS')return;
+    const d=document.createElement('details');d.className='mt8';d.innerHTML='<summary class="f12 muted" style="cursor:pointer">📖 تحديث نطاق سور مرة واحدة (اختياري)</summary>';w.before(d);d.append(w)});
+  hcLastPaint();
 };
 const hcReset=sid=>{
   hcSid=sid; const ta=$hc('attendance-homework');
@@ -12046,12 +12067,12 @@ const hcReset=sid=>{
     $hc('hc-track').addEventListener('change',hcTrackApply);
     new MutationObserver(()=>{if($hc('attendance-overlay').querySelector('.sx-h:not([style*="none"])')){hcEnhance();hcTrackApply()}}).observe($hc('attendance-sib-more'),{childList:true});
   }
-  hcEnhance();
+  hcLastRec=null; hcEnhance(); hcBoxes().forEach(t=>{t._hc._st={}; t._hc.querySelector('.hc-map')?.remove()});
   $hc('attendance-overlay').querySelectorAll('.hc-q,textarea[data-k]').forEach(x=>x.value='');
   $hc('attendance-overlay').querySelectorAll('.hc-res').forEach(x=>x.innerHTML='');
   $hc('attendance-overlay').querySelectorAll('select.pgf,select.pgt').forEach(s=>{if(s._q){s._q.value='';s.innerHTML=s._all;s.value=''}});
   let t='Quran'; try{t=localStorage.getItem('hc_t_'+sid)||t}catch(e){}
-  $hc('hc-track').value=t; hcTrackApply();
+  $hc('hc-track').value=t; hcTrackApply(); hcLastLoad(sid);
 };
 
 // يقرأ التقارير الجديدة والقديمة (Progress / Next session revision)
@@ -12180,6 +12201,112 @@ const hcCanvas=async(r,i=0)=>{
   return hcRender(m.n,m.hw,r.logged_at,{bal, evalText:attEvalComment(m.ev,m.n), enc:attEvalSkipsCheer(m.ev)?'':pickEncouragement(seed),
     quote:hcQuote(seed), code, promoText:code?SESSION_PROMO_MSGS[rcHash('p'+seed)%SESSION_PROMO_MSGS.length]:''});
 };
+// ══ 1) آخر واجب قدام المعلم  ·  2) تحديث خريطة التقدم من نفس اختيار السورة ═══
+const hcBoxes=()=>[...$hc('attendance-overlay').querySelectorAll('#attendance-homework,#attendance-sib-hw,.sx-h')].filter(t=>t._hc);
+const HC_ST=[[1,'لسه بيحفظها'],[2,'حفظها / راجعها'],[3,'محتاجة مراجعة']];
+const hcSurahsIn=t=>SR_EN.map((n,i)=>i).filter(i=>new RegExp('Surah '+SR_EN[i].replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+"(?![A-Za-z'-])").test(t)||new RegExp('سورة '+SR_AR[i]+'(?![\\u0621-\\u064A])').test(t));
+const hcMapPaint=ta=>{
+  const box=ta._hc; if(!box)return;
+  let m=box.querySelector('.hc-map'); if(!m){m=document.createElement('div');m.className='hc-map form-group';box.append(m)}
+  box._st=box._st||{};
+  const found=$hc('hc-track')?.value==='Quran'?hcSurahsIn(ta.value):[];
+  m.innerHTML=found.length?'<label class="label">🗺️ تحديث خريطة التقدم (اختار الحالة، أو سيبها)</label>'+found.map(i=>`<div class="flex gap8 flex-wrap items-center mt4" dir="rtl"><span class="f13 bold">${SR_AR[i]}</span>${HC_ST.map(([v,l])=>`<button type="button" class="${box._st[i]===v?'btn-gold':'btn-ghost'}" data-st="${v}" data-i="${i}" style="padding:4px 9px;font-size:11px">${l}</button>`).join('')}</div>`).join(''):'';
+};
+const hcMapSave=async(id,ta)=>{
+  const box=ta?._hc; if(!box||!window.pgLesson||$hc('hc-track').value!=='Quran')return;
+  for(const i of hcSurahsIn(ta.value)){const st=box._st?.[i]; if(!st)continue;
+    await window.pgLesson(id,{querySelector:c=>({value:String(c==='.pgs'?st:i)})});}
+};
+let hcLastRec=null;
+const hcLastPaint=()=>{
+  hcBoxes().forEach((ta,i)=>{
+    const box=ta._hc; box.querySelector('.hc-last')?.remove();
+    if(!hcLastRec)return;
+    const m=hcMembers(hcLastRec)[i]; if(!m||!hcHas(m.hw))return;
+    const p=hcParse(m.hw), d=document.createElement('div'); d.className='hc-last f13';
+    d.style.cssText='border:1px dashed var(--gold);border-radius:10px;padding:10px 12px;margin-bottom:12px;line-height:1.9';
+    d.innerHTML=`<div class="bold gold">🕘 آخر حصة · ${new Date(hcLastRec.logged_at).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</div>`+
+      (p.studied?`<div dir="auto"><b>المدروس:</b> ${_esc(p.studied)}</div>`:'')+(p.revision?`<div dir="auto"><b>المراجعة:</b> ${_esc(p.revision)}</div>`:'')+
+      (p.studied?'<button type="button" class="btn-ghost hc-move mt4" style="font-size:12px">↩️ انقل المدروس لخانة المراجعة</button>':'');
+    box.prepend(d);
+    d.querySelector('.hc-move')?.addEventListener('click',e=>{const f=box.querySelector('[data-k=revision]'),cur=f.value.trim();
+      f.value=cur?cur+' · '+p.studied:p.studied; e.target.disabled=true; hcCompose(ta);});
+  });
+};
+const hcLastLoad=async sid=>{
+  hcLastRec=null; hcLastPaint();
+  try{const rows=await sbFetch(`attendance_log?student_id=eq.${encodeURIComponent(sid)}&select=student_id,student_name,note,logged_at&order=logged_at.desc&limit=15`)||[];
+    if(hcSid!==sid)return;
+    hcLastRec=rows.find(r=>!(r.note||'').startsWith('❌ ABSENT')&&dayKeyOf(r.logged_at)<todayDateKey()&&hcMembers(r).some(m=>hcHas(m.hw)))||null;
+    hcLastPaint();
+  }catch(e){}
+};
+
+// ══ 3) قايمة تجديد الباقات (أدمن) ═══════════════════════════════════════════
+const hcRenewList=()=>students.filter(s=>(s.status||'active')==='active').map(s=>({s,rem:Math.round(((s.hoursBought||0)-(s.hoursUsed||0))*100)/100})).filter(x=>x.rem<=0).sort((a,b)=>a.rem-b.rem||a.s.name.localeCompare(b.s.name));
+const hcRenewMsg=(s,rem)=>[`🌙 Dear ${s.name},`,'',rem<0?`⏳ Your package is finished, with ${Math.abs(rem)}h overdue.`:rem===0?'⏳ Your package hours are now finished.':`⏳ You have ${rem}h remaining in your package.`,
+  '🔔 Please renew your hours so your sessions continue without a break.','','💛 Best regards,',`${INSTITUTE_NAME} 🌟`,rcBrand().website||''].join('\n').trim();
+const hcRenewOpen=()=>{
+  if(!isAdmin())return;
+  const L=hcRenewList();
+  const o=hcBox(`<div class="card" style="margin-top:10px;text-align:right" dir="rtl"><div class="bold gold mb8">🔔 تجديد الباقات (${L.length})</div><div class="f12 muted mb8">الطلاب النشطين اللي رصيدهم خلص (0 أو متأخرين)</div>`+
+    (L.map((x,i)=>`<div class="flex gap8 items-center flex-wrap" style="padding:10px 0;border-top:1px solid var(--border)"><div style="flex:1;min-width:140px"><div class="bold f13">${_esc(x.s.name)}${x.s.isTrial?' 🎯':''}</div><div class="f12" style="color:var(${x.rem<=0?'--red':'--gold'})">${x.rem<0?`متأخر ${Math.abs(x.rem)} ساعة`:x.rem===0?'الرصيد خلص':`فاضل ${x.rem} ساعة`}</div></div>${waDirectLink(x.s.phone,'x')?`<button class="btn-green hc-rw" data-i="${i}" style="font-size:12px">📲 واتساب</button>`:''}<button class="btn-ghost hc-rc" data-i="${i}" style="font-size:12px">📋 نسخ الرسالة</button></div>`).join('')||'<div class="muted">مفيش طلاب محتاجين تجديد 👌</div>')+'</div>');
+  o.querySelectorAll('.hc-rw').forEach(b=>b.onclick=()=>{const x=L[b.dataset.i];window.open(waDirectLink(x.s.phone,hcRenewMsg(x.s,x.rem)),'_blank')});
+  o.querySelectorAll('.hc-rc').forEach(b=>b.onclick=async()=>{const x=L[b.dataset.i];try{await navigator.clipboard.writeText(hcRenewMsg(x.s,x.rem));notify('✅ الرسالة اتنسخت')}catch(e){notify('⚠️ المتصفح منع النسخ',false)}});
+};
+{const ref=$hc('nav-attendance'); if(ref){const b=document.createElement('button');b.className='nav-btn';b.id='nav-renew';b.textContent='🔔 تجديد الباقات';b.style.display='none';b.onclick=hcRenewOpen;ref.after(b)}}
+
+// ══ 4) ملخص الشهر من سجل الحصص ═══════════════════════════════════════════════
+const hcMonthRender=async(name,label,items)=>{
+  const W=1080,NAVY='#152642',GOLD='#b8942f',LINE='#e6d7ae',INK='#22304a',F="'EB Garamond','Amiri',Georgia,serif",S="'Archivo','Amiri',Arial,sans-serif";
+  try{await Promise.all(["600 40px 'EB Garamond'","700 30px 'Archivo'","700 30px 'Amiri'"].map(f=>document.fonts.load(f,'Aaسورة')))}catch(e){}
+  const logo=await hcImg(HC_LOGO), m=document.createElement('canvas').getContext('2d');
+  const wrap=(t,w,font)=>{m.font=font;const out=[];let line='';String(t).split(/\s+/).filter(Boolean).forEach(word=>{
+    while(m.measureText(word).width>w){let n=word.length;while(n>1&&m.measureText(word.slice(0,n)).width>w)n--;if(line){out.push(line);line=''}out.push(word.slice(0,n));word=word.slice(n)}
+    const nx=line?line+' '+word:word;if(line&&m.measureText(nx).width>w){out.push(line);line=word}else line=nx});if(line)out.push(line);return out};
+  const font=`600 26px ${S}`;
+  const cards=items.map(it=>{const rows=[['Studied',it.studied],['Revision',it.revision]].filter(x=>x[1]).map(([h,v])=>[h,wrap(v,690,font)]);return{it,rows,h:76+rows.reduce((a,r)=>a+r[1].length*38+8,0)}});
+  const H=Math.max(1350,640+cards.reduce((a,x)=>a+x.h+18,0));
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');
+  const rtl=t=>/^[^A-Za-z\u0621-\u064A]*[\u0621-\u064A]/.test(t);
+  const text=(t,x,y,f,col,align='center',max)=>{c.font=f;c.fillStyle=col;c.textAlign=align;c.direction=rtl(t)?'rtl':'ltr';c.fillText(t,x,y,max)};
+  const box=(x,y,w,h,r,fill,stroke)=>{c.beginPath();c.roundRect(x,y,w,h,r);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=2;c.stroke()}};
+  c.fillStyle='#fcf9f1';c.fillRect(0,0,W,H);
+  let y=70; if(logo){const w=260,h=w*logo.height/logo.width;c.drawImage(logo,540-w/2,y,w,h);y+=h}
+  y+=70;text('M O N T H L Y   S U M M A R Y',540,y,`700 22px ${S}`,GOLD);
+  y+=66;text(name,540,y,`600 54px ${F}`,NAVY,'center',900);
+  y+=44;text(`${label}  ·  ${items.length} session${items.length===1?'':'s'}`,540,y,`600 25px ${S}`,'#857c66');y+=36;
+  cards.forEach(({it,rows,h})=>{
+    box(80,y,920,h,22,'#fff',LINE);box(80,y+22,8,34,4,GOLD);
+    text(it.date,116,y+47,`700 26px ${S}`,NAVY,'left');let yy=y+56;
+    rows.forEach(([t,lines])=>{text(t,116,yy+34,`700 22px ${S}`,GOLD,'left');lines.forEach(l=>{yy+=38;const r=rtl(l);text(l,r?970:270,yy-4,font,INK,r?'right':'left')});yy+=8});
+    y+=h+18;
+  });
+  text('www.my-institute.com',540,H-70,`700 28px ${S}`,NAVY);
+  c.strokeStyle=GOLD;c.lineWidth=4;c.beginPath();c.roundRect(22,22,W-44,H-44,30);c.stroke();
+  return cv;
+};
+// id = studentId أو studentId~2 للأخ · back = 0 الشهر ده، 1 اللي فات
+const hcMonth=async(id,back=0,who='')=>{
+  if(!id)return;
+  const [sid,n]=id.split('~'), idx=n?n-1:0, [yy,mm]=todayDateKey().split('-').map(Number);
+  const first=new Date(Date.UTC(yy,mm-1-back,1)), ym=first.toISOString().slice(0,7);
+  let rows; try{rows=await sbFetch(`attendance_log?student_id=eq.${encodeURIComponent(sid)}&logged_at=gte.${new Date(first-864e5).toISOString()}&logged_at=lt.${new Date(Date.UTC(yy,mm-back,2)).toISOString()}&select=student_id,student_name,note,logged_at&order=logged_at.asc`)||[]}catch(e){return notify('⚠️ تعذر تحميل الحصص',false)}
+  let name=who;
+  const items=rows.filter(r=>!(r.note||'').startsWith('❌ ABSENT')&&dayKeyOf(r.logged_at).startsWith(ym)).map(r=>{
+    const ms=hcMembers(r), m=ms.find(x=>who&&x.n===who)||(ms.length>1||!idx?ms[idx]:null); if(!m||!hcHas(m.hw))return null;
+    name=name||m.n; return {date:new Date(r.logged_at).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'Africa/Cairo'}),...hcParse(m.hw)};
+  }).filter(Boolean);
+  const nav=`<div class="flex gap8 mt8" style="justify-content:center"><button class="${back?'btn-ghost':'btn-gold'}" id="hc-m0">الشهر ده</button><button class="${back?'btn-gold':'btn-ghost'}" id="hc-m1">الشهر اللي فات</button></div>`;
+  let cv=null;
+  if(items.length)cv=await hcMonthRender(name,first.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}),items);
+  const o=hcBox(nav+(cv?`<img src="${cv.toDataURL('image/png')}" style="width:100%;border-radius:12px;margin:10px 0"><div class="flex gap8" style="justify-content:center">${isStudentRole()?'':'<button class="btn-gold" id="hc-mcp">📋 نسخ الصورة</button>'}<button class="btn-gold" id="hc-mdl">⬇️ Download</button></div>`:'<div class="card mt8">مفيش حصص متسجل فيها واجب في الشهر ده</div>'));
+  o.querySelector('#hc-m0').onclick=()=>hcMonth(id,0,who); o.querySelector('#hc-m1').onclick=()=>hcMonth(id,1,who);
+  if(!cv)return;
+  const dl=()=>{const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download=`summary_${ym}.png`;a.click()};
+  o.querySelector('#hc-mdl').onclick=dl;
+  const cp=o.querySelector('#hc-mcp'); if(cp)cp.onclick=()=>hcCopy(new Promise(r=>cv.toBlob(r,'image/png')),dl);
+};
 const hcClose=()=>$hc('hc-ov')?.remove();
 const hcBox=html=>{hcClose();const o=document.createElement('div');o.id='hc-ov';
   o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100000;overflow:auto;padding:16px;text-align:center';
@@ -12188,10 +12315,11 @@ const hcOpen=async(r,i=0)=>{
   const ms=hcMembers(r), m=ms[i], sid=r.student_id;
   const cv=await hcCanvas(r,i), url=cv.toDataURL('image/png'), file=m.n.replace(/[^\w\u0600-\u06FF]+/g,'_')+'_'+dayKeyOf(r.logged_at)+'.png';
   const tabs=ms.length>1?'<div class="flex gap8 flex-wrap mt8" style="justify-content:center">'+ms.map((x,k)=>`<button class="${k===i?'btn-gold':'btn-ghost'} hc-tab" data-i="${k}">👤 ${_esc(x.n)}</button>`).join('')+'</div>':'';
-  const o=hcBox(`${tabs}<img src="${url}" style="width:100%;border-radius:12px;margin:10px 0"><div class="flex gap8 flex-wrap" style="justify-content:center">${isStudentRole()?'':'<button class="btn-green" id="hc-wa">📲 WhatsApp</button>'}${isAdmin()?'<button class="btn-gold" id="hc-cp">📋 نسخ الصورة</button>':''}<button class="btn-gold" id="hc-pr">🖨️ Print</button><button class="btn-gold" id="hc-dl">⬇️ Download</button></div>`);
+  const o=hcBox(`${tabs}<img src="${url}" style="width:100%;border-radius:12px;margin:10px 0"><div class="flex gap8 flex-wrap" style="justify-content:center">${isStudentRole()?'':'<button class="btn-green" id="hc-wa">📲 WhatsApp</button>'}${isAdmin()?'<button class="btn-gold" id="hc-cp">📋 نسخ الصورة</button>':''}<button class="btn-gold" id="hc-mo">📅 ملخص الشهر</button><button class="btn-gold" id="hc-pr">🖨️ Print</button><button class="btn-gold" id="hc-dl">⬇️ Download</button></div>`);
   o.querySelectorAll('.hc-tab').forEach(b=>b.onclick=()=>hcOpen(r,+b.dataset.i));
   const dl=()=>{const a=document.createElement('a');a.href=url;a.download=file;a.click()};
   o.querySelector('#hc-dl').onclick=dl;
+  o.querySelector('#hc-mo').onclick=()=>hcMonth(i?sid+'~'+(i+1):sid,0,m.n);
   const cp=o.querySelector('#hc-cp'); if(cp) cp.onclick=()=>hcCopy(new Promise(res=>cv.toBlob(res,'image/png')),dl);
   o.querySelector('#hc-pr').onclick=()=>{const w=window.open('');if(!w)return notify('Please allow pop-ups to print',false);
     w.document.write(`<style>@page{margin:0}body{margin:0;text-align:center}img{height:100vh;max-width:100%}</style><img src="${url}" onload="print()">`);w.document.close()};
