@@ -6735,7 +6735,7 @@ const loadAttendance = async (forceRefresh=false) => {
       </div>` : ''}
       <textarea id="${msgId}_text" style="display:none">${_esc(msg)}</textarea>
       <div class="dl-actions">
-        ${!isAbsent && hcMembers(r).some(m=>hcHas(m.hw)) ? `<button class="dl-btn gold" onclick="hcFromLog('${r.id}')">🖼️ صورة الواجب</button>` : isAdmin()?`<button class="dl-btn gold" onclick="dlCard('${r.id}')">🖼️ Session card (image)</button>`:''}
+        ${!isAbsent && hcMembers(r).some(m=>hcHas(m.hw)) ? `<button class="dl-btn gold" onclick="hcFromLog('${r.id}')">🖼️ صورة الواجب</button>${isAdmin()?`<button class="dl-btn gold" onclick="hcCopyLog('${r.id}')">📋 نسخ الصورة</button>`:''}` : isAdmin()?`<button class="dl-btn gold" onclick="dlCard('${r.id}')">🖼️ Session card (image)</button>`:''}
         ${link?`<button class="dl-btn gold" onclick="window.open('${link}','_blank')">📲 Send WhatsApp</button>`:''}
         ${isAdmin()?`<button class="dl-btn" onclick="copyAttendanceMsg('${msgId}')">📋 Copy</button>
         <button class="dl-btn" onclick="openEditAttendance('${r.id}','${r.student_id}',${r.hours},'${dlQ(r.student_name)}')">✏️ Edit</button>`:''}
@@ -12188,10 +12188,11 @@ const hcOpen=async(r,i=0)=>{
   const ms=hcMembers(r), m=ms[i], sid=r.student_id;
   const cv=await hcCanvas(r,i), url=cv.toDataURL('image/png'), file=m.n.replace(/[^\w\u0600-\u06FF]+/g,'_')+'_'+dayKeyOf(r.logged_at)+'.png';
   const tabs=ms.length>1?'<div class="flex gap8 flex-wrap mt8" style="justify-content:center">'+ms.map((x,k)=>`<button class="${k===i?'btn-gold':'btn-ghost'} hc-tab" data-i="${k}">👤 ${_esc(x.n)}</button>`).join('')+'</div>':'';
-  const o=hcBox(`${tabs}<img src="${url}" style="width:100%;border-radius:12px;margin:10px 0"><div class="flex gap8 flex-wrap" style="justify-content:center">${isStudentRole()?'':'<button class="btn-green" id="hc-wa">📲 WhatsApp</button>'}<button class="btn-gold" id="hc-pr">🖨️ Print</button><button class="btn-gold" id="hc-dl">⬇️ Download</button></div>`);
+  const o=hcBox(`${tabs}<img src="${url}" style="width:100%;border-radius:12px;margin:10px 0"><div class="flex gap8 flex-wrap" style="justify-content:center">${isStudentRole()?'':'<button class="btn-green" id="hc-wa">📲 WhatsApp</button>'}${isAdmin()?'<button class="btn-gold" id="hc-cp">📋 نسخ الصورة</button>':''}<button class="btn-gold" id="hc-pr">🖨️ Print</button><button class="btn-gold" id="hc-dl">⬇️ Download</button></div>`);
   o.querySelectorAll('.hc-tab').forEach(b=>b.onclick=()=>hcOpen(r,+b.dataset.i));
   const dl=()=>{const a=document.createElement('a');a.href=url;a.download=file;a.click()};
   o.querySelector('#hc-dl').onclick=dl;
+  const cp=o.querySelector('#hc-cp'); if(cp) cp.onclick=()=>hcCopy(new Promise(res=>cv.toBlob(res,'image/png')),dl);
   o.querySelector('#hc-pr').onclick=()=>{const w=window.open('');if(!w)return notify('Please allow pop-ups to print',false);
     w.document.write(`<style>@page{margin:0}body{margin:0;text-align:center}img{height:100vh;max-width:100%}</style><img src="${url}" onload="print()">`);w.document.close()};
   const wa=o.querySelector('#hc-wa'); if(wa) wa.onclick=()=>{
@@ -12206,6 +12207,16 @@ let hcRows=[];
 const hcFetch=async(filter)=>(await sbFetch(`attendance_log?${filter}select=student_id,student_name,note,logged_at&order=logged_at.desc&limit=200`)||[])
   .filter(r=>!(r.note||'').startsWith('❌ ABSENT')&&hcMembers(r).some(m=>hcHas(m.hw)));
 const hcShow=i=>hcOpen(hcRows[i]);
+// ClipboardItem بياخد promise علشان النسخ يشتغل من أول ضغطة (Safari كمان)
+const hcCopy=async(blob,fallback)=>{
+  try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);notify('✅ الصورة اتنسخت — الصقها في محادثة الطالب')}
+  catch(e){notify('⚠️ المتصفح منع النسخ — نزّلت الصورة بدل كده',false);fallback()}
+};
+const hcCopyLog=id=>{const r=(attendanceCache||[]).find(x=>x.id===id);if(!r)return;
+  if(hcMembers(r).length>1)return hcFromLog(id);   // إخوة: اختار الاسم الأول
+  notify('🎨 بجهّز الصورة…'); const cv=hcCanvas(r);
+  hcCopy(cv.then(c=>new Promise(res=>c.toBlob(res,'image/png'))),async()=>{const c=await cv,a=document.createElement('a');a.href=c.toDataURL('image/png');a.download='report_'+dayKeyOf(r.logged_at)+'.png';a.click()});
+};
 const hcFromLog=id=>{const r=(attendanceCache||[]).find(x=>x.id===id);if(r){notify('🎨 بجهّز الصورة…');hcOpen(r)}};
 const hcList=async()=>{
   try{hcRows=await hcFetch(isStudentRole()?`student_id=eq.${encodeURIComponent(currentUser.studentId)}&`:isAdmin()?'':`teacher_id=eq.${encodeURIComponent(currentUser.teacherId)}&`)}
