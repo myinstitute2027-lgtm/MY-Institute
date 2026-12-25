@@ -2203,7 +2203,6 @@ const adminIsBusy = () => {
   return false;
 };
 const afterLogin = async () => {
-  pwCheck();
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app-shell').style.display = '';
   applyRoleUI();
@@ -10963,7 +10962,7 @@ const openEditStudentAccount = id => {
   el('es-save').onclick = async () => {
     const display_name = el('es-name').value.trim(), username = el('es-user').value.trim(), password = el('es-pw').value.trim();
     if (!display_name || !username) return fail('اكتب الاسم واليوزر');
-    if (password && password.length < 6) return fail('الباسورد 6 حروف على الأقل');
+    if (password && password.length < 3) return fail('الباسورد 3 خانات على الأقل');
     if (allUsers.some(x => x.id !== id && x.username.toLowerCase() === username.toLowerCase())) return fail('اليوزر ده مستخدم');
     try {
       await sbFetch(`users?id=eq.${encodeURIComponent(id)}`, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify({ display_name, username, ...(password ? { password } : {}) }) });
@@ -11121,14 +11120,13 @@ const resetStudentPassword = async id => {
   document.body.appendChild(ov);
 };
 
-// ── تغيير الباسورد (إجباري لو لسه الباسورد الموحد أو المؤقت) ──
-const pwIsTemp = p => p === '123' || p === '123456' || String(p).startsWith('MY-');
+// ── تغيير الباسورد (اختياري — 3 خانات أو أكتر) ──
 const openChangePw = forced => {
   if (document.getElementById('pw-overlay')) return;
   const ov = document.createElement('div'); ov.id = 'pw-overlay'; ov.className = 'overlay-base open'; ov.style.zIndex = 10001;
   ov.innerHTML = `<div class="modal-base" style="width:360px;max-width:94vw"><div class="bold mb8">🔑 ${forced ? 'Please choose a new password' : 'Change password'}</div>
     ${forced ? '' : '<input type="password" id="pw-old" class="mb8" placeholder="Current password" autocomplete="current-password"/>'}
-    <input type="password" id="pw-new" class="mb8" placeholder="New password (6+ characters)" autocomplete="new-password"/>
+    <input type="password" id="pw-new" class="mb8" placeholder="New password (3+ characters)" autocomplete="new-password"/>
     <input type="password" id="pw-rep" class="mb8" placeholder="Repeat new password" autocomplete="new-password"/>
     <div id="pw-err" class="red f12 mb8"></div>
     <div class="flex gap8"><button class="btn-gold flex1" id="pw-save">Save</button><button class="btn-ghost" id="pw-x">${forced ? 'Log Out' : 'Cancel'}</button></div></div>`;
@@ -11137,7 +11135,7 @@ const openChangePw = forced => {
   el('pw-x').onclick = () => { ov.remove(); if (forced) doLogout(); };
   el('pw-save').onclick = async () => {
     const pw = el('pw-new').value;
-    if (pw.length < 6 || pwIsTemp(pw)) return fail('Choose a different password, 6 characters or more.');
+    if (pw.length < 3) return fail('Password must be at least 3 characters.');
     if (pw !== el('pw-rep').value) return fail('The two passwords do not match.');
     const q = `users?id=eq.${encodeURIComponent(currentUser.id)}`;
     try {
@@ -11149,13 +11147,6 @@ const openChangePw = forced => {
       ov.remove(); notify('✅ Password changed');
     } catch(e) { fail(e.message); }
   };
-};
-const pwCheck = async () => {
-  if (!isStudentRole()) return;
-  try {
-    const r = await sbFetch(`users?id=eq.${encodeURIComponent(currentUser.id)}&select=password`);
-    if (r && r[0] && pwIsTemp(r[0].password)) openChangePw(true);
-  } catch(_) {}
 };
 
 // Student view: only THEIR reports, and only those the admin has approved
