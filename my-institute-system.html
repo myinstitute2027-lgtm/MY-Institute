@@ -2203,6 +2203,7 @@ const adminIsBusy = () => {
   return false;
 };
 const afterLogin = async () => {
+  pwCheck();
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app-shell').style.display = '';
   applyRoleUI();
@@ -5990,10 +5991,24 @@ const riskPaint = async () => {
 };
 
 // ── أوسمة الطالب ودعوة صديق ──
+const inviteText = (name, code) => [
+  '🌙 *You are warmly invited to MY Institute* 🌙', '',
+  'Assalamu alaikum,', '',
+  `I am learning at MY Institute, and I would love for you to join me on this beautiful journey.`, '',
+  '✨ *What you can learn:*',
+  '📖 The Holy Quran',
+  '🖋️ The Arabic language', '',
+  '🤍 Every journey begins with a single step, and yours can start today.',
+  ...(code ? ['', `🎁 My invite code: *${code}*`, 'Please mention it when you register.'] : []),
+  ...(name ? ['', 'With warm regards,', name] : []), '',
+  '━━━━━━━━━━━━━━',
+  '🌐 Visit our website:',
+  'https://www.my-institute.com'
+].join('\n');
 const stuBadgesHTML = D => {
   const got = [10, 25, 50, 100].filter(n => D.lessons >= n).map(n => `🏅 ${n} lessons`);
   if (D.steady) got.unshift('🔥 4 weeks without absence');
-  const invite = `https://wa.me/?text=${encodeURIComponent(`I am learning at MY Institute and I recommend it! Tell them ${currentUser.displayName} invited you.`)}`;
+  const invite = `https://wa.me/?text=${encodeURIComponent(inviteText(currentUser.displayName))}`;
   return `<div class="card mb12">${got.length ? `<div class="bold mb8">My badges</div><div class="flex gap8 flex-wrap mb12">${got.map(b => `<span class="badge badge-amber">${b}</span>`).join('')}</div>` : ''}<a class="btn-gold" target="_blank" rel="noopener" href="${invite}">🎁 Invite a friend</a></div>`;
 };
 
@@ -11121,6 +11136,17 @@ const resetStudentPassword = async id => {
 };
 
 // ── تغيير الباسورد (اختياري — 3 خانات أو أكتر) ──
+// الطالب لازم يختار باسورده أول مرة، وتاني لو الأدمن غيّره. بنخزن بصمة (hash) الباسورد اللي هو حفظه.
+const pwHash = async p => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(currentUser.id + ':' + p))), b => b.toString(16).padStart(2,'0')).join('');
+const pwMarkChosen = async p => sbFetch('settings?on_conflict=key', { method:'POST', headers:{'Prefer':'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify([{ key: 'pwset:' + currentUser.id, value: await pwHash(p) }]) });
+const pwCheck = async () => {
+  if (!isStudentRole()) return;
+  try {
+    const u = await sbFetch(`users?id=eq.${encodeURIComponent(currentUser.id)}&select=password`);
+    const f = await sbFetch(`settings?key=eq.${encodeURIComponent('pwset:' + currentUser.id)}&select=value`);
+    if (u && u[0] && (!f || !f[0] || f[0].value !== await pwHash(u[0].password))) openChangePw(true);
+  } catch(_) {}
+};
 const openChangePw = forced => {
   if (document.getElementById('pw-overlay')) return;
   const ov = document.createElement('div'); ov.id = 'pw-overlay'; ov.className = 'overlay-base open'; ov.style.zIndex = 10001;
@@ -11144,6 +11170,8 @@ const openChangePw = forced => {
         if (!r || !r[0] || r[0].password !== el('pw-old').value) return fail('Current password is wrong.');
       }
       await sbFetch(q, { method:'PATCH', headers:{'Prefer':'return=minimal'}, body: JSON.stringify({ password: pw }) });
+      window.__loginPw = pw;
+      if (isStudentRole()) { try { await pwMarkChosen(pw); } catch(_) {} }
       ov.remove(); notify('✅ Password changed');
     } catch(e) { fail(e.message); }
   };
@@ -11485,7 +11513,7 @@ const boardSlides=()=>{
   const c=boardCfg(), out=[], code=boardCode(currentUser.studentId);
   String(c.msgs||'').split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).forEach(m=>out.push(`<div class="sb-title">Announcement</div><div dir="auto" style="white-space:pre-wrap">${_esc(m)}</div>`));
   const invite=c.invite||BOARD_INVITE;
-  out.push(`<div class="sb-title">Invite a friend</div><div dir="auto">${_esc(invite)}</div><div class="sb-code">${code}</div><a class="sb-btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Join me at MY Institute to learn Quran and Arabic. Use my invite code: '+code)}">Share on WhatsApp</a>`);
+  out.push(`<div class="sb-title">Invite a friend</div><div dir="auto">${_esc(invite)}</div><div class="sb-code">${code}</div><a class="sb-btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(inviteText(currentUser.displayName,code))}">Share on WhatsApp</a>`);
   const pool=(DECO_Q.student||[]).concat(DECO_Q.all), day=Math.floor(Date.now()/86400000);
   [['Hadith of the day',pool.filter(q=>!/^سورة/.test(q.s))],['Ayah of the day',pool.filter(q=>/^سورة/.test(q.s))]].forEach(([t,L])=>{
     if(!L.length)return; const q=L[day%L.length];
