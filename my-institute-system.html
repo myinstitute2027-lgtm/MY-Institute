@@ -12003,7 +12003,7 @@ const $hc=i=>document.getElementById(i);
 
 // ── بحث عن السورة ──
 const srNorm=s=>String(s).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[^a-z0-9\u0621-\u064A]/g,'');
-const srFind=q=>{const n=srNorm(q);if(!n)return[];
+const srFind=q=>{const n=srNorm(String(q).replace(/^\s*(سور[ةه]|surah?t?)\s+/i,''));if(!n)return[];
   const hit=SR_AR.map((a,i)=>({i,k:[srNorm(a),srNorm(SR_EN[i]),String(i+1)]})).filter(x=>x.k[0].includes(n)||x.k[1].includes(n)||x.k[2]===n);
   const rank=x=>x.k.some(k=>k===n)?0:x.k.some(k=>k.startsWith(n)||k.startsWith('ال'+n)||k.startsWith('al'+n))?1:2;
   return hit.sort((a,b)=>rank(a)-rank(b)||a.i-b.i).slice(0,8).map(x=>x.i)};
@@ -12018,17 +12018,23 @@ const hcFields=ta=>{
   if(!ta||ta._hc)return;
   const box=document.createElement('div'); ta._hc=box;
   box.innerHTML=Object.entries(HC_T).map(([k,t],n)=>`<div class="form-group"><label class="label">${n+1}️⃣ ${t[1]} · ${t[0]}</label>
-    <div class="hc-sr"><input type="search" class="hc-q" placeholder="🔍 ابحث عن اسم السورة (عربي أو English)" autocomplete="off" dir="auto"><div class="hc-res flex gap8 flex-wrap mt4"></div></div>
-    <textarea data-k="${k}" dir="auto" style="width:100%;box-sizing:border-box;min-height:64px;resize:vertical;margin-top:6px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:inherit;font:inherit"></textarea></div>`).join('');
+    <div class="hc-sr"><input type="search" class="hc-q" placeholder="🔍 ابحث عن سورة، أو اكتب بإيدك" autocomplete="off" dir="auto"><div class="hc-res flex gap8 flex-wrap mt4"></div></div>
+    <textarea data-k="${k}" placeholder="✍️ اكتب الواجب هنا عادي" dir="auto" style="width:100%;box-sizing:border-box;min-height:64px;resize:vertical;margin-top:6px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:inherit;font:inherit"></textarea></div>`).join('');
   ta.style.display='none'; ta.before(box);
   const lb=ta.parentElement.querySelector(':scope > label.label'); if(lb)lb.style.display='none';
   box.addEventListener('input',e=>{
     if(e.target.matches('.hc-q')){const res=e.target.nextElementSibling;
-      res.innerHTML=srFind(e.target.value).map(i=>`<button type="button" class="btn-ghost" data-s="${i}" style="padding:5px 10px;font-size:12px">${SR_AR[i]} · ${SR_EN[i]}</button>`).join('')||(e.target.value.trim()?'<span class="f12 muted">مفيش سورة بالاسم ده</span>':'');}
+      res.innerHTML=srFind(e.target.value).map(i=>`<button type="button" class="btn-ghost" data-s="${i}" style="padding:5px 10px;font-size:12px">${SR_AR[i]} · ${SR_EN[i]}</button>`).join('');
+      if(e.target.value.trim())res.insertAdjacentHTML('beforeend','<button type="button" class="btn-ghost" data-raw style="padding:5px 10px;font-size:12px;border-style:dashed">✍️ أضف اللي كتبته زي ما هو</button>');}
     else hcCompose(ta);
   });
+  const keep=q=>{const v=q.value.trim(); if(!v)return; const g=q.closest('.form-group'), f=g.querySelector('textarea'), cur=f.value.trim();
+    f.value=cur?cur+' · '+v:v; q.value=''; g.querySelector('.hc-res').innerHTML=''; hcCompose(ta);};
+  box.addEventListener('mousedown',e=>{if(e.target.closest('.hc-res button'))e.preventDefault()});
+  box.addEventListener('focusout',e=>{if(e.target.matches('.hc-q')&&!e.relatedTarget?.closest('.hc-res'))keep(e.target)});
   box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.hc-q')){e.preventDefault();e.target.nextElementSibling.querySelector('button')?.click()}});
   box.addEventListener('click',e=>{const st=e.target.closest('button[data-st]');if(st){const i=+st.dataset.i,v=+st.dataset.st;box._st[i]=box._st[i]===v?0:v;hcMapPaint(ta);return}
+    const raw=e.target.closest('button[data-raw]');if(raw){keep(raw.closest('.hc-sr').querySelector('.hc-q'));return}
     const b=e.target.closest('button[data-s]');if(!b)return;
     const g=b.closest('.form-group'), f=g.querySelector('textarea'), cur=f.value.trim();
     f.value=(cur?cur+' · ':'')+'Surah '+SR_EN[b.dataset.s]+' ';
