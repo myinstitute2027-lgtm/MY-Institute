@@ -32,6 +32,7 @@
   --red:#f07070;--red-bg:#2d1418;--red-border:#6b2030;--blue:#58a6ff;
 }
 body{background:var(--bg);color:var(--text);font-family:'EB Garamond',serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji','Segoe UI Symbol';min-height:100vh}
+#sess-time-row select { min-width:0;padding:10px 6px;font-size:16px;text-align:center;text-align-last:center }
 input,select{background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:14px;padding:10px 14px;width:100%;outline:none;transition:border .2s}
 input:focus,select:focus{border-color:var(--gold)}
 input::placeholder{color:var(--muted)}
@@ -1313,7 +1314,7 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
       <div class="flex1">
         <label class="label">Start Time</label>
         <input id="edit-sess-start" type="hidden"/>
-      <div style="display:flex;gap:6px;direction:ltr">
+      <div id="sess-time-row" style="display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:6px;direction:ltr">
         <select id="sess-h" onchange="sessTimeRead()"></select>
         <select id="sess-m" onchange="sessTimeRead()"></select>
         <select id="sess-ap" onchange="sessTimeRead()"><option value="0">صباحًا AM</option><option value="12">مساءً PM</option></select>
