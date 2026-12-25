@@ -1592,13 +1592,14 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
     <div class="form-group" style="margin-top:-6px">
       <label class="f13" style="display:flex;align-items:center;gap:8px;cursor:pointer">
         <input type="checkbox" id="attendance-sib-on" onchange="attSibToggle()" style="width:auto"/>
-        <span>👫 طالبين إخوة على نفس الحساب · Two siblings on this account</span>
+        <span>👫 إخوة على نفس الحساب · Siblings on this account</span>
       </label>
       <div id="attendance-sib-names" style="display:none;margin-top:8px">
         <div class="flex gap8">
           <input id="attendance-sib-n1" placeholder="اسم الطالب الأول · Student 1 *" oninput="attSibNames()" style="flex:1;min-width:0"/>
           <input id="attendance-sib-n2" placeholder="اسم الطالب الثاني · Student 2 *" oninput="attSibNames()" style="flex:1;min-width:0"/>
         </div>
+        <div class="mt8"><button type="button" class="btn-ghost" onclick="attSibAdd()">➕ أخ كمان</button> <button type="button" class="btn-ghost" onclick="attSibDrop()">➖ شيل آخر واحد</button></div>
         <div class="f12 muted mt4">👫 الأسماء بتتحفظ للحساب ده تلقائي — المرة الجاية هتلاقيها جاهزة. <a href="#" onclick="attSibForget();return false" style="color:var(--red)">🗑️ نسيان الأسماء</a></div>
         <div class="f12 muted mt4">الساعات بتتخصم مرة واحدة من الحساب. التقرير بيطلع برسالة واحدة فيها الطالبين، لكل واحد واجبه وتقييمه.</div>
       </div>
@@ -1677,6 +1678,7 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
         </select>
       </div>
     </div>
+    <div id="attendance-sib-more"></div>
     <div class="form-group">
       <label class="label">Note <span class="muted f12">(optional)</span></label>
       <input id="attendance-note" placeholder="e.g. Student did well today"/>
@@ -3145,7 +3147,8 @@ const parseAttNote = raw0 => {
     raw = raw.slice(0, sm.index); sibRaw = sm[1];
     try {
       const j = JSON.parse(decodeURIComponent(sibRaw)), e = String(j.e||'').match(/^(\w+):(\w+):(\d+)$/);
-      sib = { n1:String(j.a||''), n2:String(j.b||''), hw:String(j.h||''),
+      const evOf = v => { const m = String(v||'').match(/^(\w+):(\w+):(\d+)$/); return m && ATT_EVAL_KEYS.includes(m[1]) ? { key:m[1], aud:(m[2]==='parent'?'parent':'student'), variant:+m[3] } : null; };
+      sib = { n1:String(j.a||''), n2:String(j.b||''), hw:String(j.h||''), more:(Array.isArray(j.x)?j.x:[]).map(y => ({ n:String(y.n||''), hw:String(y.h||''), ev:evOf(y.e) })),
               ev: (e && ATT_EVAL_KEYS.includes(e[1])) ? { key:e[1], aud:(e[2]==='parent'?'parent':'student'), variant:parseInt(e[3],10)||0 } : null };
     } catch(_) { sib = null; }
   }
@@ -3157,6 +3160,20 @@ const parseAttNote = raw0 => {
   }
   return { homework: head, sideNote, ev: null, sib, sibRaw, imgs, imgRaw };
 };
+// كل الإخوة في تقرير واحد
+const sibAll = (pn, n1) => [{ n:n1, hw:pn.homework, ev:pn.ev }, { n:pn.sib.n2, hw:pn.sib.hw, ev:pn.sib.ev }, ...pn.sib.more];
+const sibRows = () => [...document.querySelectorAll('#attendance-sib-more > div')];
+const attSibAdd = (name = '') => {
+  const k = sibRows().length + 3, d = document.createElement('div');
+  d.style.cssText = 'border:1px dashed var(--gold);border-radius:10px;padding:12px;margin-bottom:14px';
+  d.innerHTML = `<div class="bold gold mb8">👤 الأخ رقم ${k}</div><input class="sx-n mb8" placeholder="الاسم *" oninput="attEvalChange()"/>
+    <textarea class="sx-h mb8" placeholder="Homework *" style="min-height:70px"></textarea>
+    <select class="sx-e" onchange="attEvalChange()">${document.getElementById('attendance-sib-ev').innerHTML}</select>${window.pgPicker?.() || ''}`;
+  d.querySelector('.sx-n').value = name;
+  document.getElementById('attendance-sib-more').appendChild(d);
+};
+const attSibDrop = () => { sibRows().pop()?.remove(); attEvalChange(); };
+const attSibClear = () => { document.getElementById('attendance-sib-more').innerHTML = ''; };
 // Weak / needs-revision days skip the generic cheerful line so the message stays consistent.
 const attEvalSkipsCheer = ev => !!ev && (ev.key === 'weak' || ev.key === 'review');
 
@@ -3168,7 +3185,8 @@ const attEvalChange = reroll => {
   const key2 = attSibOn() ? (document.getElementById('attendance-sib-ev')?.value || '') : '';
   const aud = document.getElementById('attendance-aud').value || 'student';
   const wrap = document.getElementById('attendance-aud-wrap'), pv = document.getElementById('attendance-eval-preview');
-  if (!key && !key2) { wrap.style.display = 'none'; pv.style.display = 'none'; return; }
+  const more = attSibOn() ? sibRows().map(d => ({ n:d.querySelector('.sx-n').value.trim(), k:d.querySelector('.sx-e').value })).filter(x => x.k) : [];
+  if (!key && !key2 && !more.length) { wrap.style.display = 'none'; pv.style.display = 'none'; return; }
   wrap.style.display = '';
   if (reroll === true) { attEvalVariant = (attEvalVariant + 1) % ATT_EVAL_VARIANTS; attEvalVariant2 = (attEvalVariant2 + 1) % ATT_EVAL_VARIANTS; }
   const first = n => (String(n).trim().split(/\s+/)[0] || '…');
@@ -3179,7 +3197,7 @@ const attEvalChange = reroll => {
   };
   const both = attSibOn();
   pv.style.display = 'block';
-  pv.innerHTML = (key ? one(key, attEvalName, attEvalVariant, both) : '') + (key2 ? one(key2, attEvalName2, attEvalVariant2, both) : '')
+  pv.innerHTML = (key ? one(key, attEvalName, attEvalVariant, both) : '') + (key2 ? one(key2, attEvalName2, attEvalVariant2, both) : '') + more.map(x => one(x.k, x.n, attEvalVariant2, true)).join('')
     + `<button type="button" class="btn-ghost" style="margin-top:2px;padding:4px 12px;font-size:12px" onclick="attEvalChange(true)">🔀 صياغة تانية · Another wording</button>`;
 };
 // Siblings toggle in the Log Attendance modal
@@ -3195,6 +3213,7 @@ const attSibToggle = () => {
   const on = attSibOn();
   document.getElementById('attendance-sib-names').style.display = on ? '' : 'none';
   document.getElementById('attendance-sib-block').style.display = on ? '' : 'none';
+  document.getElementById('attendance-sib-more').style.display = on ? '' : 'none';
   document.getElementById('attendance-sib-t1').style.display = on ? '' : 'none';
   if (on) {
     const n1el = document.getElementById('attendance-sib-n1');
@@ -3207,10 +3226,10 @@ const attSibToggle = () => {
 };
 // The sibling pair of an account is SAVED (settings key "sib:<studentId>"), so the teacher never has to type the names again.
 const attSibKey = sid => 'sib:' + sid;
-const attSibSave = async (sid, n1, n2) => {
+const attSibSave = async (sid, n1, n2, more = []) => {
   try {
     await sbFetch('settings?on_conflict=key', { method:'POST', headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},
-      body: JSON.stringify([{ key: attSibKey(sid), value: JSON.stringify({ n1, n2 }) }]) });
+      body: JSON.stringify([{ key: attSibKey(sid), value: JSON.stringify({ n1, n2, more }) }]) });
   } catch(e) { /* non-fatal: the names are also read back from the last report */ }
 };
 const attSibForget = async () => {
@@ -3219,27 +3238,28 @@ const attSibForget = async () => {
   try { await sbFetch(`settings?key=eq.${encodeURIComponent(attSibKey(sid))}`, { method:'DELETE' }); } catch(_) {}
   document.getElementById('attendance-sib-on').checked = false;
   document.getElementById('attendance-sib-n1').value = ''; document.getElementById('attendance-sib-n2').value = '';
-  attSibToggle(); notify('تم نسيان أسماء الإخوة ✓');
+  attSibClear(); attSibToggle(); notify('تم نسيان أسماء الإخوة ✓');
 };
 const attSibPrefill = async sid => {
   try {
-    let n1 = '', n2 = '';
+    let n1 = '', n2 = '', more = [];
     const saved = await sbFetch(`settings?key=eq.${encodeURIComponent(attSibKey(sid))}&select=value`);
     if (saved && saved[0]) {
       let v = saved[0].value; if (typeof v === 'string') { try { v = JSON.parse(v); } catch(_) { v = null; } }
-      if (v && v.n2) { n1 = v.n1 || ''; n2 = v.n2; }
+      if (v && v.n2) { n1 = v.n1 || ''; n2 = v.n2; more = v.more || []; }
     }
     if (!n2) {   // fallback: the account's last report was a siblings one
       const rows = await sbFetch(`attendance_log?student_id=eq.${encodeURIComponent(sid)}&select=note,logged_at&order=logged_at.desc.nullslast&limit=5`);
       const last = (rows||[]).find(r => !(r.note||'').startsWith('❌ ABSENT'));
       const pn = last ? parseAttNote(last.note) : null;
-      if (pn && pn.sib && pn.sib.n2) { n1 = pn.sib.n1 || ''; n2 = pn.sib.n2; }
+      if (pn && pn.sib && pn.sib.n2) { n1 = pn.sib.n1 || ''; n2 = pn.sib.n2; more = pn.sib.more.map(x => x.n); }
     }
     if (!n2) return;
     if (document.getElementById('attendance-sid').value !== sid || attSibOn()) return;
     document.getElementById('attendance-sib-on').checked = true;
     document.getElementById('attendance-sib-n1').value = n1 || attAcctName;
     document.getElementById('attendance-sib-n2').value = n2;
+    attSibClear(); more.forEach(attSibAdd);
     attSibToggle();
   } catch(_) { /* non-fatal */ }
 };
@@ -4819,10 +4839,11 @@ const stuLoad = async () => {
     const images = pn.imgs.filter(x => x.u.includes('/storage/v1/'));
     const links = pn.imgs.filter(x => !x.u.includes('/storage/v1/')).map(x => `${x.l} ${x.u}`.trim()).filter(x => !String(pn.homework).includes(x.split(' ').pop()));
     if (!(pn.homework || '').trim() && !(sib && sib.hw) && !images.length && !links.length) return null;
-    const n1 = (sib && sib.n1) || me.name || currentUser.displayName, name = sib ? `${n1} & ${sib.n2}` : n1;
-    const parent = (pn.ev && pn.ev.aud === 'parent') || (sib && sib.ev && sib.ev.aud === 'parent');
-    const body = sib ? `👤 ${n1}\n${pn.homework}\n\n👤 ${sib.n2}\n${sib.hw}` : (pn.homework || '').trim();
-    const ev = sib ? [pn.ev ? `👤 ${n1}: ${attEvalComment(pn.ev, n1)}` : '', sib.ev ? `👤 ${sib.n2}: ${attEvalComment(sib.ev, sib.n2)}` : ''].filter(Boolean).join('\n\n') : attEvalComment(pn.ev, name);
+    const n1 = (sib && sib.n1) || me.name || currentUser.displayName, all = sib ? sibAll(pn, n1) : [];
+    const name = sib ? all.map(m => m.n).join(' & ') : n1;
+    const parent = sib ? all.some(m => m.ev?.aud === 'parent') : pn.ev?.aud === 'parent';
+    const body = sib ? all.map(m => `👤 ${m.n}\n${m.hw}`).join('\n\n') : (pn.homework || '').trim();
+    const ev = sib ? all.filter(m => m.ev).map(m => `👤 ${m.n}: ${attEvalComment(m.ev, m.n)}`).join('\n\n') : attEvalComment(pn.ev, name);
     const text = [parent ? `🌙 Dear Parent of ${name},` : `🌙 Dear ${name},`, '',
       parent ? `✅ Thank you — ${name} attended today's session!` : `✅ Thank you for attending your session today!`,
       body ? `\n📚 Homework:${sib ? '\n' : ' '}${body}` : '', ...links, pn.sideNote ? `💬 Note: ${pn.sideNote}` : '', ev ? `\n${ev}` : '',
@@ -6042,7 +6063,7 @@ const openAttendanceModal = (sid, name) => {
   document.getElementById('attendance-student-name-display').textContent = '👤 ' + name;
   document.getElementById('attendance-hours').value = '1';
   document.getElementById('attendance-homework').value = '';
-  hcReset(sid);
+  hcReset(sid); window.pgReset?.();
   document.getElementById('attendance-note').value = '';
   document.getElementById('attendance-eval').value = '';
   starSet(0);
@@ -6052,7 +6073,7 @@ const openAttendanceModal = (sid, name) => {
   document.getElementById('attendance-sib-on').checked = false;
   document.getElementById('attendance-sib-n1').value = ''; document.getElementById('attendance-sib-n2').value = '';
   document.getElementById('attendance-sib-hw').value = ''; document.getElementById('attendance-sib-ev').value = '';
-  attSibToggle();
+  attSibClear(); attSibToggle();
   document.getElementById('attendance-error').style.display = 'none';
   hwQuestions = []; hwRender();
   hwAttach = []; hwAttRender();
@@ -6332,8 +6353,14 @@ const submitAttendance = async () => {
     if (!n2) { errEl.textContent = '⚠️ اكتب اسم الطالب الثاني — enter the 2nd student\'s name.'; errEl.style.display = 'block'; return; }
     if (!hw2) { errEl.textContent = '⚠️ اكتب الواجب للطالب الثاني — homework for student 2 is required.'; errEl.style.display = 'block'; return; }
     const ev2 = ATT_EVAL_KEYS.includes(ev2k) ? `${ev2k}:${evAud}:${attEvalVariant2}` : '';
-    sibMark = ' | Sib2: ' + encodeURIComponent(JSON.stringify({ a:n1, b:n2, h:hw2, e:ev2 }));
-    sibNames = `${n1} & ${n2}`; sibPair = { n1, n2 };
+    const x = [];
+    for (const d of sibRows()) {
+      const v = c => d.querySelector(c).value, n = v('.sx-n').trim(), h = clean(v('.sx-h'));
+      if (!n || !h) { errEl.textContent = '⚠️ اكتب اسم وواجب كل أخ، أو شيل الخانة الفاضية.'; errEl.style.display = 'block'; return; }
+      x.push({ n, h, e:ATT_EVAL_KEYS.includes(v('.sx-e')) ? `${v('.sx-e')}:${evAud}:${attEvalVariant2}` : '' });
+    }
+    sibMark = ' | Sib2: ' + encodeURIComponent(JSON.stringify({ a:n1, b:n2, h:hw2, e:ev2, x }));
+    const names = x.map(y => y.n); sibNames = [n1, n2, ...names].join(' & '); sibPair = { n1, n2, more:names };
   }
 
   const stu = students.find(s => s.id === sid);
@@ -6430,9 +6457,14 @@ const submitAttendance = async () => {
       return;
     }
 
-    if (sibPair) await attSibSave(sid, sibPair.n1, sibPair.n2);
+    if (sibPair) await attSibSave(sid, sibPair.n1, sibPair.n2, sibPair.more);
     await saveQuestionsToBank(hwRes.items, stu, attId);
     if (isAdmin()) await logAction('Logged attendance (admin)', `${stu.name}: ${hours}h${stuTeacher ? ' — credited to ' + stuTeacher.name : ''}`);
+    await window.pgLesson?.(sid, document.getElementById('pgl-box'));
+    if (sibPair) {
+      const roots = [document.getElementById('attendance-sib-block'), ...sibRows()];
+      for (let i = 0; i < roots.length; i++) await window.pgLesson?.(`${sid}~${i + 2}`, roots[i]);
+    }
     closeAttendanceModal();
     notify(`✅ ${hours}h logged for ${sibNames || stu.name}`);
     if (/^Progress|Progress: /m.test(homework)) hcOpen(stu.name, homework, new Date(), stu.id);
@@ -6650,13 +6682,13 @@ const loadAttendance = async (forceRefresh=false) => {
     } else {
       const pn = parseAttNote(r.note), sib = (pn.sib && pn.sib.n2) ? pn.sib : null;
       dlImgs = pn.imgs || [];
-      const isParent = pn.ev?.aud === 'parent' || sib?.ev?.aud === 'parent';
-      if (sib) { const n1 = sib.n1 || name; name = `${n1} & ${sib.n2}`; sd.name = name; }
+      const all = sib ? sibAll(pn, sib.n1 || name) : [];
+      const isParent = sib ? all.some(m => m.ev?.aud === 'parent') : pn.ev?.aud === 'parent';
+      if (sib) { name = all.map(m => m.n).join(' & '); sd.name = name; }
       sd.sideNote = pn.sideNote;
       if (sib) {
-        const n1 = sib.n1 || stu?.name || r.student_name || '';
-        sd.homework = `👤 ${n1}\n${pn.homework}\n\n👤 ${sib.n2}\n${sib.hw}`;
-        sd.evalText = [pn.ev ? `👤 ${n1}: ${attEvalComment(pn.ev, n1)}` : '', sib.ev ? `👤 ${sib.n2}: ${attEvalComment(sib.ev, sib.n2)}` : ''].filter(Boolean).join('\n\n');
+        sd.homework = all.map(m => `👤 ${m.n}\n${m.hw}`).join('\n\n');
+        sd.evalText = all.filter(m => m.ev).map(m => `👤 ${m.n}: ${attEvalComment(m.ev, m.n)}`).join('\n\n');
       } else { sd.homework = pn.homework; sd.evalText = attEvalComment(pn.ev, name); }
       sd.enc = (attEvalSkipsCheer(pn.ev) || attEvalSkipsCheer(sib?.ev)) ? '' : pickEncouragement(); sd.addon = pickMessageAddon(stu?.code || (students.find(x=>x.id===r.student_id)||{}).code);
       msg = [isParent ? `🌙 Dear Parent of ${name},` : `🌙 Dear ${name},`, '', isParent ? `✅ Thank you — ${name} attended today's session!` : `✅ Thank you for attending your session today!`,
@@ -11615,8 +11647,10 @@ const boardSave=async()=>{
 })();
 </script>
 <style id="progress-style">
-#pg-grid,#ar-grid{overflow:auto;max-width:820px;margin:auto;-webkit-overflow-scrolling:touch}
+#pg-grid,#ar-grid{overflow:auto;max-width:560px;margin:auto;-webkit-overflow-scrolling:touch}
 .pw{display:block;width:100%;height:auto;font-family:Amiri,serif;user-select:none}
+.pw path[data-s]{touch-action:none}
+.pg-zoom .pw path[data-s]{touch-action:auto}
 .pg-zoom .pw{width:240%;min-width:900px}
 .pw path[data-s]{fill:#1a2c52;stroke:#0b1630;stroke-width:3;cursor:pointer;transition:filter .15s}
 .pw path[data-s]:hover,.pw path[data-s]:focus-visible{filter:brightness(1.35);outline:none;stroke:#fff}
@@ -11628,6 +11662,8 @@ const boardSave=async()=>{
 @media(prefers-reduced-motion:reduce){.pw path.pw-next{animation:none}}
 .pw text{pointer-events:none;fill:#f3ead2;text-anchor:middle;dominant-baseline:central}
 .pw text.dk{fill:#14213d;font-weight:700}
+.pw path.pw-old{opacity:.5}
+.pw path.pw-full{stroke:#fff1bd;filter:drop-shadow(0 0 7px #ffd76a)}
 .pg-k1,.pg-k2,.pg-k3{padding:2px 10px;border-radius:99px;margin-inline-end:6px;color:#fff}
 .pg-k1{background:#3f7fd6}.pg-k2{background:#e2bd55;color:#14213d}.pg-k3{background:#c4612d}
 </style>
@@ -11644,7 +11680,8 @@ const boardSave=async()=>{
     <div id="pg-quran">
     <div class="card mb12"><div id="pg-sum" class="bold"></div><div class="progress-bar-bg"><div class="progress-bar-fill" id="pg-bar" style="background:var(--gold)"></div></div>
       <span class="pg-k1">بيحفظها</span><span class="pg-k2">محفوظة</span><span class="pg-k3">محتاجة مراجعة</span></div>
-    <div id="pg-grid"></div></div>
+    <div class="mb12"><button class="btn-ghost" id="pg-film">🎬 فيلم الرحلة</button> <button class="btn-gold" id="pg-share">📤 كارت الإنجاز</button></div>
+    <div id="pg-grid"></div><div class="card mt12" id="pg-extra"></div></div>
     <div id="pg-arabic" style="display:none"><div class="card mb12"><div id="ar-sum" class="bold"></div><div class="progress-bar-bg"><div class="progress-bar-fill" id="ar-bar" style="background:var(--gold)"></div></div></div>
       <div id="ar-grid"></div></div></div>`);
   let ar = 0, arReady = false;
@@ -11689,23 +11726,23 @@ const boardSave=async()=>{
     document.getElementById('ar-bar').style.width = ar / 64 * 100 + '%';
   };
   const $ = id => document.getElementById(id), e = encodeURIComponent;
-  let map = {}, sid = '', saving = Promise.resolve();
+  let log = [], film = 0, map = {}, sid = '', saving = Promise.resolve();
   const draw = () => {
     const done = A.reduce((t, a, i) => t + (map[i] >= 2 ? a : 0), 0), pct = Math.round(done / 6236 * 1000) / 10;
     const items = N.map((_, k) => 113 - k).map(i => ({ attr:`data-i="${i}"`, s:map[i] || 0, label:N[i], size:19, name:N[i], sub:`سورة رقم ${i+1}، آياتها ${A[i]}` }));
-    wheel($('pg-grid'), [41,33,25,15], items, pct, `${done} آية من 6236`);
+    clearInterval(film); wheel($('pg-grid'), [41,33,25,15], items, pct, `${done} آية من 6236`); extras();
     $('pg-sum').textContent = `الحفظ: ${pct}% (${done} آية من 6236)`;
     $('pg-bar').style.width = pct + '%';
   };
   const load = async () => {
-    const id = $('pg-stu').value; sid = ''; map = {}; ar = 0; arReady = false; $('ar-grid').innerHTML = ''; $('ar-sum').textContent = ''; $('ar-bar').style.width = 0; $('pg-grid').innerHTML = ''; $('pg-sum').textContent = 'جاري التحميل'; $('pg-bar').style.width = 0;
+    const id = $('pg-stu').value; clearInterval(film); log = []; $('pg-extra').innerHTML = ''; sid = ''; map = {}; ar = 0; arReady = false; $('ar-grid').innerHTML = ''; $('ar-sum').textContent = ''; $('ar-bar').style.width = 0; $('pg-grid').innerHTML = ''; $('pg-sum').textContent = 'جاري التحميل'; $('pg-bar').style.width = 0;
     if (!id) { $('pg-sum').textContent = 'مفيش طلاب'; return; }
     try {
       await saving;
-      const r = await sbFetch(`settings?key=in.(${e('"progress:' + id + '","progress_ar:' + id + '"')})&select=key,value`);
+      const r = await sbFetch(`settings?key=in.(${e('"progress:' + id + '","progress_ar:' + id + '","progress_log:' + id + '"')})&select=key,value`);
       if (id !== $('pg-stu').value) return;
       const q = r.find(x => x.key === 'progress:' + id), a = r.find(x => x.key === 'progress_ar:' + id);
-      map = q ? JSON.parse(q.value) : {}; ar = a ? +a.value || 0 : 0; sid = id; arReady = true; draw(); drawAr();
+      const lg = r.find(x => x.key === 'progress_log:' + id); log = lg ? JSON.parse(lg.value) : []; map = q ? JSON.parse(q.value) : {}; ar = a ? +a.value || 0 : 0; sid = id; arReady = true; draw(); drawAr();
       const ro = isStudentRole();
       $('pg-tq').style.display = ro && a && !q ? 'none' : '';
       $('pg-ta').style.display = ro && !a ? 'none' : '';
@@ -11716,27 +11753,157 @@ const boardSave=async()=>{
   $('pg-stu').onchange = load;
   $('pg-tq').onclick = () => track('q');
   $('pg-ta').onclick = () => track('a');
-  $('ar-grid').onclick = ev => {
-    const c = ev.target.dataset.c; if (c === undefined || !arReady || isStudentRole()) return;
-    ar = +c === ar ? +c + 1 : +c; drawAr(); keep($('ar-grid'), `[data-c="${c}"]`);
-    const row = { key:'progress_ar:' + sid, value:String(ar) };
+  const save = (key, value) => {
+    const row = { key, value };
     saving = saving.then(() => sbFetch('settings?on_conflict=key', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body:JSON.stringify([row]) }))
       .catch(err => notify('⚠️ ما اتحفظش: ' + err.message, false));
   };
-  $('pg-grid').onclick = ev => {
-    const i = ev.target.dataset.i; if (i === undefined || !sid || isStudentRole()) return;
-    map[i] = ((map[i] || 0) + 1) % 4; draw(); keep($('pg-grid'), `[data-i="${i}"]`);
-    const row = { key:'progress:' + sid, value:JSON.stringify(map) };
-    saving = saving.then(() => sbFetch('settings?on_conflict=key', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body:JSON.stringify([row]) }))
-      .catch(err => notify('⚠️ ما اتحفظش: ' + err.message, false));
+  // ضغطة أو سحب: كل السور اللي بتعدي عليها بتاخد نفس حالة أول سورة
+  const bind = (boxId, attr, commit) => {
+    const box = $(boxId);
+    let d = null;
+    const paint = el => {
+      if (!el || el.dataset?.[attr] === undefined || !box.contains(el) || d.seen.has(el.dataset[attr])) return;
+      d.seen.set(el.dataset[attr], el);
+      el.dataset.s = d.to; el.nextElementSibling.setAttribute('class', d.to === 2 ? 'dk' : '');
+      box.onfocusin({ target:el });
+    };
+    box.onpointerdown = ev => {
+      const t = ev.target;
+      if (ev.button || t.dataset?.[attr] === undefined || !sid || isStudentRole()) return;
+      // في وضع التكبير على الموبايل السحب بيحرك الدايرة
+      if (!(ev.pointerType === 'touch' && $('page-progress').classList.contains('pg-zoom'))) ev.preventDefault();
+      d = { id:ev.pointerId, sid, first:+t.dataset[attr], to:boxId === 'ar-grid' ? 2 : (+t.dataset.s + 1) % 4, seen:new Map() };
+      paint(t);
+    };
+    document.addEventListener('pointermove', ev => {
+      if (d && ev.pointerId === d.id) paint(document.elementFromPoint(ev.clientX, ev.clientY));
+    });
+    document.addEventListener('pointerup', ev => {
+      if (!d || ev.pointerId !== d.id) return;
+      const g = d; d = null;
+      if (g.sid === sid) commit([...g.seen.keys()].map(Number), g);
+    });
+    document.addEventListener('pointercancel', () => { if (d) { d = null; boxId === 'ar-grid' ? drawAr() : draw(); } });
+    // الكيبورد
+    box.onclick = ev => {
+      const v = ev.target.dataset?.[attr];
+      if (ev.detail || v === undefined || !sid || isStudentRole()) return;
+      commit([+v], { first:+v, to:(+ev.target.dataset.s + 1) % 4 });
+    };
   };
+  const JUZ = [['جزء عمّ',77,113],['جزء تبارك',66,76],['جزء قد سمع',57,65]];
+  const full = (m, [, a, b]) => Array.from({ length:b - a + 1 }, (_, k) => a + k).every(i => m[i] === 2);
+  // كل تغيير بيتسجل: [التاريخ، السورة، الحالة الجديدة، الحالة القديمة]
+  const record = (m, l, list, to) => {
+    const before = { ...m };
+    list.forEach(i => { l.push([new Date().toISOString(), i, to, m[i] || 0]); m[i] = to; });
+    return before;
+  };
+  const celebrate = (m, before) => JUZ.filter(j => full(m, j) && !full(before, j)).forEach(j => notify(`🎉 ما شاء الله! خلّص ${j[0]}`));
+  const DAY = 864e5;
+  const extras = () => {
+    const last = {}; log.forEach(x => { last[x[1]] = Date.parse(x[0]); });
+    // المحفوظ اللي بقاله 21 يوم من غير مراجعة بيبهت
+    $('pg-grid').querySelectorAll('[data-s="2"]').forEach(p => { const t = last[p.dataset.i]; if (t && Date.now() - t > 21 * DAY) p.classList.add('pw-old'); });
+    const paths = [...$('pg-grid').querySelectorAll('path[data-i]')];
+    let k = 0; [41,33,25,15].forEach(n => { const ring = paths.slice(k, k += n); if (ring.every(p => p.dataset.s === '2')) ring.forEach(p => p.classList.add('pw-full')); });
+    const due = N.map((_, i) => i).filter(i => map[i] === 3 || (map[i] === 2 && !(Date.now() - last[i] < 7 * DAY)))
+      .sort((a, b) => (map[b] === 3) - (map[a] === 3) || (last[a] || Infinity) - (last[b] || Infinity)).slice(0, 3);
+    const got = log.filter(x => x[1] >= 77 && x[2] === 2 && x[3] < 2).reduce((t, x) => t + A[x[1]], 0);
+    const span = log.length ? (Date.now() - Date.parse(log[0][0])) / DAY : 0;
+    const left = A.reduce((t, a, i) => t + (i >= 77 && !(map[i] >= 2) ? a : 0), 0);
+    const when = !left ? 'خلّص جزء عمّ 🎉' : span >= 7 && got ? `بالمعدل الحالي هيختم جزء عمّ حوالي ${new Date(Date.now() + left / (got / span) * DAY).toLocaleDateString('ar-EG', { month:'long', year:'numeric' })}`
+      : 'توقّع ختم جزء عمّ هيظهر بعد أسبوع تسجيل على الأقل';
+    $('pg-extra').innerHTML = `<div class="bold mb8">🔁 ورد المراجعة</div>` + (due.map(i => `<div class="flex justify-between gap8 mb8"><span>سورة ${N[i]}</span>${isStudentRole() ? '' : `<button class="btn-ghost" data-rev="${i}">اتراجعت ✓</button>`}</div>`).join('') || '<div class="muted mb8">مفيش مراجعة مطلوبة النهارده</div>')
+      + `<div class="mt12">🔮 ${when}</div>` + JUZ.filter(j => full(map, j)).map(j => `<div class="mt8">🏅 ${j[0]} كامل</div>`).join('');
+  };
+  $('pg-extra').onclick = ev => {
+    const i = ev.target.dataset.rev; if (i === undefined || !sid || isStudentRole()) return;
+    record(map, log, [+i], 2); draw();
+    save('progress:' + sid, JSON.stringify(map)); save('progress_log:' + sid, JSON.stringify(log));
+  };
+  $('pg-film').onclick = () => {
+    if (!sid) return;
+    if (!log.length) return notify('الفيلم بيبدأ من أول تسجيل جديد', false);
+    draw();
+    const set = (i, v) => { const p = $('pg-grid').querySelector(`[data-i="${i}"]`); p.classList.remove('pw-old','pw-full','pw-next'); p.dataset.s = v; p.nextElementSibling.setAttribute('class', v === 2 ? 'dk' : ''); };
+    const start = {}; log.forEach(x => { if (!(x[1] in start)) start[x[1]] = x[3]; });
+    Object.entries(start).forEach(([i, v]) => set(i, v));
+    let n = 0;
+    film = setInterval(() => {
+      if (n >= log.length) return draw();
+      const [at, i, v] = log[n++]; set(i, v);
+      $('pg-grid').querySelector('.c1').textContent = N[i]; $('pg-grid').querySelector('.c2').textContent = new Date(at).toLocaleDateString('ar-EG');
+    }, Math.max(80, Math.min(600, 12000 / log.length)));
+  };
+  $('pg-share').onclick = async () => {
+    if (!sid) return;
+    draw();
+    const src = $('pg-grid').querySelector('svg'), svg = src.cloneNode(true), to = svg.querySelectorAll('path,text');
+    src.querySelectorAll('path,text').forEach((el, k) => { const c = getComputedStyle(el); ['fill','stroke','stroke-width','text-anchor','dominant-baseline','font-weight'].forEach(a => to[k].style.setProperty(a, c.getPropertyValue(a))); });
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', 1000); svg.setAttribute('height', 1000); svg.style.fontFamily = 'Amiri, serif';
+    const name = $('pg-stu').selectedOptions[0]?.textContent || '', img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    try { await img.decode(); } catch(_) { return notify('⚠️ تعذر عمل الكارت', false); }
+    const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
+    const x = c.getContext('2d'); x.fillStyle = '#0b1630'; x.fillRect(0, 0, 1080, 1350);
+    x.textAlign = 'center'; x.direction = 'rtl'; x.fillStyle = '#e2bd55';
+    x.font = '700 58px Amiri, serif'; x.fillText('رحلتي مع القرآن', 540, 95);
+    x.fillStyle = '#f3ead2'; x.font = '44px Amiri, serif'; x.fillText(name, 540, 175, 1000);
+    x.drawImage(img, 40, 220, 1000, 1000);
+    x.direction = 'ltr'; x.fillStyle = '#e2bd55'; x.font = '36px Georgia, serif'; x.fillText('www.my-institute.com', 540, 1300);
+    c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `MY Institute - ${name}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
+  };
+  // ربط الدايرة بتسجيل الحصة
+  const opts = '<option value="">—</option>' + N.map((n, i) => `<option value="${i}">${n}</option>`).reverse().join('');
+  const picker = () => `<div class="mt8" dir="rtl"><label class="label">📖 حفظ الحصة (يحدّث خريطة التقدم)</label>
+    <label class="f12">من سورة</label><select class="pgf">${opts}</select><label class="f12">إلى سورة</label><select class="pgt">${opts}</select>
+    <select class="pgs mt8"><option value="2">حفظها / راجعها</option><option value="1">لسه بيحفظها</option><option value="3">محتاجة مراجعة</option></select></div>`;
+  window.pgPicker = picker;
+  $('attendance-homework').parentElement.insertAdjacentHTML('beforebegin', `<div class="form-group" id="pgl-box">${picker()}</div>`);
+  $('attendance-sib-block').insertAdjacentHTML('beforeend', picker());
+  window.pgReset = () => ['pgl-box','attendance-sib-block'].forEach(id => { const q = c => $(id).querySelector(c); q('.pgf').value = q('.pgt').value = ''; q('.pgs').value = '2'; });
+  window.pgLesson = async (id, root) => {
+    const f = root.querySelector('.pgf').value, t = root.querySelector('.pgt').value || f, to = +root.querySelector('.pgs').value;
+    if (f === '') return;
+    const a = Math.min(+f, +t), list = Array.from({ length:Math.abs(t - f) + 1 }, (_, k) => a + k);
+    saving = saving.then(async () => {
+      const r = await sbFetch(`settings?key=in.(${e('"progress:' + id + '","progress_log:' + id + '"')})&select=key,value`);
+      const get = (k, d) => { const x = r.find(y => y.key === k + id); return x ? JSON.parse(x.value) : d; };
+      const m = get('progress:', {}), l = get('progress_log:', []), before = record(m, l, list, to);
+      await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' },
+        body:JSON.stringify([{ key:'progress:' + id, value:JSON.stringify(m) }, { key:'progress_log:' + id, value:JSON.stringify(l) }]) });
+      celebrate(m, before);
+    }).catch(err => notify('⚠️ الحضور اتسجل بس خريطة التقدم ما اتحدثتش: ' + err.message, false));
+    await saving;
+  };
+  bind('pg-grid', 'i', (list, g) => {
+    celebrate(map, record(map, log, list, g.to));
+    draw(); keep($('pg-grid'), `[data-i="${list[list.length - 1]}"]`);
+    save('progress:' + sid, JSON.stringify(map)); save('progress_log:' + sid, JSON.stringify(log));
+  });
+  bind('ar-grid', 'c', list => {
+    if (!arReady) return;
+    const last = list[list.length - 1];
+    // ضغطة واحدة زي الأول، والسحب بيخلّص لحد أبعد شابتر
+    ar = list.length > 1 ? Math.max(...list) + 1 : last === ar ? last + 1 : last;
+    drawAr(); keep($('ar-grid'), `[data-c="${last}"]`);
+    save('progress_ar:' + sid, String(ar));
+  });
   $('nav-progress').onclick = async () => {
     await showPage('progress');
     $('pg-stu').style.display = isStudentRole() ? 'none' : '';
     try {
       const list = isStudentRole() ? [{ id:currentUser.studentId, name:currentUser.displayName }]
         : await sbFetch('students?select=id,name&order=name' + (isTeacherRole() ? `&teacher_id=eq.${e(currentUser.teacherId)}` : ''));
-      $('pg-stu').innerHTML = list.map(x => `<option value="${_esc(x.id)}">${_esc(x.name)}</option>`).join('');
+      const sibs = await sbFetch(isStudentRole() ? `settings?key=eq.${e('sib:' + currentUser.studentId)}&select=key,value` : 'settings?key=like.sib:*&select=key,value');
+      const all = list.flatMap(x => {
+        const r = sibs.find(y => y.key === 'sib:' + x.id); let v = null;
+        try { v = r && JSON.parse(r.value); } catch(_) {}
+        return v && v.n2 ? [v.n1 || x.name, v.n2, ...(v.more || [])].map((name, i) => ({ id:i ? `${x.id}~${i + 1}` : x.id, name })) : [x];
+      });
+      $('pg-stu').innerHTML = all.map(x => `<option value="${_esc(x.id)}">${_esc(x.name)}</option>`).join('');
       load();
     } catch(err) { $('pg-sum').textContent = 'تعذر التحميل: ' + err.message; }
   };
@@ -11753,6 +11920,7 @@ const boardSave=async()=>{
   const refresh = () => {
     const items = [
       ...[...document.querySelectorAll('#pg-grid [data-s="2"]')].map(b => 'Memorisation of Surah ' + EN[b.dataset.i]),
+      ...[['Juz Amma',77,113],['Juz Tabarak',66,76],['Juz Qad Sami\'a',57,65]].filter(([,a,b]) => document.querySelectorAll('#pg-grid [data-s="2"]').length && Array.from({ length:b-a+1 }, (_, k) => a+k).every(i => document.querySelector(`#pg-grid [data-i="${i}"]`)?.dataset.s === '2')).map(j => 'Memorisation of ' + j[0]),
       ...[...document.querySelectorAll('#ar-grid [data-s="2"]')].map(b => `Arabic Language: Level ${Math.floor(b.dataset.c / 16) + 1}, Chapter ${b.dataset.c % 16 + 1}`)];
     const sel = $('cert-item'), prev = sel.value, same = owner === $('pg-stu').value;
     const fresh = same ? items.find(x => !seen.has(x)) : null;
@@ -11790,6 +11958,7 @@ const boardSave=async()=>{
     x.font = '30px Amiri, serif'; x.fillStyle = ink;
     x.fillText('Date: ' + new Date().toLocaleDateString('en-GB', { day:'numeric', month:'long', year:'numeric' }), 1380, 1095);
     x.fillText('Institute Administration', 374, 1070); x.fillRect(224, 1110, 300, 2);
+    text('www.my-institute.com', 1130, 32, gold, true);
     c.toBlob(b => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `Certificate - ${name} - ${what.replace(/:/g,'')}.png`;
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
