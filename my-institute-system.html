@@ -4950,7 +4950,7 @@ const examsSource = () => new TextDecoder('utf-8').decode(Uint8Array.from(atob(w
 const examsBase = () => location.origin + location.pathname;
 const examsBuild = (src, cfg) => {
   const inj = '<script>window.__MI_EMBED=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';<\/script>';
-  const html = src.replace(/<head[^>]*>/i, m => m + inj);
+  const html = src.replace(/<head[^>]*>/i, m => m + inj + (isStudentRole() ? window.__miStuExam : ''));
   return URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
 };
 const examsSSO = async src => {
@@ -5955,12 +5955,12 @@ const certMake = async (name, month) => {
   g.strokeStyle = '#b58e2a'; g.lineWidth = 14; g.strokeRect(30, 30, 1140, 790); g.lineWidth = 3; g.strokeRect(55, 55, 1090, 740);
   const src = (getComputedStyle(document.documentElement).getPropertyValue('--logo-mark').match(/data:[^)"']+/) || [])[0];
   if (src) { const im = new Image(); im.src = src; try { await im.decode(); g.drawImage(im, 535, 85, 130, 120); } catch(_) {} }
-  g.textAlign = 'center'; g.direction = 'rtl';
+  g.textAlign = 'center'; g.direction = isStudentRole() ? 'ltr' : 'rtl';
   const line = (t, y, size, color) => { g.fillStyle = color; g.font = `bold ${size}px Cairo, Tahoma, sans-serif`; g.fillText(t, 600, y, 1000); };
-  line('MY Institute', 260, 40, '#1f3a5f'); line('شهادة تقدير', 355, 72, '#b58e2a');
-  line('يسعدنا منح لقب الطالب المثالي إلى', 440, 34, '#333');
-  line(name, 540, 68, '#1f3a5f'); line(`عن شهر ${month}`, 620, 34, '#333');
-  line('★★★★★', 700, 48, '#b58e2a'); line('بارك الله فيك وزادك علمًا', 765, 30, '#333');
+  line('MY Institute', 260, 40, '#1f3a5f'); line(isStudentRole() ? 'Certificate of Appreciation' : 'شهادة تقدير', 355, 72, '#b58e2a');
+  line(isStudentRole() ? 'We are pleased to name as Star Student' : 'يسعدنا منح لقب الطالب المثالي إلى', 440, 34, '#333');
+  line(name, 540, 68, '#1f3a5f'); line(isStudentRole() ? `for ${month}` : `عن شهر ${month}`, 620, 34, '#333');
+  line('★★★★★', 700, 48, '#b58e2a'); line(isStudentRole() ? 'May Allah bless you and increase you in knowledge' : 'بارك الله فيك وزادك علمًا', 765, 30, '#333');
   const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'certificate.png'; a.click();
 };
 
@@ -6060,7 +6060,7 @@ const starBanner = async (id, preview) => {
     const W = await starWinners(`${y}-${String(m).padStart(2,'0')}`);
     if (!W.length) return;
     page.querySelector('.star-banner')?.remove();
-    const monthName = new Date(Date.UTC(y, m-1, 15)).toLocaleDateString('ar-EG', { month:'long', year:'numeric' });
+    const monthName = new Date(Date.UTC(y, m-1, 15)).toLocaleDateString((isStudentRole()?'en-GB':'ar-EG'), { month:'long', year:'numeric' });
     page.insertAdjacentHTML('afterbegin', `<div class="card mb16 star-banner" dir="rtl">
       <div aria-hidden="true" class="star-row">★★★★★</div>
       <div>🏆 ${W.length > 1 ? 'الطلاب المثاليون' : 'الطالب المثالي'} لشهر ${monthName}${preview ? ' (معاينة)' : ''}</div>
@@ -11618,7 +11618,7 @@ const boardSave=async()=>{
     const u = me(), q = $('msg-q').value.trim().toLowerCase();
     $('msg-list').innerHTML = rows.filter(m => !q || (m.from_name + ' ' + m.to_name + ' ' + m.body).toLowerCase().includes(q)).map(m =>
       `<div class="card mb8"${mine(m,u) && !m.read_at ? ' style="border-color:var(--gold)"' : ''}>
-        <div class="muted f12">من <b>${_esc(m.from_name)}</b> إلى <b>${_esc(m.to_name)}</b>، ${new Date(m.created_at).toLocaleString('ar-EG')}</div>
+        <div class="muted f12">من <b>${_esc(m.from_name)}</b> إلى <b>${_esc(m.to_name)}</b>، ${new Date(m.created_at).toLocaleString((isStudentRole()?'en-GB':'ar-EG'))}</div>
         <div dir="auto" class="mt8" style="white-space:pre-wrap">${_esc(m.body)}</div>
         ${mine(m,u) ? `<button class="btn-ghost mt8" data-reply="${_esc(m.from_role + '|' + m.from_id)}">رد</button>` : ''}</div>`).join('') || '<div class="muted">مفيش رسايل لسه</div>';
   };
@@ -11832,7 +11832,7 @@ const boardSave=async()=>{
     const got = log.filter(x => x[1] >= 77 && x[2] === 2 && x[3] < 2).reduce((t, x) => t + A[x[1]], 0);
     const span = log.length ? (Date.now() - Date.parse(log[0][0])) / DAY : 0;
     const left = A.reduce((t, a, i) => t + (i >= 77 && !(map[i] >= 2) ? a : 0), 0);
-    const when = !left ? 'خلّص جزء عمّ 🎉' : span >= 7 && got ? `بالمعدل الحالي هيختم جزء عمّ حوالي ${new Date(Date.now() + left / (got / span) * DAY).toLocaleDateString('ar-EG', { month:'long', year:'numeric' })}`
+    const when = !left ? 'خلّص جزء عمّ 🎉' : span >= 7 && got ? `بالمعدل الحالي هيختم جزء عمّ حوالي ${new Date(Date.now() + left / (got / span) * DAY).toLocaleDateString((isStudentRole()?'en-GB':'ar-EG'), { month:'long', year:'numeric' })}`
       : 'توقّع ختم جزء عمّ هيظهر بعد أسبوع تسجيل على الأقل';
     $('pg-extra').innerHTML = `<div class="bold mb8">🔁 ورد المراجعة</div>` + (due.map(i => `<div class="flex justify-between gap8 mb8"><span>سورة ${N[i]}</span>${isStudentRole() ? '' : `<button class="btn-ghost" data-rev="${i}">اتراجعت ✓</button>`}</div>`).join('') || '<div class="muted mb8">مفيش مراجعة مطلوبة النهارده</div>')
       + `<div class="mt12">🔮 ${when}</div>` + JUZ.filter(j => full(map, j)).map(j => `<div class="mt8">🏅 ${j[0]} كامل</div>`).join('');
@@ -11853,7 +11853,7 @@ const boardSave=async()=>{
     film = setInterval(() => {
       if (n >= log.length) return draw();
       const [at, i, v] = log[n++]; set(i, v);
-      $('pg-grid').querySelector('.c1').textContent = N[i]; $('pg-grid').querySelector('.c2').textContent = new Date(at).toLocaleDateString('ar-EG');
+      $('pg-grid').querySelector('.c1').textContent = N[i]; $('pg-grid').querySelector('.c2').textContent = new Date(at).toLocaleDateString((isStudentRole()?'en-GB':'ar-EG'));
     }, Math.max(80, Math.min(600, 12000 / log.length)));
   };
   $('pg-share').onclick = async () => {
@@ -11867,8 +11867,8 @@ const boardSave=async()=>{
     try { await img.decode(); } catch(_) { return notify('⚠️ تعذر عمل الكارت', false); }
     const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
     const x = c.getContext('2d'); x.fillStyle = '#0b1630'; x.fillRect(0, 0, 1080, 1350);
-    x.textAlign = 'center'; x.direction = 'rtl'; x.fillStyle = '#e2bd55';
-    x.font = '700 58px Amiri, serif'; x.fillText('رحلتي مع القرآن', 540, 95);
+    x.textAlign = 'center'; x.direction = isStudentRole() ? 'ltr' : 'rtl'; x.fillStyle = '#e2bd55';
+    x.font = '700 58px Amiri, serif'; x.fillText(isStudentRole() ? 'My Quran Journey' : 'رحلتي مع القرآن', 540, 95);
     x.fillStyle = '#f3ead2'; x.font = '44px Amiri, serif'; x.fillText(name, 540, 175, 1000);
     x.drawImage(img, 40, 220, 1000, 1000);
     x.direction = 'ltr'; x.fillStyle = '#e2bd55'; x.font = '36px Georgia, serif'; x.fillText('www.my-institute.com', 540, 1300);
@@ -12163,6 +12163,156 @@ const bkRun=async()=>{
 };
 {const ref=document.getElementById('nav-stuhw'); if(ref){const b=document.createElement('button');b.className='nav-btn';b.id='nav-backup';b.textContent='💾 Full Backup';b.onclick=bkRun;b.style.display='none';ref.after(b);
   setInterval(()=>{b.style.display=currentUser&&isAdmin()?'':'none'},2000);}}
+</script>
+<style>
+html.stu-en .stk-a{display:none}
+html.stu-en #page-msgs,html.stu-en .star-banner,html.stu-en .pin-note,html.stu-en section.sheet{direction:ltr;text-align:left}
+html.stu-en .star-banner{text-align:center}
+</style>
+<script id="student-english-js">
+/* Student account only: the whole interface is English; Quran verses stay in Arabic + English.
+   Teacher and admin screens are not changed. Text typed by people (homework, comments, messages, announcements) is left as written. */
+(() => {
+  const AR = /[\u0600-\u06FF]/;
+  const SURAHS_AR = typeof N !== 'undefined' ? N : null;
+  const EN = "Al-Fatihah,Al-Baqarah,Aal-Imran,An-Nisa,Al-Ma'idah,Al-An'am,Al-A'raf,Al-Anfal,At-Tawbah,Yunus,Hud,Yusuf,Ar-Ra'd,Ibrahim,Al-Hijr,An-Nahl,Al-Isra,Al-Kahf,Maryam,Ta-Ha,Al-Anbiya,Al-Hajj,Al-Mu'minun,An-Nur,Al-Furqan,Ash-Shu'ara,An-Naml,Al-Qasas,Al-Ankabut,Ar-Rum,Luqman,As-Sajdah,Al-Ahzab,Saba,Fatir,Ya-Sin,As-Saffat,Sad,Az-Zumar,Ghafir,Fussilat,Ash-Shura,Az-Zukhruf,Ad-Dukhan,Al-Jathiyah,Al-Ahqaf,Muhammad,Al-Fath,Al-Hujurat,Qaf,Adh-Dhariyat,At-Tur,An-Najm,Al-Qamar,Ar-Rahman,Al-Waqi'ah,Al-Hadid,Al-Mujadilah,Al-Hashr,Al-Mumtahanah,As-Saff,Al-Jumu'ah,Al-Munafiqun,At-Taghabun,At-Talaq,At-Tahrim,Al-Mulk,Al-Qalam,Al-Haqqah,Al-Ma'arij,Nuh,Al-Jinn,Al-Muzzammil,Al-Muddaththir,Al-Qiyamah,Al-Insan,Al-Mursalat,An-Naba,An-Nazi'at,Abasa,At-Takwir,Al-Infitar,Al-Mutaffifin,Al-Inshiqaq,Al-Buruj,At-Tariq,Al-A'la,Al-Ghashiyah,Al-Fajr,Al-Balad,Ash-Shams,Al-Layl,Ad-Duha,Ash-Sharh,At-Tin,Al-Alaq,Al-Qadr,Al-Bayyinah,Az-Zalzalah,Al-Adiyat,Al-Qari'ah,At-Takathur,Al-Asr,Al-Humazah,Al-Fil,Quraysh,Al-Ma'un,Al-Kawthar,Al-Kafirun,An-Nasr,Al-Masad,Al-Ikhlas,Al-Falaq,An-Nas".split(',');
+  let surah = null;
+  const surahEn = name => {
+    if (!surah) {
+      surah = {};
+      const ar = (document.documentElement.innerHTML.match(/const N = '(الفاتحة[^']+)'/) || [])[1];
+      (ar ? ar.split('،') : SURAHS_AR || []).forEach((a, i) => surah[a.trim()] = EN[i]);
+    }
+    return surah[name] || name;
+  };
+  const num = t => t.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632);
+  const MAP = {
+    'الصفحة الرئيسية':'Home', '✉️ الرسايل':'✉️ Messages', 'إلى':'To', 'اكتب رسالتك':'Write your message', 'إرسال':'Send',
+    'بحث بالاسم أو بنص الرسالة':'Search by name or message text', 'رد':'Reply', 'مفيش رسايل لسه':'No messages yet', 'جاري التحميل':'Loading…',
+    'الإدارة':'Administration', 'مش متاح ترد على المرسل ده':'You cannot reply to this sender', 'اختار المستلم واكتب الرسالة':'Choose a recipient and write your message',
+    '✅ الرسالة اتبعتت':'✅ Message sent', '🗺️ خريطة التقدم':'🗺️ Progress Map', 'القرآن':'Quran', 'اللغة العربية':'Arabic Language',
+    '🔍 تكبير / تصغير الدايرة':'🔍 Zoom circle in / out', 'بيحفظها':'Memorising', 'محفوظة':'Memorised', 'محتاجة مراجعة':'Needs revision', 'لسه':'Not started',
+    '🎬 فيلم الرحلة':'🎬 Journey replay', '📤 كارت الإنجاز':'📤 Achievement card', '🔁 ورد المراجعة':'🔁 Revision plan', '🎓 الشهادات':'🎓 Certificates',
+    'تحميل الشهادة':'Download certificate', 'ما شاء الله، اكتملت':'Masha’Allah, complete', 'خلّص الأربع ليفلات 🎉':'All four levels complete 🎉',
+    '🔮 خلّص جزء عمّ 🎉':'🔮 Juz Amma complete 🎉', '🔮 توقّع ختم جزء عمّ هيظهر بعد أسبوع تسجيل على الأقل':'🔮 Your Juz Amma finish estimate appears after at least one week of records',
+    'الفيلم بيبدأ من أول تسجيل جديد':'The replay starts from your first new record', '⚠️ تعذر عمل الكارت':'⚠️ Could not create the card',
+    'إشعار':'Notification', 'إظهار القايمة':'Show menu',
+    'السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ وَبَرَكَاتُهُ':'Peace be upon you, and the mercy and blessings of Allah',
+    'صباح الخير':'Good morning', 'نهارك سعيد':'Good afternoon', 'مساء الخير':'Good evening', 'آية · Ayah':'Ayah', 'حديث · Hadith':'Hadith',
+    'رواه ابن ماجه':'Narrated by Ibn Majah', 'رواه البخاري':'Narrated by al-Bukhari', 'رواه البيهقي':'Narrated by al-Bayhaqi',
+    'رواه الترمذي وابن ماجه':'Narrated by at-Tirmidhi and Ibn Majah', 'رواه الترمذي':'Narrated by at-Tirmidhi', 'رواه مسلم':'Narrated by Muslim', 'متفق عليه':'Agreed upon (al-Bukhari & Muslim)'
+  };
+  const JUZ = { 'عمّ':'Amma', 'تبارك':'Tabarak', 'قد سمع':'Qad Sami’a' };
+  const AYAH = { 'البقرة':2, 'التوبة':9, 'الزمر':39, 'الشرح':94, 'العلق':96, 'القمر':54, 'المائدة':5, 'المجادلة':58, 'المزمل':73, 'طه':20 };
+  const lvl = (l, c) => `Level ${l}, Chapter ${c}`;
+  const RULES = [
+    [/^(— )?سورة (.+?): ([٠-٩\d\-]+)$/, m => `${m[1] || ''}Surah ${EN[AYAH[m[2]] - 1] || surahEn(m[2])}: ${num(m[3])}`],
+    [/^— (.+)$/, m => MAP[m[1]] && '— ' + MAP[m[1]]],
+    [/^سورة رقم (\d+)، آياتها (\d+)$/, m => `Surah ${m[1]}, ${m[2]} ayahs`],
+    [/^سورة (.+)$/, m => 'Surah ' + surahEn(m[1])],
+    [/^محطتك: ليفل (\d+)، شابتر (\d+)$/, m => 'You are at: ' + lvl(m[1], m[2])],
+    [/^محطتك: (.+)$/, m => 'You are at: ' + surahEn(m[1])],
+    [/^ليفل (\d+)، شابتر (\d+)$/, m => lvl(m[1], m[2])],
+    [/^ليفل (\d+)، شابتر (\d+) \(خلص (\d+) من 64\)$/, m => `${lvl(m[1], m[2])} (${m[3]} of 64 done)`],
+    [/^خطوة (\d+) من 64$/, m => `Step ${m[1]} of 64`],
+    [/^(\d+) من 64 شابتر$/, m => `${m[1]} of 64 chapters`],
+    [/^(\d+) آية من 6236$/, m => `${m[1]} of 6236 ayahs`],
+    [/^الحفظ: ([\d.]+)% \((\d+) آية من 6236\)$/, m => `Memorised: ${m[1]}% (${m[2]} of 6236 ayahs)`],
+    [/^🔮 بالمعدل الحالي هيختم جزء عمّ حوالي (.+)$/, m => `🔮 At this pace you will finish Juz Amma around ${m[1]}`],
+    [/^🏅 جزء (.+) كامل$/, m => `🏅 Juz ${JUZ[m[1]] || m[1]} complete`],
+    [/^(تعذر التحميل|تعذر تحميل الرسايل|⚠️ الرسالة ما اتبعتتش): (.*)$/, m => ({ 'تعذر التحميل':'Could not load', 'تعذر تحميل الرسايل':'Could not load messages', '⚠️ الرسالة ما اتبعتتش':'⚠️ Message not sent' })[m[1]] + ': ' + m[2]],
+    [/^المعلم (.+)$/, m => 'Teacher ' + m[1]]
+  ];
+  const tr = raw => {
+    const t = raw.trim(); if (!t || !AR.test(t)) return null;
+    let out = MAP[t];
+    if (!out) for (const [re, fn] of RULES) { const m = t.match(re); if (m && (out = fn(m))) break; }
+    if (!out && SURAHS_AR !== 0) { const s = surahEn(t); if (s !== t) out = s; }
+    return out ? raw.replace(t, () => out) : null;
+  };
+  const set = (node, value) => { if (node.nodeValue !== value) node.nodeValue = value; };
+  const hide = el => { if (el && el.style.display !== 'none') el.style.display = 'none'; };
+
+  const special = root => {
+    // greeting card
+    root.querySelectorAll('.deco-name').forEach(d => {
+      const spans = d.querySelectorAll(':scope > span');
+      if (spans.length === 3) { hide(spans[0]); hide(spans[1]); const sm = d.querySelector('small'); if (sm && !sm.dataset.en) { sm.dataset.en = 1; d.prepend(sm.textContent.replace(/^·\s*/, '') + ', '); sm.remove(); } }
+    });
+    root.querySelectorAll('.deco-date span[dir="rtl"]').forEach(x => { x.dir = 'ltr'; x.textContent = new Intl.DateTimeFormat('en-GB-u-ca-islamic-umalqura', { day:'numeric', month:'long', year:'numeric' }).format(new Date()); });
+    // "Arabic · English" labels: keep the English half
+    root.querySelectorAll('.deco-occ, .deco-credit, .stu-dua').forEach(el => {
+      const parts = el.textContent.split(' · '), keep = parts.filter(p => !AR.test(p));
+      if (keep.length && keep.length < parts.length) { const icon = (el.textContent.match(/^[^\u0600-\u06FF\sA-Za-z]+\s/) || [''])[0]; el.textContent = keep[0].startsWith(icon) ? keep.join(' · ') : icon + keep.join(' · '); }
+    });
+    // Hadith: English only. Quran: Arabic + English.
+    root.querySelectorAll('.deco-quote').forEach(q => { const k = q.querySelector('.deco-kind'); if (k && /Hadith/.test(k.textContent)) hide(q.querySelector('.deco-ar')); });
+    root.querySelectorAll('.sb-paper').forEach(p => { if (/^Hadith/.test(p.querySelector('.sb-title')?.textContent || '')) hide(p.querySelector('.sb-ar')); });
+    // star student banner
+    root.querySelectorAll('.star-banner:not([data-en])').forEach(b => {
+      b.dataset.en = 1;
+      const rows = b.querySelectorAll(':scope > div'), title = rows[1], name = b.querySelector('.star-name'), total = name?.nextElementSibling;
+      const month = title.textContent.split(' لشهر ')[1] || '';
+      title.textContent = `🏆 Star Student${/الطلاب/.test(title.textContent) ? 's' : ''} of ${month.replace(' (معاينة)', '')}`;
+      name.textContent = name.textContent.split(' و ').join(' & ');
+      total.textContent = `Total stars: ${(total.textContent.match(/\d+/) || [''])[0]} ⭐ — Congratulations!`;
+      b.querySelectorAll('.cert-btn').forEach(x => x.textContent = x.textContent.replace('شهادة', 'Certificate:'));
+    });
+    // long English surah names must fit inside the progress circle
+    root.querySelectorAll('#pg-grid svg path[data-i] + text').forEach(t => { const size = String(Math.min(17, Math.floor(150 / Math.max(1, t.textContent.length)))); if (t.getAttribute('font-size') !== size) t.setAttribute('font-size', size); if (t.getAttribute('direction') !== 'ltr') t.setAttribute('direction', 'ltr'); });
+    // message header: "from X to Y"
+    root.querySelectorAll('#msg-list .card > .muted').forEach(h => h.childNodes.forEach(n => { if (n.nodeType === 3) { const t = n.nodeValue.trim(); if (t === 'من') set(n, 'From '); else if (t === 'إلى') set(n, ' to '); else if (t.startsWith('،')) set(n, n.nodeValue.replace('،', ',')); } }));
+    // message badge button keeps its counter
+    const mb = document.getElementById('msg-badge')?.previousSibling; if (mb && mb.nodeValue.includes('الرسايل')) set(mb, '✉️ Messages ');
+  };
+
+  const run = () => {
+    special(document.body);
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('script,style,textarea,.deco-ar,.sb-ar') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    for (let n; (n = w.nextNode());) { const v = tr(n.nodeValue); if (v !== null) set(n, v); }
+    document.body.querySelectorAll('[placeholder],[title],[aria-label],[data-t],[data-u]').forEach(el => ['placeholder','title','aria-label','data-t','data-u'].forEach(a => {
+      const x = el.getAttribute(a); if (!x || !AR.test(x)) return;
+      const v = a === 'aria-label' && x.includes(': ') ? x.split(': ').map(p => tr(p) ?? p).join(': ') : tr(x);
+      if (v !== null && v !== x) el.setAttribute(a, v);
+    }));
+  };
+
+  let active = false, queued = false;
+  const tick = () => {
+    queued = false;
+    const stu = !!(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'student');
+    if (active && !stu) return location.reload();   // restore the original labels for the next account
+    active = stu; document.documentElement.classList.toggle('stu-en', stu);
+    if (stu) run();
+  };
+  new MutationObserver(() => { if (!queued) { queued = true; queueMicrotask(tick); } }).observe(document.body, { subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['style','placeholder','title'] });
+  tick();
+})();
+
+/* Same rule inside the exams portal: drop the Arabic half of bilingual labels (questions and Quran texts are untouched). */
+window.__miStuExam = '<script>(' + function () {
+  const P = ['لوحة الشرف الشهرية','الشهر ده','كل الوقت','تقييمات الطلاب','قيّم مدرسك','إرسال وعرض النتيجة','سجل الامتحانات','هداياي','شهاداتي','تتجدد أول كل شهر','اكتب الإجابة بلغة السؤال الأصلية','تعليق (اختياري)','اكتب تعليقك هنا…','فريق الدعم','ما هي مقترحاتك لتجربة تعليمية أفضل؟ (اختياري)','شاركنا أفكارك…','من فضلك قيّم جميع النقاط','الإجابات','تقييم الطالب','كل الامتحانات','صورة (اختياري)','رسالة صوتية (اختياري)','صباح الخير','نهارك سعيد','مساء الخير','انجح في امتحان لتحصل على شهادتك','قادم','الامتحان القادم','جاري الترجمة','جاري ترجمة الاختبار','عرض الأصل','عرض الترجمة','تعذّر الحفظ','وضوح الشرح وتبسيط المعلومة','التمكن من المادة العلمية','الالتزام بالمواعيد والانضباط','احترام الطلاب وحسن المعاملة','المتابعة والتشجيع والرد على الاستفسارات','سرعة الرد على الاستفسارات','حل المشكلات والمساعدة الفعلية','اللباقة وحسن التعامل','سهولة التواصل مع الدعم','بحث'];
+  const W = { 'يوم':'days', 'ساعة':'hours', 'دقيقة':'min', 'ثانية':'sec', 'لغة مشاركة الإنجاز · Share language':'Share language' };
+  const E = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const clean = s => {
+    if (!/[\u0600-\u06FF]/.test(s)) return s;
+    if (W[s.trim()]) return W[s.trim()];
+    for (const p of P) {
+      if (s.trim() === p) return '';
+      s = s.replace(new RegExp('\\s*[·/]\\s*' + E(p) + '(?![\\u0600-\\u06FF])', 'g'), '').replace(new RegExp('(^|\\s)' + E(p) + '\\s*[·/]\\s*', 'g'), '$1');
+    }
+    return s;
+  };
+  const skip = 'script,style,textarea';
+  const run = () => {
+    if (!document.body) return;
+    document.querySelectorAll('span[dir="rtl"]').forEach(x => { if (x.textContent.includes('تقييمك سري')) x.style.display = 'none'; });
+    const w = document.createTreeWalker(document.body, 4);
+    for (let n; (n = w.nextNode());) { if (n.parentElement.closest(skip)) continue; const v = clean(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
+    document.querySelectorAll('[placeholder],[title]').forEach(el => ['placeholder','title'].forEach(a => { const x = el.getAttribute(a); if (x) { const v = clean(x); if (v !== x) el.setAttribute(a, v); } }));
+  };
+  new MutationObserver(run).observe(document.documentElement, { subtree:true, childList:true, characterData:true });
+} + ')()<\/script>';
 </script>
 </body>
 </html>
