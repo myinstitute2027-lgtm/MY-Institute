@@ -32,7 +32,6 @@
   --red:#f07070;--red-bg:#2d1418;--red-border:#6b2030;--blue:#58a6ff;
 }
 body{background:var(--bg);color:var(--text);font-family:'EB Garamond',serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji','Segoe UI Symbol';min-height:100vh}
-#edit-sess-start { padding:10px 8px;font-size:16px }
 input,select{background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:14px;padding:10px 14px;width:100%;outline:none;transition:border .2s}
 input:focus,select:focus{border-color:var(--gold)}
 input::placeholder{color:var(--muted)}
@@ -1313,7 +1312,11 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
     <div class="flex gap8 mb12">
       <div class="flex1">
         <label class="label">Start Time</label>
-        <select id="edit-sess-start" onchange="previewEditEnd()" dir="ltr"></select>
+        <input id="edit-sess-start" type="hidden"/>
+      <div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:6px;direction:ltr">
+        <input id="sess-t" type="text" inputmode="numeric" placeholder="1:30" oninput="sessTimeRead()" style="padding:10px 8px;font-size:16px;text-align:center;min-width:0"/>
+        <select id="sess-ap" onchange="sessTimeRead()" style="padding:10px 6px;font-size:16px;min-width:0"><option value="0">AM</option><option value="12">PM</option></select>
+      </div>
       </div>
       <div class="flex1">
         <label class="label">Duration</label>
@@ -7595,13 +7598,21 @@ const deleteStudentSchedule = () => {
 };
 
 // ── Edit single session day ────────────────────────────────────────────────────
-// قائمة واحدة بكل المواعيد (كل ٥ دقايق)
+// الوقت بيتكتب يدوي: 1:30 أو 130 أو 1 (وبالأرقام العربي كمان)
+const sessTimeRead = () => {
+  const raw = document.getElementById('sess-t').value.trim()
+    .replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/[۰-۹]/g, c => c.charCodeAt(0) - 1776);
+  const m = raw.match(/^(\d{1,2})(?:\s*[:.٫،]?\s*(\d{2}))?$/);
+  const h = m ? +m[1] : 0, mm = m ? +(m[2] || 0) : 0;
+  const ok = h >= 1 && h <= 12 && mm <= 59;
+  document.getElementById('edit-sess-start').value = ok ? minsToTime((h % 12 + +document.getElementById('sess-ap').value) * 60 + mm) : '';
+  previewEditEnd();
+};
 const sessTimeSet = t => {
-  const val = String(t || '17:00').split(':').slice(0, 2).map(x => x.padStart(2, '0')).join(':');
-  const list = [...new Set([...Array.from({ length:288 }, (_, i) => minsToTime(i * 5)), val])].sort();
-  const el = document.getElementById('edit-sess-start');
-  el.innerHTML = list.map(x => `<option value="${x}">${fmt12(x)}</option>`).join('');
-  el.value = val;
+  const [h, m] = String(t || '17:00').split(':').map(Number);
+  document.getElementById('sess-t').value = (h % 12 || 12) + ':' + String(m).padStart(2, '0');
+  document.getElementById('sess-ap').value = h >= 12 ? '12' : '0';
+  document.getElementById('edit-sess-start').value = minsToTime(h * 60 + m);
 };
 const previewEditEnd = () => {
   const start = document.getElementById('edit-sess-start')?.value;
@@ -7805,7 +7816,7 @@ const tmpSave = async () => {
   const key = tmpKey(), [sid, dk] = key.split('|'), day = document.getElementById('edit-sess-day').value;
   const newDay = document.getElementById('edit-sess-newday').value;
   const start = document.getElementById('edit-sess-start').value, dur = parseInt(document.getElementById('edit-sess-dur').value) || 60;
-  if (!start) return notify('Set start time', false);
+  if (!start) return notify('اكتب الوقت صح، مثلًا 1:30', false);
   const clash = getConflicts(sid, [{ day:newDay, start, dur }]);
   if (clash.length && !confirm('⚠️ Conflict:\n' + clash.join('\n') + '\n\nSave anyway?')) return;
   const v = { start, dur };
@@ -7854,7 +7865,7 @@ const saveEditSess = () => {
   const start = document.getElementById('edit-sess-start').value;
   const dur = parseInt(document.getElementById('edit-sess-dur').value)||60;
   const subject = document.getElementById('edit-sess-subject').value.trim();
-  if (!start) return notify('Set start time',false);
+  if (!start) return notify('اكتب الوقت صح، مثلًا 1:30',false);
   const newDay = document.getElementById('edit-sess-newday').value;
   if (newDay !== day && schedules.find(p=>p.studentId===sid)?.days.some(d=>d.day===newDay)) return notify('الطالب عنده حصة في اليوم ده بالفعل', false);
   const conflicts = getConflicts(sid, [{day:newDay, start, dur}]);
