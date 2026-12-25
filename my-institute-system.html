@@ -1312,7 +1312,12 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
     <div class="flex gap8 mb12">
       <div class="flex1">
         <label class="label">Start Time</label>
-        <input id="edit-sess-start" type="time" oninput="previewEditEnd()"/>
+        <input id="edit-sess-start" type="hidden"/>
+      <div style="display:flex;gap:6px;direction:ltr">
+        <select id="sess-h" onchange="sessTimeRead()"></select>
+        <select id="sess-m" onchange="sessTimeRead()"></select>
+        <select id="sess-ap" onchange="sessTimeRead()"><option value="0">صباحًا AM</option><option value="12">مساءً PM</option></select>
+      </div>
       </div>
       <div class="flex1">
         <label class="label">Duration</label>
@@ -2029,7 +2034,7 @@ const stuNotePopup = () => {
   if (!L.length) return;
   L.forEach(r => _stuPopped.add(r.id));
   const ov = document.createElement('div'); ov.id = 'stu-note-overlay';
-  ov.innerHTML = pinNote(L.map(r => `<div class="bold">🔔 ${_esc(r.title)}</div>${r.text ? `<div>${stuLinkify(r.text)}</div>` : ''}${portalUrl(r.url) ? `<a href="${_esc(r.url)}" target="_blank" rel="noopener">${_esc(r.urlLabel || 'فتح')}</a>` : ''}`).join('<hr>') + '<div class="pin-act"><button type="button" class="btn-gold">تمام ✅</button></div>');
+  ov.innerHTML = pinNote(L.map(r => `<div class="bold">🔔 ${_esc(r.title)}</div>${r.text ? `<div>${stuLinkify(r.text)}</div>` : ''}${portalUrl(r.url) ? `<a href="${_esc(r.url)}" target="_blank" rel="noopener">${_esc(r.urlLabel || 'Open')}</a>` : ''}`).join('<hr>') + '<div class="pin-act"><button type="button" class="btn-gold">OK ✅</button></div>');
   ov.querySelector('button').onclick = () => {
     try { localStorage.setItem(stuRemKey(), JSON.stringify([...stuRemSeen(), ...L.map(r => r.id)])); } catch(_) {}
     ov.remove();
@@ -4705,13 +4710,14 @@ const dueLiveNow = () => {
     weekDays(pkg).forEach(d => {
       if (d.day !== wd || (d.o && d.o.cancel)) return;
       const a = timeToMins(d.start), b = a + (d.dur || 60);
-      if (nowMin >= a - 15 && nowMin <= b) out.push({ sid: st.id, name: st.name, start: d.start, dur: d.dur || 60, end: attPad(Math.floor(b / 60) % 24) + ':' + attPad(b % 60) });
+      if ((nowMin >= a - 15 && nowMin <= b) || reactOn(st.id, d.start)) out.push({ sid: st.id, name: st.name, start: d.start, dur: d.dur || 60, end: attPad(Math.floor(b / 60) % 24) + ':' + attPad(b % 60) });
     });
   });
   return out.sort((x, y) => x.start.localeCompare(y.start));
 };
 const dueLive = async () => {
   if (!isTeacherRole() || !currentUser.teacherId) return [];
+  try { TMP = await tmpFetch('tmp:'); } catch(e) {}
   const list = dueLiveNow(); if (!list.length) return [];
   await zoomLoadAll(true);
   const rows = await arrRows(todayDateKey());
@@ -4863,8 +4869,10 @@ const stuRender = () => {
       <div class="muted f13" style="margin:4px 0 12px">${D.teacherName ? '👨‍🏫 ' + _esc(D.teacherName) : ''}${n.subject ? ' · ' + _esc(n.subject) : ''} ${cd ? ' · ' + cd : ''}</div>
       ${joinedAt ? `<div class="f13 mb8" style="color:#3fb950">✅ You checked in at ${fT(new Date(joinedAt).getTime())}</div>` : ''}
       ${btn}
+      ${stuLocked(D) ? '' : stuReqHTML(n)}
       ${open && !D.zoom ? '<div class="f12 muted mt8">The lesson link has not been added yet — your check-in is still recorded.</div>' : ''}
     </div>
+    ${(() => { const r = (D.tmp || {})[currentUser.studentId + '|react']; return r && r.until > now && !stuLocked(D) ? `<div class="card mb16" style="border:2px solid #3fb950"><div class="bold mb8">🔓 Your lesson has been reopened</div><button class="btn-gold" onclick="stuJoin(${now},'${r.start}')">🎥 Join lesson</button></div>` : ''; })()}
     <div class="card"><div class="bold mb8">📅 My schedule <span class="muted f12">(times shown in your time zone)</span></div>
     ${stuZonePicker(tz)}
       ${occ.slice(0, 10).map(o => `<div class="flex justify-between flex-wrap gap8" style="padding:8px 0;border-top:1px solid var(--border)"><span>${dayLabel(o.start)}</span><span class="bold">${fT(o.start)} – ${fT(o.end)}</span></div>`).join('')}
@@ -4872,21 +4880,22 @@ const stuRender = () => {
   }
   if (!PORTAL.loaded && !PORTAL.busy) portalLoad().then(stuRender).catch(() => {});
   const moved = Object.entries(D.tmp || {}).map(([k, o]) => [k.split('|')[1], o]).filter(([dk]) => dk >= todayDateKey()).sort();
-  const alerts = moved.map(([dk, o]) => `<div class="card mb8" dir="rtl" style="border-color:var(--gold)">${o.cancel ? '🚫 حصة يوم ' + dk + ' اتلغت' : '🕒 موعد حصة يوم ' + dk + ' اتغير مؤقتًا — شوف الموعد الجديد في الجدول'}</div>`).join('');
+  const alerts = moved.filter(([dk]) => /^\d{4}-/.test(dk)).map(([dk, o]) => `<div class="card mb8" dir="ltr" style="border-color:var(--gold)">${o.cancel ? '🚫 Your lesson on ' + dk + ' has been cancelled.' : '🕒 Your lesson on ' + dk + ' has been temporarily rescheduled. Please check your schedule.'}</div>`).join('');
   stuNotePopup();
-  home.innerHTML = alerts + stuHoursHTML(D) + html + (D.hw.length ? '<div class="bold mb8">📚 واجب الحصة اللي فاتت</div>' + hwCard(D.hw[0]) : '') + homeRemsHTML() + stuStickersHTML(D) + stuBadgesHTML(D) + homeCoursesHTML() + homeReviewsHTML();
+  home.innerHTML = alerts + stuHoursHTML(D) + html + (D.hw.length ? '<div class="bold mb8">📚 Homework from your last lesson</div>' + hwCard(D.hw[0]) : '') + homeRemsHTML() + stuStickersHTML(D) + stuBadgesHTML(D) + homeCoursesHTML() + homeReviewsHTML();
 
   const seen = (() => { try { return localStorage.getItem(stuSeenKey()) || ''; } catch(_) { return ''; } })();
   const onHw = document.getElementById('page-stuhw')?.classList.contains('active');
   const fresh = D.hw.filter(x => x.at > seen).length;
   const histOpen = hwEl.querySelector('details')?.open;
-  hwEl.innerHTML = D.hw.length ? hwCard(D.hw[0]) + (D.hw.length > 1 ? `<details${histOpen ? ' open' : ''}><summary class="bold mb12" style="cursor:pointer">🗂️ الهستوري — الواجبات السابقة (${D.hw.length - 1})</summary>${D.hw.slice(1).map(hwCard).join('')}</details>` : '')
+  hwEl.innerHTML = D.hw.length ? hwCard(D.hw[0]) + (D.hw.length > 1 ? `<details${histOpen ? ' open' : ''}><summary class="bold mb12" style="cursor:pointer">🗂️ History — Previous homework (${D.hw.length - 1})</summary>${D.hw.slice(1).map(hwCard).join('')}</details>` : '')
     : '<div class="card muted" style="text-align:center;padding:40px">No homework yet. It will appear here as soon as your teacher sends it.</div>';
   const nb = document.getElementById('nav-stuhw'); if (nb) nb.textContent = '📚 Homework' + (!onHw && fresh ? ` (${fresh})` : '');
   if (onHw && D.hw.length) { try { localStorage.setItem(stuSeenKey(), D.hw[0].at); } catch(_) {} }
 };
 const stuRefresh = async force => {
   if (!currentUser || !isStudentRole() || STU.busy) return;
+  if (!force && document.getElementById('stu-req-box')?.childElementCount) return;   // الطالب بيملا طلب
   STU.busy = true;
   try { await portalLoad(); } catch(_) {}
   try { STU.data = await stuLoad(); } catch(e) {
@@ -5312,9 +5321,9 @@ const stuStickersHTML = D => {
   const next = STU_STICKERS.filter(x => x.k === 'l' && !have(x))[0];
   const prevN = next ? Math.max(0, ...STU_STICKERS.filter(x => x.k === 'l' && have(x)).map(x => x.n)) : 0;
   const pct = next ? Math.round(((les - prevN) / (next.n - prevN)) * 100) : 100;
-  return `<details class="card stk-card"><summary>🏆 My Stickers <span class="stk-a" style="font-size:16px">· مُلْصَقَاتِي</span> <span class="stk-more">${earned}/${STU_STICKERS.length} · tap to open</span></summary>
+  return `<details class="card stk-card"><summary>🏆 My Stickers <span class="stk-a" style="font-size:16px">· My stickers</span> <span class="stk-more">${earned}/${STU_STICKERS.length} · tap to open</span></summary>
     <div style="height:8px"></div>
-    <div class="muted f12" style="margin-top:3px">${les ? `ما شاء الله! ${les} lesson${les === 1 ? '' : 's'} completed` : 'Your first lesson unlocks your first sticker'} · ${earned}/${STU_STICKERS.length} collected</div>
+    <div class="muted f12" style="margin-top:3px">${les ? `Masha’Allah! ${les} lesson${les === 1 ? '' : 's'} completed` : 'Your first lesson unlocks your first sticker'} · ${earned}/${STU_STICKERS.length} collected</div>
     ${next ? `<div class="f12" style="margin-top:10px">Next: <b>${next.icon} ${next.en}</b> — ${next.n - les} more lesson${next.n - les === 1 ? '' : 's'}</div><div class="stk-bar"><i style="width:${Math.max(4, pct)}%"></i></div>` : '<div class="f12 gold" style="margin-top:10px">🎉 You collected every lesson sticker — Allah bless your effort!</div>'}
     <div class="stk-grid">${STU_STICKERS.map((x, i) => `<div class="stk ${have(x) ? 'on' : 'off'}"><span class="sticker" style="--r:${[-7, 5, -4, 8, -6, 4, -8, 6, -3][i % 9]}deg">${have(x) ? x.icon : '🔒'}</span><div class="stk-t">${x.en}</div><div class="stk-a">${x.ar}</div><div class="stk-n">${x.k === 'l' ? x.n + ' lesson' + (x.n > 1 ? 's' : '') : x.n + ' homework' + (x.n > 1 ? 's' : '')}</div></div>`).join('')}</div>
   </details>`;
@@ -5380,21 +5389,21 @@ const ytId = u => (String(u).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*
 const sheetLink = (u, label) => portalUrl(u) ? `<a href="${_esc(u)}" target="_blank" rel="noopener">${label}</a>` : '';
 const homeRemsHTML = () => {
   const L = stuRemVisible();
-  return L.length ? pinSheet('blue', '🔔 تذكيرات', L.map(r => `<div class="sheet-item"><b>${_esc(r.title)}</b><div>${r.text ? stuLinkify(r.text) : ''}</div>${sheetLink(r.url, _esc(r.urlLabel || 'فتح'))}</div>`).join('')) : '';
+  return L.length ? pinSheet('blue', '🔔 Reminders', L.map(r => `<div class="sheet-item"><b>${_esc(r.title)}</b><div>${r.text ? stuLinkify(r.text) : ''}</div>${sheetLink(r.url, _esc(r.urlLabel || 'فتح'))}</div>`).join('')) : '';
 };
 const homeCoursesHTML = () => {
   const L = PORTAL.courses.filter(c => c.active !== false);
-  return L.length ? pinSheet('yellow', 'الكورسات المتاحة', L.map(c => `<div class="sheet-item"><b>🎓 ${_esc(c.title)}</b><div>${_esc([c.level, c.meta].filter(Boolean).join(' — '))}</div><div>${_esc(c.desc || '')}</div>${sheetLink(c.url, 'افتح الكورس')}</div>`).join('')) : '';
+  return L.length ? pinSheet('yellow', 'Available courses', L.map(c => `<div class="sheet-item"><b>🎓 ${_esc(c.title)}</b><div>${_esc([c.level, c.meta].filter(Boolean).join(' — '))}</div><div>${_esc(c.desc || '')}</div>${sheetLink(c.url, 'Open course')}</div>`).join('')) : '';
 };
 const homeReviewsHTML = () => {
   const L = PORTAL.reviews || [];
-  return L.length ? pinSheet('pink', 'آراء الطلبة', L.map(r => {
+  return L.length ? pinSheet('pink', 'Student reviews', L.map(r => {
     const u = portalUrl(r.url), y = ytId(u), isImg = r.img || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(u);
-    const media = y ? sheetLink(u, `<img src="https://img.youtube.com/vi/${y}/hqdefault.jpg" alt="فيديو"/>▶ شاهد الفيديو`) : u && isImg ? sheetLink(u, `<img src="${_esc(u)}" alt=""/>`) : sheetLink(u, 'فتح اللينك');
+    const media = y ? sheetLink(u, `<img src="https://img.youtube.com/vi/${y}/hqdefault.jpg" alt="Video"/>▶ Watch video`) : u && isImg ? sheetLink(u, `<img src="${_esc(u)}" alt=""/>`) : sheetLink(u, 'Open link');
     return `<div class="sheet-item">${r.text ? `<div>“${_esc(r.text)}”</div>` : ''}${r.name ? `<b>${_esc(r.name)}</b>` : ''}${media}</div>`;
   }).join('')) : '';
 };
-const hwCard = h => `<div class="card mb12" dir="auto"><div class="muted f12 mb8">${new Date(h.at).toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' })}${h.teacher ? ' — ' + _esc(h.teacher) : ''}</div><div style="white-space:pre-wrap;line-height:1.8;overflow-wrap:anywhere">${stuLinkify(h.text)}</div>${(h.images || []).map(x => `<a href="${_esc(x.u)}" target="_blank" rel="noopener"><img src="${_esc(x.u)}" alt="${_esc(x.l || 'صورة الواجب')}" style="display:block;width:100%;height:auto;border-radius:8px;margin-top:12px"/></a>`).join('')}</div>`;
+const hwCard = h => `<div class="card mb12" dir="auto"><div class="muted f12 mb8">${new Date(h.at).toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long' })}${h.teacher ? ' — ' + _esc(h.teacher) : ''}</div><div style="white-space:pre-wrap;line-height:1.8;overflow-wrap:anywhere">${stuLinkify(h.text)}</div>${(h.images || []).map(x => `<a href="${_esc(x.u)}" target="_blank" rel="noopener"><img src="${_esc(x.u)}" alt="${_esc(x.l || 'صورة الواجب')}" style="display:block;width:100%;height:auto;border-radius:8px;margin-top:12px"/></a>`).join('')}</div>`;
 
 // ── image helpers (shrink in the browser, upload to Supabase Storage) ──
 const portalShrink = (file, max, q) => new Promise((res, rej) => {
@@ -7197,7 +7206,7 @@ const renderMyStudents = async () => {
                <button class="btn-danger" style="padding:6px 14px;font-size:12px" onclick="openAbsenceModal('${s.id}','${s.name.replace(/'/g,"\\'")}')">❌ Absent</button>
              </div>`
           : `<div class="flex gap8">
-               <button class="btn-green" style="padding:6px 14px;font-size:12px" onclick="openAttendanceModal('${s.id}','${s.name.replace(/'/g,"\\'")}')">✅ Log Attendance</button>
+               <button class="btn-green" style="padding:6px 14px;font-size:12px" onclick="openAttendanceModal('${s.id}','${s.name.replace(/'/g,"\\'")}')">📝 إرسال الواجب</button>
                <button class="btn-danger" style="padding:6px 14px;font-size:12px" onclick="openAbsenceModal('${s.id}','${s.name.replace(/'/g,"\\'")}')">❌ Absent</button>
              </div>`
         }
@@ -7230,12 +7239,13 @@ const renderMySchedule = () => {
         const o = d.o;
         const li = o && o.cancel ? null : liveInfo(day, d.start, d.dur, stu.id);
         const tone = rowTone(ri);
-        return `<div class="${li?'live-row':''}" style="display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:6px;border-radius:10px;background:${tone.bg};border:1px solid ${tone.border};border-inline-start:4px solid ${tone.accent};box-shadow:0 1px 2px rgba(0,0,0,.25);flex-wrap:wrap">
+        return `<div onclick="openEditSess('${stu.id}','${d.from}')" class="${li?'live-row':''}" style="cursor:pointer;flex-wrap:wrap;display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:6px;border-radius:10px;background:${tone.bg};border:1px solid ${tone.border};border-inline-start:4px solid ${tone.accent};box-shadow:0 1px 2px rgba(0,0,0,.25);flex-wrap:wrap">
           ${liveBadge(li)}
           <span class="mono f13" style="min-width:130px;color:${tone.text}">${fmtSess(d.start,d.dur)}</span>
           <span class="badge badge-blue">${stu.name}</span>${o ? `<span class="badge badge-amber">${tmpBadge({...d, sid:stu.id})}</span>` : ''}
           ${pkg.subject?`<span class="badge badge-amber f12">${pkg.subject}</span>`:''}
           ${(!isVolunteer(stu) && ((stu.hoursBought||0)-(stu.hoursUsed||0))<=0)?`<span class="badge badge-red f12">⛔ No hours</span>`:''}
+          ${lessonTools(stu.id, d, true)}
         </div>`;
       }).join('');
     return `<div class="card mb12" style="${isToday?'border:2px solid var(--gold);background:#1a1400':''}">
@@ -7589,6 +7599,20 @@ const deleteStudentSchedule = () => {
 };
 
 // ── Edit single session day ────────────────────────────────────────────────────
+const sessTimeRead = () => {
+  const v = id => +document.getElementById(id).value;
+  document.getElementById('edit-sess-start').value = minsToTime((v('sess-h') % 12 + v('sess-ap')) * 60 + v('sess-m'));
+  previewEditEnd();
+};
+const sessTimeSet = t => {
+  const [h, m] = String(t || '17:00').split(':').map(Number), two = n => String(n).padStart(2, '0');
+  const mins = [...new Set([0,5,10,15,20,25,30,35,40,45,50,55,m])].sort((a, b) => a - b);
+  const set = (id, list, val) => { const el = document.getElementById(id); el.innerHTML = list.map(x => `<option value="${x}">${two(x)}</option>`).join(''); el.value = val; };
+  set('sess-h', [12,1,2,3,4,5,6,7,8,9,10,11], h % 12 || 12);
+  set('sess-m', mins, m);
+  document.getElementById('sess-ap').value = h >= 12 ? '12' : '0';
+  document.getElementById('edit-sess-start').value = two(h) + ':' + two(m);
+};
 const previewEditEnd = () => {
   const start = document.getElementById('edit-sess-start')?.value;
   const dur = parseInt(document.getElementById('edit-sess-dur')?.value)||60;
@@ -7633,6 +7657,130 @@ const weekDays = pkg => (pkg.days || []).map(d => {
   const o = tmpFor(pkg.studentId, d.day), x = { ...d, from: d.day, o };
   return o && o.start ? { ...x, day: o.day || d.day, start: o.start, dur: o.dur } : x;
 });
+const sessRender = () => isTeacherRole() ? renderMySchedule() : renderSchedule();
+const reactOn = (sid, start) => { const r = TMP[sid + '|react']; return !!r && r.until > Date.now() && (!start || r.start === start); };
+// أدوات الحصة: قفل بعد الانتهاء + إعادة تفعيل + إرسال الواجب
+const lessonTools = (sid, d, withHw) => {
+  if ((d.o && d.o.cancel) || d.day !== DAYS[[1,2,3,4,5,6,0][new Date().getDay()]]) return '';
+  const n = new Date(), ended = n.getHours() * 60 + n.getMinutes() > timeToMins(d.start) + (d.dur || 60);
+  const btn = (cls, fn, label) => `<button class="${cls}" style="padding:4px 10px;font-size:11px" onclick="event.stopPropagation();${fn}">${label}</button>`;
+  const lock = !ended ? '' : reactOn(sid, d.start) ? '<span class="badge badge-green">🔓 مفعّلة</span>'
+    : '<span class="badge badge-amber">🔒 انتهت</span>' + btn('btn-ghost', `reactivateLesson('${sid}','${d.start}',${d.dur || 60})`, '🔓 إعادة تفعيل');
+  const hw = withHw ? btn('btn-green', `dueRec('${sid}','${todayDateKey()}',false)`, '📝 إرسال الواجب') : '';
+  return `<span style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center">${lock}${hw}</span>`;
+};
+const reactivateLesson = async (sid, start, dur) => {
+  const v = { start, until: Date.now() + Math.max(dur, 60) * 60000 };
+  try { await sessPut(sid + '|react', v); TMP[sid + '|react'] = v; sessRender(); notify('🔓 اتفعّلت الحصة تاني');
+    logAction('Lesson reactivated', `${students.find(x => x.id === sid)?.name || sid} · ${start}`); }
+  catch(e) { notify('⚠️ ' + e.message, false); }
+};
+// ══ طلبات الطالب وإلغاء الدرس ══  tmp:<sid>|req  و  tmp:<sid>|n|<date>
+const reqDays = { Saturday:'السبت', Sunday:'الأحد', Monday:'الإثنين', Tuesday:'الثلاثاء', Wednesday:'الأربعاء', Thursday:'الخميس', Friday:'الجمعة' };
+const wdOf = dk => STU_DAYS[new Date(dk + 'T00:00:00Z').getUTCDay()];
+const origDk = (tmp, sid, dk) => Object.keys(tmp).filter(k => k.startsWith(sid + '|') && tmp[k].date === dk).map(k => k.split('|')[1])[0] || dk;
+const stuLocal = ms => new Date(ms).toLocaleString('en-US', { weekday:'long', hour:'numeric', minute:'2-digit' });
+const stuReqHTML = n => {
+  const r = (STU.data.tmp || {})[currentUser.studentId + '|req'];
+  const st = r ? { pending:'⏳ Your reschedule request is waiting for approval', approved:'✅ Your reschedule request was approved', rejected:'❌ Your reschedule request was declined' }[r.status] : '';
+  return `<div class="flex gap8 mt8 flex-wrap" dir="ltr"><button class="btn-ghost" onclick="stuAskForm('${n.dk}')">🕒 Request a new time</button><button class="btn-danger" onclick="stuCancel('${n.dk}',${n.start},'${n.cairoStart}')">🚫 Cancel lesson</button></div>
+    ${st ? `<div class="f12 muted mt8" dir="ltr">${st}</div>` : ''}<div id="stu-req-box"></div>`;
+};
+const stuAskForm = dk => {
+  document.getElementById('stu-req-box').innerHTML = `<div dir="ltr" class="mt8" style="display:flex;flex-direction:column;gap:8px">
+    <select id="rq-type"><option value="week">This time only</option><option value="perm">Permanent (every week)</option></select>
+    <select id="rq-day" onchange="stuAskTimes()">${DAYS.map(d => `<option value="${d}">${d}</option>`).join('')}</select>
+    <select id="rq-time"></select>
+    <button class="btn-gold" onclick="stuAskSend('${dk}')">Send request</button></div>`;
+  document.getElementById('rq-day').value = wdOf(dk); stuAskTimes();
+};
+// المواعيد معروضة بتوقيت الطالب ومتخزنة بتوقيت القاهرة
+const stuAskTimes = () => {
+  const dk = nextDk(document.getElementById('rq-day').value);
+  document.getElementById('rq-time').innerHTML = Array.from({ length:48 }, (_, i) => minsToTime(i * 30))
+    .map(t => `<option value="${t}">${stuLocal(stuCairoInstant(dk, t))} (your time)</option>`).join('');
+  document.getElementById('rq-time').value = '17:00';
+};
+const stuAskSend = async dk => {
+  const sid = currentUser.studentId, v = id => document.getElementById(id).value;
+  const r = { status:'pending', type:v('rq-type'), day:v('rq-day'), start:v('rq-time'), dk:origDk(STU.data.tmp || {}, sid, dk), name:currentUser.displayName, at:new Date().toISOString() };
+  if (r.type === 'week' && stuCairoInstant(nextDk(r.day), r.start) <= Date.now()) return notify('That time has passed. Please choose another one.', false);
+  try { await sessPut(sid + '|req', r); STU.data.tmp = { ...D.tmp, [sid + '|req']: r }; notify('✅ Request sent'); stuRefresh(true); }
+  catch(e) { notify('⚠️ ' + e.message, false); }
+};
+const stuCancel = async (dk, startMs, cairoStart) => {
+  if (startMs - Date.now() < 3600e3) return alert('You cannot cancel this lesson: it starts in less than 1 hour. Please review our policies.');
+  if (!confirm('Are you sure you want to cancel this lesson?')) return;
+  if (startMs - Date.now() < 3600e3) return alert('You cannot cancel this lesson: it starts in less than 1 hour. Please review our policies.');
+  const sid = currentUser.studentId, odk = origDk(STU.data.tmp || {}, sid, dk), name = currentUser.displayName, at = new Date().toISOString();
+  try {
+    await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify([{ key: attDecKey(sid, odk), value: JSON.stringify({ student_id:sid, student_name:name, teacher_id:STU.data.tid || null, date:odk, decision:'cancel_student', by:name, at, src:'student' }) }]) });
+    await sessPut(sid + '|' + odk, { cancel:true, by:'cancel_student' });
+    await sessPut(sid + '|n|' + odk, { note:true, name, dk, start:cairoStart, at });
+    notify('✅ Lesson cancelled. Your teacher and the administration have been notified.'); stuRefresh(true);
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+// صندوق الأدمن والمعلم
+const inboxItems = () => {
+  const role = isAdmin() ? 'seenA' : 'seenT';
+  return Object.entries(TMP).filter(([k, o]) => {
+    const [sid, kind] = k.split('|');
+    if (!((kind === 'req' && o.status === 'pending') || (kind === 'n' && !o[role]))) return false;
+    return isAdmin() || students.find(x => x.id === sid)?.teacherId === currentUser.teacherId;
+  });
+};
+const inboxPaint = open => {
+  let el = document.getElementById('req-inbox');
+  if (!el) { el = document.createElement('div'); el.id = 'req-inbox'; el.dir = 'rtl'; el.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:900;max-width:min(360px,92vw)'; document.body.appendChild(el); }
+  const list = currentUser && (isAdmin() || isTeacherRole()) ? inboxItems() : [];
+  if (!list.length) { el.innerHTML = ''; return; }
+  if (open !== undefined) el.dataset.open = open ? '1' : '';
+  el.innerHTML = (el.dataset.open ? `<div class="card" style="max-height:60vh;overflow:auto;margin-bottom:6px">` + list.map(([k, o]) => {
+    const name = _esc(students.find(x => x.id === k.split('|')[0])?.name || o.name || '');
+    return k.split('|')[1] === 'n'
+      ? `<div class="mb12">🚫 <b>${name}</b> لغى درس ${o.dk} الساعة ${fmt12(o.start)} (بتوقيت القاهرة)<br><button class="btn-ghost" onclick="inboxSeen('${k}')">تم</button></div>`
+      : `<div class="mb12">🕒 <b>${name}</b> طالب تغيير ${o.type === 'perm' ? 'دائم' : 'مؤقت'}: من ${reqDays[wdOf(o.dk)]} ${o.dk} إلى ${reqDays[o.day]} ${fmt12(o.start)} (القاهرة)<div class="flex gap8 mt8"><button class="btn-green" onclick="inboxAnswer('${k}',true)">موافقة</button><button class="btn-danger" onclick="inboxAnswer('${k}',false)">رفض</button></div></div>`;
+  }).join('') + '</div>' : '') + `<button class="btn-gold" onclick="inboxPaint(${!el.dataset.open})">📩 رسائل الطلبة (${list.length})</button>`;
+};
+const inboxSeen = async k => {
+  const v = { ...TMP[k], [isAdmin() ? 'seenA' : 'seenT']: true };
+  try { await sessPut(k, v); TMP[k] = v; inboxPaint(); } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+const inboxAnswer = async (k, ok) => {
+  try {
+    TMP = await tmpFetch('tmp:');
+    const r = TMP[k], sid = k.split('|')[0];
+    if (!r || r.status !== 'pending') { inboxPaint(); return notify('الطلب ده اترد عليه قبل كده', false); }
+    if (ok) {
+      const from = wdOf(r.dk), pkg = schedules.find(p => p.studentId === sid), base = pkg?.days.find(d => d.day === from);
+      if (!base) return notify('الموعد الأصلي مش موجود في الجدول', false);
+      if (r.type === 'week' && (r.dk < todayDateKey() || stuCairoInstant(nextDk(r.day), r.start) <= Date.now())) return notify('الطلب ده ميعاده عدّى، ارفضه', false);
+      if (r.type === 'perm' && r.day !== from && pkg.days.some(d => d.day === r.day)) return notify('الطالب عنده حصة في اليوم ده بالفعل', false);
+      const clash = getConflicts(sid, [{ day:r.day, start:r.start, dur:base.dur || 60 }]);
+      if (clash.length && !confirm('⚠️ Conflict:\n' + clash.join('\n') + '\n\nتوافق برضه؟')) return;
+      if (r.type === 'perm') {
+        const np = { ...pkg, days: pkg.days.map(d => d.day !== from ? d : { ...d, day:r.day, start:r.start }) };
+        await sbUpsert('schedules', [np], scheduleToDb);
+        schedules = schedules.map(p => p.studentId === sid ? np : p);
+      } else {
+        const v = { start:r.start, dur:base.dur || 60, day:r.day, date:nextDk(r.day) };
+        if (r.day === from && v.date === r.dk) { delete v.day; delete v.date; }
+        await sessDropDecision(sid + '|' + r.dk);
+        await sessPut(sid + '|' + r.dk, v); TMP[sid + '|' + r.dk] = v;
+      }
+    }
+    const done = { ...r, status: ok ? 'approved' : 'rejected' };
+    await sessPut(k, done); TMP[k] = done; sessRender(); inboxPaint();
+    notify(ok ? '✅ اتوافق على الطلب' : 'اترفض الطلب');
+    logAction(ok ? 'Approved time request' : 'Rejected time request', `${r.name}: ${r.dk} → ${r.day} ${r.start} (${r.type})`);
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+const inboxPoll = async () => {
+  if (!currentUser || !(isAdmin() || isTeacherRole())) return inboxPaint();
+  try { TMP = await tmpFetch('tmp:'); inboxPaint(); } catch(e) {}
+};
+setInterval(inboxPoll, 30000);
 const tmpBadge = d => !d.o ? '' : d.o.cancel ? '🚫 متكنسلة ' + ovDk(d.sid, d.from).slice(5) : d.o.day ? '🕒 منقولة من ' + d.from + ' · ' + d.o.date.slice(5) : '🕒 موعد مؤقت ' + ovDk(d.sid, d.from).slice(5);
 const tmpKey = () => { const sid = document.getElementById('edit-sess-pkg-sid').value; return sid + '|' + ovDk(sid, document.getElementById('edit-sess-day').value); };
 const tmpDrop = async key => { await sbFetch(`settings?key=eq.${encodeURIComponent('tmp:' + key)}`, { method:'DELETE' }); delete TMP[key]; };
@@ -7658,7 +7806,7 @@ const sessCancel = async by => {
     await dueWriteDecision(sid, dk, by);
     const v = { cancel:true, by };
     await sessPut(key, v);
-    TMP[key] = v; closeEditSess(); renderSchedule();
+    TMP[key] = v; closeEditSess(); sessRender();
     notify(`🚫 اتلغت حصة ${dk} ${who}`);
     logAction('Cancelled one session', `${name}: ${dk} · ${by}`);
   } catch(e) { notify('⚠️ ' + e.message, false); }
@@ -7675,13 +7823,13 @@ const tmpSave = async () => {
   try {
     await sessDropDecision(key);
     await sessPut(key, v);
-    TMP[key] = v; closeEditSess(); renderSchedule();
+    TMP[key] = v; closeEditSess(); sessRender();
     notify(`✅ اتغير موعد حصة ${dk} لهذا الأسبوع فقط`);
     logAction('Temporary time change', `${students.find(s => s.id === sid)?.name || sid}: ${dk} → ${v.date || dk} ${start}`);
   } catch(e) { notify('⚠️ ' + e.message, false); }
 };
 const tmpUndo = async () => {
-  try { const key = tmpKey(); await sessDropDecision(key); await tmpDrop(key); closeEditSess(); renderSchedule(); notify('✅ رجع الموعد الأصلي'); }
+  try { const key = tmpKey(); await sessDropDecision(key); await tmpDrop(key); closeEditSess(); sessRender(); notify('✅ رجع الموعد الأصلي'); }
   catch(e) { notify('⚠️ ' + e.message, false); }
 };
 
@@ -7696,7 +7844,7 @@ const openEditSess = (sid, day) => {
   const o = tmpFor(sid, day);
   document.getElementById('edit-sess-label').textContent = `${day} ${ovDk(sid, day)} · ${stu?.name||''}`;
   document.getElementById('tmp-undo').style.display = o ? '' : 'none';
-  document.getElementById('edit-sess-start').value = (o && o.start) || d.start;
+  sessTimeSet((o && o.start) || d.start);
   document.getElementById('edit-sess-dur').value = (o && o.dur) || d.dur||60;
   document.getElementById('edit-sess-subject').value = pkg.subject||'';
   document.getElementById('edit-conflict-alert').style.display='none';
@@ -7704,6 +7852,8 @@ const openEditSess = (sid, day) => {
   nd.innerHTML = DAYS.map(x => `<option value="${x}">${x}</option>`).join('');
   nd.value = (o && o.day) || day;
   sessMode();
+  const bell = document.querySelector('#sess-menu [onclick="sremFromEditSess()"]'); if (bell) bell.style.display = isAdmin() ? '' : 'none';
+  const del = document.querySelector('#sess-menu [onclick="removeEditSessDay()"]'); if (del) del.style.display = isAdmin() ? '' : 'none';
   previewEditEnd();
   document.getElementById('edit-sess-overlay').style.display = 'flex';
 };
@@ -7725,18 +7875,19 @@ const saveEditSess = () => {
     ...p, subject,
     days: p.days.map(d=>d.day!==day?d:{...d,day:newDay,start,dur})
   });
-  if (tmpFor(sid, day) && !tmpFor(sid, day).cancel) tmpDrop(sid + '|' + ovDk(sid, day)).then(renderSchedule).catch(() => notify('⚠️ التعديل المؤقت لسه موجود', false));
-  persistSchedules(); notify('Session updated ✓'); closeEditSess(); renderSchedule();
+  if (tmpFor(sid, day) && !tmpFor(sid, day).cancel) tmpDrop(sid + '|' + ovDk(sid, day)).then(sessRender).catch(() => notify('⚠️ التعديل المؤقت لسه موجود', false));
+  sbUpsert('schedules', schedules.filter(p=>p.studentId===sid), scheduleToDb).catch(e => notify('⚠️ Could not save schedules: '+e.message, false)); notify('Session updated ✓'); closeEditSess(); sessRender();
   const stu = students.find(s=>s.id===sid);
   logAction('Edited session', `${stu?.name||sid}: ${day} → ${newDay} ${start}`);
 };
 const removeEditSessDay = () => {
+  if (!isAdmin()) return notify('الحذف النهائي للأدمن فقط', false);
   const sid = document.getElementById('edit-sess-pkg-sid').value;
   const day = document.getElementById('edit-sess-day').value;
   if (!confirm(`Remove ${day} from this student's schedule?`)) return;
   schedules = schedules.map(p=>p.studentId!==sid?p:{...p,days:p.days.filter(d=>d.day!==day)});
   schedules = schedules.filter(p=>p.days.length>0);
-  persistSchedules(); notify('Day removed'); closeEditSess(); renderSchedule();
+  persistSchedules(); notify('Day removed'); closeEditSess(); sessRender();
   const stu = students.find(s=>s.id===sid);
   logAction('Removed session day', `${stu?.name||sid}: ${day}`);
 };
@@ -7778,7 +7929,7 @@ const loadSchedReminders = async () => {
   } catch(e) { if (sremCache === null) sremCache = []; }
   sremLoading = false;
   const page = document.getElementById('page-schedule');
-  if (isAdmin() && page && page.classList.contains('active')) renderSchedule();
+  if (isAdmin() && page && page.classList.contains('active')) sessRender();
   const mp = document.getElementById('page-myschedule');
   if (isTeacherRole() && mp && mp.classList.contains('active')) renderMySchedule();
 };
@@ -8444,6 +8595,7 @@ const renderWeekGrid = () => {
         ${isConflict?'<div style="font-size:10px;color:var(--red);font-weight:700;margin-bottom:3px">⚠️ CONFLICT</div>':''}
         ${isZero?'<div style="font-size:10px;color:var(--red);font-weight:700;margin-bottom:3px">⛔ No hours left</div>':''}
         ${o ? `<div style="font-size:10px;font-weight:700;color:var(--gold)">${tmpBadge({...d, sid:pkg.studentId})}</div>` : ''}
+        ${lessonTools(pkg.studentId, d, false)}
         <div class="chip-name">${stu?.name||'—'}${tzFlagBadge(stu)}</div>
         <div class="chip-time">${fmt12(d.start)} – ${fmt12(endStr)}</div>
         ${(()=>{const l=tzLocalMins(stu,d.start);return l?`<div style="font-size:10px;opacity:.75;margin-top:1px">${TZ_COUNTRIES[l.code].f} ${fmt12(minsToTime(l.mins))} local</div>`:'';})()}
