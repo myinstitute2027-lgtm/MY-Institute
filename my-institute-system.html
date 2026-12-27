@@ -1107,6 +1107,8 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
       </div>
     </div>
     <div id="arrivals-list"></div>
+    <button class="btn-gold mt16" onclick="usageLoad()">📊 Who uses the system?</button>
+    <div id="usage-list" class="mt12" dir="rtl"></div>
   </div>
 
   <!-- TEACHER: MY ZOOM LINK -->
@@ -4700,6 +4702,28 @@ const arrRows = async dk => {
 };
 const cairoHM = iso => new Date(iso).toLocaleTimeString('en-GB', { timeZone:'Africa/Cairo', hour:'numeric', minute:'2-digit', hour12:true });
 
+// ── Admin: which students use the system (from the daily login records) ──
+const usageLoad = async () => {
+  const el = document.getElementById('usage-list'); if (!el || !isAdmin()) return;
+  el.innerHTML = '<div class="card muted">جاري التحميل…</div>';
+  try {
+    const all = async path => { let out = [], page; do { page = await sbFetch(`${path}&limit=1000&offset=${out.length}`) || []; out = out.concat(page); } while (page.length === 1000); return out; };
+    const [keys, users] = await Promise.all([
+      all(`settings?key=like.${encodeURIComponent('arr:*|login|-|student|')}*&select=key&order=key`),
+      all('users?role=eq.student&select=student_id&order=id')
+    ]);
+    const days = {}; keys.forEach(r => { const p = r.key.split('|'); (days[p[4]] = days[p[4]] || []).push(p[0].slice(4)); });
+    const has = new Set(users.map(u => u.student_id)), from = new Date(Date.parse(todayDateKey()) - 29 * 86400e3).toISOString().slice(0, 10);
+    const L = students.filter(isActiveStudent).map(x => { const d = (days[x.id] || []).sort(); return { name:x.name, teacher:(teachers.find(t => t.id === x.teacherId) || {}).name || '—', last:d[d.length - 1] || '', n:d.filter(k => k >= from).length, acc:has.has(x.id) }; });
+    const group = (title, list) => `<div class="card mb12"><div class="bold mb8">${title} (${list.length})</div>${list.map(x => `<div class="flex justify-between flex-wrap gap8" style="padding:7px 0;border-top:1px solid var(--border)"><span><b>${_esc(x.name)}</b> <span class="muted f12">${_esc(x.teacher)}</span></span><span class="f12">${x.last ? `آخر دخول ${x.last}، ${x.n} يوم في آخر 30 يوم` : ''}</span></div>`).join('') || '<div class="muted">لا يوجد</div>'}</div>`;
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    el.innerHTML = group('🟢 دخلوا خلال آخر 30 يوم', L.filter(x => x.n).sort((a, b) => b.n - a.n))
+      + group('🟡 مدخلوش من أكتر من 30 يوم', L.filter(x => !x.n && x.last).sort(byName))
+      + group('🔴 عندهم حساب ومدخلوش خالص', L.filter(x => !x.last && x.acc).sort(byName))
+      + group('⚪ لسه معندهمش حساب', L.filter(x => !x.last && !x.acc).sort(byName));
+  } catch(e) { el.innerHTML = `<div class="card">⚠️ ${_esc(e.message)}</div>`; }
+};
+
 // ── Admin: Arrivals page ──
 const loadArrivals = async () => {
   const el = document.getElementById('arrivals-list'); if (!el) return;
@@ -7753,6 +7777,25 @@ const sessTimeSet = t => {
   document.getElementById('sess-ap').value = h >= 12 ? '12' : '0';
   document.getElementById('edit-sess-start').value = minsToTime(h * 60 + m);
 };
+const weekClashes = (sid, date, start, dur) => {
+  const tid = students.find(s => s.id === sid)?.teacherId; if (!tid) return [];
+  const a = timeToMins(start), hit = (st, du) => a < timeToMins(st) + (du || 60) && a + dur > timeToMins(st), out = [];
+  const add = (stu, st, du) => out.push(`⚠️ ${date}: overlaps with ${stu.name} (${fmt12(st)} – ${fmt12(minsToTime(timeToMins(st) + (du || 60)))})`);
+  activeSchedules().forEach(p => {
+    const stu = students.find(s => s.id === p.studentId);
+    if (p.studentId === sid || !stu || stu.teacherId !== tid) return;
+    (p.days || []).forEach(d => {
+      for (let i = -14; i <= 14; i++) {
+        const dk = new Date(Date.parse(date) + i * 86400e3).toISOString().slice(0, 10);
+        if (wdOf(dk) !== d.day) continue;
+        const o = TMP[p.studentId + '|' + dk] || {}, st = o.start || d.start, du = o.dur || d.dur;
+        if (!o.cancel && (o.date || dk) === date && hit(st, du)) add(stu, st, du);
+      }
+    });
+  });
+  Object.values(XTRA).forEach(x => { const stu = students.find(s => s.id === x.sid); if (x.sid !== sid && stu && stu.teacherId === tid && x.date === date && hit(x.start, x.dur)) add(stu, x.start, x.dur); });
+  return out;
+};
 const previewEditEnd = () => {
   const start = document.getElementById('edit-sess-start')?.value;
   const dur = parseInt(document.getElementById('edit-sess-dur')?.value)||60;
@@ -7763,7 +7806,10 @@ const previewEditEnd = () => {
   const sid = document.getElementById('edit-sess-pkg-sid')?.value;
   const day = document.getElementById('edit-sess-newday')?.value;
   if (sid && day && start) {
-    const conflicts = getConflicts(sid, [{day, start, dur}]);
+    const week = document.getElementById('sess-save-week').style.display !== 'none';
+    const from = document.getElementById('edit-sess-day').value, dk = ovDk(sid, from);
+    const conflicts = week ? weekClashes(sid, day === from && dk >= todayDateKey() ? dk : nextDk(day), start, dur) : getConflicts(sid, [{day, start, dur}]);
+    if (alert) alert.style.display = 'none';
     if (conflicts.length && alert) { alert.style.display='block'; alert.textContent=conflicts.join(' | '); }
     else if (alert) alert.style.display='none';
   }
@@ -8117,6 +8163,7 @@ const sessMode = mode => {
   document.getElementById('sess-form').style.display = mode ? '' : 'none';
   document.getElementById('sess-save-week').style.display = mode === 'week' ? '' : 'none';
   document.getElementById('sess-save-perm').style.display = mode === 'perm' ? '' : 'none';
+  if (mode) previewEditEnd();
 };
 // يمسح تسجيل الإلغاء (اللي اتعمل من قائمة الجدول) لو الأدمن رجع فيه
 const sessDropDecision = async key => {
@@ -8147,7 +8194,7 @@ const tmpSave = async () => {
   const newDay = document.getElementById('edit-sess-newday').value;
   const start = document.getElementById('edit-sess-start').value, dur = parseInt(document.getElementById('edit-sess-dur').value) || 60;
   if (!start) return notify('اكتب الوقت صح، مثلًا 1:30', false);
-  const clash = getConflicts(sid, [{ day:newDay, start, dur }]);
+  const clash = weekClashes(sid, newDay !== day || dk < todayDateKey() ? nextDk(newDay) : dk, start, dur);
   if (clash.length && !confirm('⚠️ Conflict:\n' + clash.join('\n') + '\n\nSave anyway?')) return;
   const v = { start, dur };
   if (newDay !== day || dk < todayDateKey()) { v.day = newDay; v.date = nextDk(newDay); }
@@ -8910,7 +8957,7 @@ const renderWeekGrid = () => {
       daySessions.forEach(({d:dB, pkg:pB},j)=>{
         if(i>=j) return;
         const stuA=students.find(s=>s.id===pA.studentId), stuB=students.find(s=>s.id===pB.studentId);
-        if(!stuA||!stuB||stuA.teacherId!==stuB.teacherId) return;
+        if(!stuA||!stuB||stuA.teacherId!==stuB.teacherId||daySessions[i].d.o?.cancel||daySessions[j].d.o?.cancel) return;
         const as=timeToMins(dA.start),ae=as+(dA.dur||60),bs=timeToMins(dB.start),be=bs+(dB.dur||60);
         if(as<be&&ae>bs){conflictSids.add(pA.studentId);conflictSids.add(pB.studentId);}
       });
@@ -9043,7 +9090,7 @@ const renderTeacherScheduleView = () => {
         // check conflict with other students of same teacher on this day+time
         const otherSess = daySess.filter(x=>x.stu.id!==stu.id && !(x.d.o && x.d.o.cancel)).map(x=>x.d);
         const ds=timeToMins(d.start),de=ds+(d.dur||60);
-        const isConflict = otherSess.some(od=>{ const os=timeToMins(od.start),oe=os+(od.dur||60); return ds<oe&&de>os; });
+        const isConflict = !(d.o && d.o.cancel) && otherSess.some(od=>{ const os=timeToMins(od.start),oe=os+(od.dur||60); return ds<oe&&de>os; });
         const li = d.o && d.o.cancel ? null : liveInfo(day, d.start, d.dur, stu.id);
         const tone = rowTone(rowCounter++);
         return `<div class="sched-row${li?' live-now':''}" style="${isConflict?'background:var(--red-bg);border-color:var(--red-border);':`background:${tone.bg};border-color:${tone.border};border-inline-start-color:${tone.accent};`}cursor:pointer" data-rem-sid="${stu.id}" data-rem-day="${d.from}" onclick="openEditSess('${stu.id}','${d.from}')">
