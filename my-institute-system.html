@@ -976,7 +976,7 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
 
   <!-- TEACHER: MY STUDENTS (names only) -->
   <div class="page" id="page-mystudents">
-    <div class="f18 bold mb16">My Students</div>
+    <div class="f18 bold mb16">Today's Lessons</div>
     <div id="ideal-banner"></div>
     <div id="rating-banner"></div>
     <div class="srch-box">
@@ -7331,45 +7331,38 @@ const renderMyStudents = async () => {
   if (!el || !currentUser) return;
   tlIdealBannerPaint().catch(()=>{});
   tlMyRatingPaint('rating-banner').catch(()=>{});
-  const myStudents = students.filter(s=>s.teacherId===currentUser.teacherId).sort((a,b)=>a.name.localeCompare(b.name));
-  if (!myStudents.length) {
-    el.innerHTML=`<div class="card muted" style="text-align:center;padding:40px">No students assigned yet.</div>`;
-    return;
-  }
-
-  // Get today's logged attendance for this teacher's students
-  let todayLogged = new Set();
+  const today = todayDateKey(), done = {};
   try {
-    const todayKey = todayDateKey();
-    const rows = await sbFetch(`attendance_log?teacher_id=eq.${currentUser.teacherId}&select=student_id,logged_at,note&order=logged_at.desc&limit=300`);
-    (rows||[]).forEach(r => { if (dayKeyOf(r.logged_at) === todayKey && !(r.note||'').startsWith('❌ ABSENT')) todayLogged.add(r.student_id); });
-  } catch(e) { /* non-fatal */ }
-
-  el.innerHTML = myStudents.map(s=>{
-    const doneToday = todayLogged.has(s.id);
-    return `
-    <div class="card student-card mb12" data-name="${_esc(s.name)}">
-      <div class="flex justify-between items-center flex-wrap gap8">
-        <div>
-          <span class="bold f15">${s.name}</span>
-          ${s.isTrial ? `<span class="badge badge-amber" style="margin-left:8px">🎯 Trial</span>` : ''}
-          ${doneToday ? `<span class="badge badge-green" style="margin-left:8px">✅ Attended Today</span>` : ''}
-          <div class="f12 muted mt4">${s.hoursUsed||0}h used this month</div>
-        </div>
-        ${doneToday
-          ? `<div class="flex gap8">
-               <button class="btn-ghost" style="padding:6px 14px;font-size:12px;opacity:0.5;cursor:not-allowed" disabled>✅ Done</button>
-               <button class="btn-danger" style="padding:6px 14px;font-size:12px" onclick="openAbsenceModal('${s.id}','${s.name.replace(/'/g,"\\'")}')">❌ Absent</button>
-             </div>`
-          : `<div class="flex gap8">
-               <button class="btn-green" style="padding:6px 14px;font-size:12px" onclick="openAttendanceModal('${s.id}','${s.name.replace(/'/g,"\\'")}')">📝 إرسال الواجب</button>
-               <button class="btn-danger" style="padding:6px 14px;font-size:12px" onclick="openAbsenceModal('${s.id}','${s.name.replace(/'/g,"\\'")}')">❌ Absent</button>
-             </div>`
-        }
-      </div>
-    </div>`;
-  }).join('');
-  stuSearch('mystudents');   // keep the current search filter after a refresh
+    TMP = await tmpFetch('tmp:');
+    const rows = await sbFetch(`attendance_log?teacher_id=eq.${currentUser.teacherId}&select=id,student_id,logged_at,note&order=logged_at.desc&limit=300`) || [];
+    rows.filter(r => dayKeyOf(r.logged_at) === today).forEach(r => {
+      const k = isXid(r.id) ? r.student_id + '|' + String(r.id).slice(-4) : r.student_id;
+      if (done[k] !== 'sent') done[k] = String(r.note || '').startsWith('❌ ABSENT') ? 'abs' : 'sent';
+    });
+  } catch(e) { el.innerHTML = `<div class="card">⚠️ ${_esc(e.message)}</div>`; return; }
+  const list = [];
+  students.filter(s => s.teacherId === currentUser.teacherId && isActiveStudent(s)).forEach(s => {
+    (schedules.find(p => p.studentId === s.id)?.days || []).forEach(d => {
+      for (let i = -14; i <= 14; i++) {
+        const dk = new Date(Date.parse(today) + i * 86400e3).toISOString().slice(0, 10);
+        if (wdOf(dk) !== d.day) continue;
+        const o = TMP[s.id + '|' + dk] || {};
+        if (!o.cancel && (o.date || dk) === today) list.push({ s, start:o.start || d.start, dur:o.dur || d.dur || 60 });
+      }
+    });
+    Object.values(XTRA).filter(x => x.sid === s.id && x.date === today).forEach(x => list.push({ s, start:x.start, dur:x.dur || 60, xt:true }));
+  });
+  list.sort((a, b) => timeToMins(a.start) - timeToMins(b.start));
+  el.innerHTML = list.length ? list.map(({ s, start, dur, xt }) => {
+    const st = done[xt ? s.id + '|' + start.replace(':', '') : s.id];
+    const n = _esc(s.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    return `<div class="card student-card mb12" data-name="${_esc(s.name)}"><div class="flex justify-between items-center flex-wrap gap8">
+      <div><span class="bold f15">${_esc(s.name)}</span><div class="f12 muted mt4">${fmtSess(start, dur)}</div></div>
+      ${st === 'sent' ? '<span class="badge badge-green">✅ تم إرسال الواجب</span>' : st === 'abs' ? '<span class="badge badge-red">❌ غياب</span>'
+        : `<div class="flex gap8"><button class="btn-green" onclick="${xt ? `xtraRec('${s.id}','${start}')` : `openAttendanceModal('${s.id}','${n}')`}">📝 إرسال الواجب</button><button class="btn-danger" onclick="openAbsenceModal('${s.id}','${n}')">❌ غياب</button></div>`}
+    </div></div>`;
+  }).join('') : '<div class="card muted" style="text-align:center;padding:40px">مفيش حصص النهارده · No lessons today</div>';
+  stuSearch('mystudents');
 };
 
 const renderMySchedule = () => {
@@ -7914,6 +7907,7 @@ const stuAskForm = dk => {
   document.getElementById('stu-req-box').innerHTML = `<div dir="ltr" class="mt8" style="display:flex;flex-direction:column;gap:8px">
     <select id="rq-type"><option value="week">This time only</option><option value="perm">Permanent (every week)</option></select>
     <label class="f12 muted">Date and time (your time)</label><input type="datetime-local" id="rq-dt"/>
+    <textarea id="rq-cm" rows="3" maxlength="500" dir="auto" class="mt8" style="width:100%" placeholder="Comment (optional): you can suggest other times"></textarea>
     <button class="btn-gold" onclick="stuAskSend('${dk}')">Send request</button></div>`;
 };
 // المواعيد بتوقيت الطالب ومتخزنة بتوقيت القاهرة
@@ -7922,7 +7916,7 @@ const stuAskSend = async dk => {
   if (!v('rq-dt')) return notify('Please choose a date and time', false);
   const z = stuZone(STU.data.st), c = zoneToCairo(v('rq-dt'), z), type = v('rq-type');
   if (c.at <= Date.now() || (type === 'week' && c.at > Date.now() + 14 * 86400e3)) return notify('Please choose a time within the next two weeks', false);
-  const r = { status:'pending', type, day:c.day, pdate:c.pdate, start:c.start, tz:z, dk:origDk(STU.data.tmp || {}, sid, dk), name:currentUser.displayName, at:new Date().toISOString() };
+  const r = { status:'pending', type, day:c.day, pdate:c.pdate, start:c.start, tz:z, dk:origDk(STU.data.tmp || {}, sid, dk), cmt:v('rq-cm').trim(), name:currentUser.displayName, at:new Date().toISOString() };
   try { await sessPut(sid + '|req', r); notify('✅ Request sent'); stuRefresh(true); }
   catch(e) { notify('⚠️ ' + e.message, false); }
 };
@@ -8009,8 +8003,8 @@ const negClose = () => negOverlay().classList.remove('open');
 const inboxCounter = k => {
   const r = TMP[k], z = viewZone(), ov = negOverlay();
   ov.innerHTML = `<div class="modal-base" style="width:400px" dir="rtl"><div class="f15 bold gold mb12">اقتراح موعد آخر لـ ${_esc(r.name)}</div>
-    <div class="f13 mb8">طلب الطالب: ${negWhen(r, z, true)}</div>
-    <label class="label">الموعد المقترح (بتوقيتك: ${_esc(z)})</label><input type="datetime-local" id="neg-dt"/>
+    <div class="f13 mb8">طلب الطالب: ${negWhen(r, z, true)}${r.cmt ? `<div dir="auto" class="muted" style="white-space:pre-wrap">💬 ${_esc(r.cmt)}</div>` : ''}</div>
+    <label class="label">الموعد المقترح (بتوقيتك: ${_esc(z)})</label><input type="datetime-local" id="neg-dt"/><textarea id="neg-cm" rows="3" maxlength="500" dir="auto" class="mt8" style="width:100%" placeholder="كومنت (اختياري): ممكن تكتب مواعيد تانية مقترحة"></textarea>
     <div class="flex gap8 mt12"><button class="btn-gold flex1" onclick="inboxCounterSend('${k}','${r.at}')">إرسال للطالب</button><button class="btn-ghost" onclick="negClose()">إغلاق</button></div></div>`;
   ov.classList.add('open');
 };
@@ -8025,7 +8019,7 @@ const inboxCounterSend = async (k, at) => {
     if (c.at <= Date.now() || (r.type === 'week' && c.at > Date.now() + 14 * 86400e3)) return notify('اختار موعد قادم خلال أسبوعين', false);
     const tid = students.find(x => x.id === sid)?.teacherId, dur = schedules.find(p => p.studentId === sid)?.days.find(d => d.day === wdOf(r.dk))?.dur || 60;
     if (await clashAt(sid, tid, { ...r, ...c }, dur) && !confirm('⚠️ الموعد متعارض مع حصة تانية. تبعته برضه؟')) return;
-    const next = { ...r, status:'countered', day:c.day, pdate:c.pdate, start:c.start, at:new Date().toISOString() };
+    const next = { ...r, status:'countered', cmt:document.getElementById('neg-cm').value.trim(), day:c.day, pdate:c.pdate, start:c.start, at:new Date().toISOString() };
     await sessPut(k, next); TMP[k] = next; negClose(); inboxPaint();
     notify('✅ الاقتراح ظهر للطالب في حسابه');
     logAction('Suggested another time', `${r.name}: ${c.pdate} ${c.start} (${r.type})`);
@@ -8038,6 +8032,7 @@ const stuNegHTML = D => {
   if (!r || r.status !== 'countered' || stuLocked(D)) return '';
   return `<div class="card mb16" dir="ltr" style="border:2px solid var(--gold)"><div class="bold mb8">🕒 Your teacher suggests another time</div>
     <div class="bold" style="font-size:18px">${negWhen(r, stuZone(D.st))}</div><div class="f12 muted mb8">Your time</div>
+    ${r.cmt ? `<div dir="auto" class="mb8" style="white-space:pre-wrap">💬 ${_esc(r.cmt)}</div>` : ''}
     <div class="flex gap8 flex-wrap"><button class="btn-green" onclick="stuNegAccept('${r.at}')">Accept this time</button><button class="btn-ghost" onclick="stuNegForm()">Suggest another time</button><button class="btn-ghost" onclick="stuNegKeep('${r.at}')">Keep my current time</button></div>
     <div id="stu-neg-box"></div></div>`;
 };
@@ -8064,7 +8059,7 @@ const stuNegKeep = async at => {
   } catch(e) { notify('⚠️ ' + e.message, false); }
 };
 const stuNegForm = () => {
-  document.getElementById('stu-neg-box').innerHTML = `<div class="mt8"><label class="f12 muted">Date and time (your time)</label><input type="datetime-local" id="neg-st"/><button class="btn-gold mt8" onclick="stuNegSend()">Send suggestion</button></div>`;
+  document.getElementById('stu-neg-box').innerHTML = `<div class="mt8"><label class="f12 muted">Date and time (your time)</label><input type="datetime-local" id="neg-st"/><textarea id="neg-stc" rows="3" maxlength="500" dir="auto" class="mt8" style="width:100%" placeholder="Comment (optional): you can suggest other times"></textarea><button class="btn-gold mt8" onclick="stuNegSend()">Send suggestion</button></div>`;
 };
 const stuNegSend = async () => {
   const val = document.getElementById('neg-st').value, sid = currentUser.studentId;
@@ -8072,7 +8067,7 @@ const stuNegSend = async () => {
   try {
     const r = await stuFresh((STU.data.tmp || {})[sid + '|req'].at), z = stuZone(STU.data.st), c = zoneToCairo(val, z);
     if (c.at <= Date.now() || (r.type === 'week' && c.at > Date.now() + 14 * 86400e3)) return notify('Please choose a time within the next two weeks', false);
-    await sessPut(sid + '|req', { ...r, status:'pending', day:c.day, pdate:c.pdate, start:c.start, tz:z, at:new Date().toISOString() });
+    await sessPut(sid + '|req', { ...r, status:'pending', cmt:document.getElementById('neg-stc').value.trim(), day:c.day, pdate:c.pdate, start:c.start, tz:z, at:new Date().toISOString() });
     document.getElementById('stu-neg-box').innerHTML = ''; notify('✅ Suggestion sent to your teacher'); stuRefresh(true);
   } catch(e) { notify('⚠️ ' + e.message, false); }
 };
@@ -8130,7 +8125,7 @@ const inboxPaint = open => {
     if (o.msg) return `<div class="mb12">${o.msg === 'accept' ? `✅ <b>${name}</b> وافق على الموعد: ${negWhen({ ...o, pdate:o.ndate }, viewZone(), true)}` : `↩️ <b>${name}</b> فضّل يفضل على موعده الحالي`}<br><button class="btn-ghost" onclick="inboxSeen('${k}')">تم</button></div>`;
     return k.split('|')[1] === 'n'
       ? `<div class="mb12">🚫 <b>${name}</b> لغى درس ${o.dk} الساعة ${fmt12(o.start)} (بتوقيت القاهرة)<br><button class="btn-ghost" onclick="inboxSeen('${k}')">تم</button></div>`
-      : `<div class="mb12">🕒 <b>${name}</b> طالب تغيير ${o.type === 'perm' ? 'دائم' : 'مؤقت'}: من ${reqDays[wdOf(o.dk)]} ${o.dk} إلى ${negWhen(o, viewZone(), true)} (بتوقيتك)<div class="flex gap8 mt8 flex-wrap"><button class="btn-gold" onclick="inboxCounter('${k}')">اقتراح موعد آخر</button><button class="btn-green" onclick="inboxAnswer('${k}',true)">موافقة</button><button class="btn-danger" onclick="inboxAnswer('${k}',false)">رفض</button></div></div>`;
+      : `<div class="mb12">🕒 <b>${name}</b> طالب تغيير ${o.type === 'perm' ? 'دائم' : 'مؤقت'}: من ${reqDays[wdOf(o.dk)]} ${o.dk} إلى ${negWhen(o, viewZone(), true)} (بتوقيتك)${o.cmt ? `<div dir="auto" style="white-space:pre-wrap">💬 ${_esc(o.cmt)}</div>` : ''}<div class="flex gap8 mt8 flex-wrap"><button class="btn-gold" onclick="inboxCounter('${k}')">اقتراح موعد آخر</button><button class="btn-green" onclick="inboxAnswer('${k}',true)">موافقة</button><button class="btn-danger" onclick="inboxAnswer('${k}',false)">رفض</button></div></div>`;
   }).join('') + '</div>' : '') + `<button class="btn-gold" onclick="inboxPaint(${!el.dataset.open})">📩 رسائل الطلبة (${list.length})</button>`;
 };
 const inboxSeen = async k => {
