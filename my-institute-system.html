@@ -13098,5 +13098,84 @@ document.getElementById('nav-history').addEventListener('click', () => miHistLoa
     .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
 })();
 </script>
+<script id="mi-clock">
+// ══ التاريخ من التقويم فقط · الوقت كتابة أو من الساعة ═════════════════════
+(() => {
+  const pad = n => String(n).padStart(2, '0');
+  const openClock = (value, done) => {
+    let [h, m] = (value || '17:00').split(':').map(Number), mode = 'h';
+    const ov = document.createElement('div');
+    ov.dir = 'ltr'; ov.style.cssText = 'position:fixed;inset:0;z-index:10100;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center';
+    const btn = (act, label, on, extra = '') => `<button type="button" data-a="${act}" class="${on ? 'btn-gold' : 'btn-ghost'}" style="${extra}">${label}</button>`;
+    const paint = () => {
+      const dial = Array.from({ length:12 }, (_, i) => {
+        const v = mode === 'h' ? i || 12 : i * 5, a = i * Math.PI / 6, on = mode === 'h' ? v === (h % 12 || 12) : v === m;
+        return btn('v' + v, mode === 'h' ? v : pad(v), on, `position:absolute;left:${110 + 90 * Math.sin(a)}px;top:${110 - 90 * Math.cos(a)}px;width:40px;height:40px;padding:0;border-radius:50%`);
+      }).join('');
+      ov.innerHTML = `<div class="card" style="width:292px;max-width:94vw">
+        <div class="flex gap8 justify-center mb12">${btn('h', h % 12 || 12, mode === 'h')}<b style="align-self:center">:</b>${btn('m', pad(m), mode === 'm')}${btn('am', 'AM', h < 12)}${btn('pm', 'PM', h >= 12)}</div>
+        <div style="position:relative;width:260px;height:260px;margin:auto;border:1px solid var(--border);border-radius:50%">${dial}</div>
+        ${mode === 'm' ? `<div class="flex gap8 justify-center mt8">${btn('dec', '−1')}${btn('inc', '+1')}</div>` : ''}
+        <div class="flex gap8 mt12">${btn('ok', 'OK', true, 'flex:1')}${btn('x', 'Cancel', false)}</div></div>`;
+    };
+    ov.onclick = e => {
+      e.stopPropagation();
+      const a = e.target.dataset.a;
+      if (e.target === ov || a === 'x') return ov.remove();
+      if (!a) return;
+      if (a === 'ok') { ov.remove(); return done(pad(h) + ':' + pad(m)); }
+      if (a === 'h' || a === 'm') mode = a;
+      else if (a === 'am') h %= 12;
+      else if (a === 'pm') h = h % 12 + 12;
+      else if (a === 'inc') m = (m + 1) % 60;
+      else if (a === 'dec') m = (m + 59) % 60;
+      else if (mode === 'h') { h = +a.slice(1) % 12 + (h >= 12 ? 12 : 0); mode = 'm'; }
+      else m = +a.slice(1);
+      paint();
+    };
+    paint(); document.body.appendChild(ov);
+  };
+  const fire = el => ['input', 'change'].forEach(t => el.dispatchEvent(new Event(t, { bubbles:true })));
+  const clockBtn = (get, set) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn-ghost'; b.textContent = '🕒'; b.title = 'Clock'; b.style.padding = '5px 10px';
+    b.onclick = e => { e.preventDefault(); e.stopPropagation(); openClock(get(), set); };
+    return b;
+  };
+  // التاريخ: اختيار من التقويم بدون كتابة
+  const dateOnly = el => {
+    el.addEventListener('keydown', e => { if (!['Tab', 'Escape'].includes(e.key)) e.preventDefault(); });
+    el.addEventListener('paste', e => e.preventDefault());
+    el.addEventListener('click', () => { try { el.showPicker(); } catch(_) {} });
+  };
+  const splitDateTime = el => {
+    const wrap = document.createElement('div'), d = document.createElement('input'), t = document.createElement('input');
+    wrap.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;direction:ltr';
+    d.type = 'date'; t.type = 'time'; d.dataset.clk = t.dataset.clk = '1';
+    d.style.cssText = 'flex:2;min-width:130px'; t.style.cssText = 'flex:1;min-width:100px';
+    dateOnly(d);
+    const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    const show = v => { [d.value, t.value] = v ? v.split('T') : ['', '']; };
+    const sync = () => { proto.set.call(el, d.value && t.value ? d.value + 'T' + t.value.slice(0, 5) : ''); fire(el); };
+    d.onchange = t.onchange = sync;
+    show(el.value);
+    Object.defineProperty(el, 'value', { configurable:true, get:() => proto.get.call(el), set:v => { proto.set.call(el, v); show(proto.get.call(el)); } });
+    wrap.append(d, t, clockBtn(() => t.value, v => { t.value = v; sync(); }));
+    el.style.display = 'none'; el.after(wrap);
+  };
+  const scan = () => {
+    document.querySelectorAll('input[type=date],input[type=time],input[type=datetime-local],#sess-t').forEach(el => {
+      if (el.dataset.clk) return;
+      el.dataset.clk = '1';
+      if (el.type === 'date') dateOnly(el);
+      else if (el.type === 'datetime-local') splitDateTime(el);
+      else if (el.id === 'sess-t') el.parentElement.parentElement.appendChild(clockBtn(() => document.getElementById('edit-sess-start').value, v => { sessTimeSet(v); previewEditEnd(); }));
+      else el.after(clockBtn(() => el.value, v => { el.value = v; fire(el); }));
+    });
+  };
+  new MutationObserver(scan).observe(document.body, { childList:true, subtree:true });
+  scan();
+})();
+</script>
 </body>
 </html>
