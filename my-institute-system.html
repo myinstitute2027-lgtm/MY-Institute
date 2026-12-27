@@ -13300,7 +13300,7 @@ const chShare = async (c, share) => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'certificate.png'; a.click();
   if (share) window.open('https://wa.me/?text=' + encodeURIComponent(chPromoText(c)), '_blank');
 };
-let chMk = null, chList = [], chPick = null;
+let chMk = null, chList = [], chPick = null, chPast = [];
 const chHost = (page, id) => { let el = document.getElementById(id); if (!el) { el = document.createElement('div'); el.id = id; document.getElementById(page).prepend(el); } return el; };
 const chMonthSelect = () => `<select onchange="chMk=this.value;chPaint()" style="width:auto">${chMonths().map(m => `<option value="${m}"${m === chMk ? ' selected' : ''}>${chName(m)}</option>`).join('')}</select>`;
 const chPaint = async () => {
@@ -13312,11 +13312,15 @@ const chPaint = async () => {
       const el = chHost('page-stuhome', 'ch-stu'); chPick = c;
       el.innerHTML = c ? `<div class="card mb16" dir="ltr" style="border:2px solid var(--gold);text-align:center"><div class="bold f16 gold">🏆 ${_esc(c.name)}, you are our Student of the Month!</div><div class="f13 muted mb8">One extra hour has been added to your balance.</div><div class="flex gap8 justify-center flex-wrap"><button class="btn-gold" onclick="chShare(chPick)">📜 My certificate</button><button class="btn-green" onclick="chShare(chPick, true)">🎁 Share my code</button></div></div>` : '';
     } else if (isAdmin()) {
-      const [noms, [champ]] = await Promise.all([chGet(`nom:${chMk}:`), chGet('champ:' + chMk)]);
+      const [noms, champs] = await Promise.all([chGet(`nom:${chMk}:`), chGet('champ:')]);
+      const champ = champs.find(x => x.month === chMk);
+      chPast = champs.filter(x => x.month < chMonths()[0]).sort((a, b) => b.month.localeCompare(a.month));
       chList = noms; chPick = champ;
       chHost('page-reports', 'ch-adm').innerHTML = `<div class="card mb16" dir="rtl"><div class="flex justify-between flex-wrap gap8 mb8"><b class="gold">🏆 الطالب المثالي</b>${chMonthSelect()}</div>
         ${champ ? `<div class="mb12">✅ المختار: <b>${_esc(champ.name)}</b> (${_esc(champ.tname)})<div class="flex gap8 flex-wrap mt8"><button class="btn-gold" onclick="chShare(chPick)">📜 تحميل الشهادة</button><button class="btn-green" onclick="chShare(chPick, true)">📤 إرسال الشهادة والكود</button></div></div>` : ''}
-        ${noms.length ? noms.map((n, i) => `<div class="flex justify-between gap8 mt8"><span>${_esc(n.name)} <span class="muted f12">· ${_esc(n.tname)}</span></span>${champ ? '' : `<button class="btn-green" onclick="chChoose(${i})">اختيار</button>`}</div>`).join('') : '<div class="muted f13">لسه مفيش ترشيحات من المعلمين للشهر ده.</div>'}</div>`;
+        ${noms.length ? noms.map((n, i) => `<div class="flex justify-between gap8 mt8"><span>${_esc(n.name)} <span class="muted f12">· ${_esc(n.tname)}</span></span>${champ ? '' : `<button class="btn-green" onclick="chChoose(${i})">اختيار</button>`}</div>`).join('') : '<div class="muted f13">لسه مفيش ترشيحات من المعلمين للشهر ده.</div>'}
+        <details style="margin-top:14px"><summary class="gold bold" style="cursor:pointer">📚 الطلاب المثاليون في الشهور السابقة (${chPast.length})</summary>
+        ${chPast.length ? chPast.map((c, i) => `<div class="flex justify-between gap8 mt8"><span>${_esc(tlArMonth(c.month))}: <b>${_esc(c.name)}</b> <span class="muted f12">· ${_esc(c.tname)}</span></span><button class="btn-ghost" onclick="chShare(chPast[${i}])">📜 الشهادة</button></div>`).join('') : '<div class="muted f13 mt8">لسه مفيش طلاب مثاليين في شهور سابقة.</div>'}</details></div>`;
     } else if (isTeacherRole()) {
       const tid = currentUser.teacherId, mine = students.filter(x => x.teacherId === tid && isActiveStudent(x));
       const sibs = await sbFetch('settings?key=like.sib:*&select=key,value') || [];
@@ -13325,19 +13329,41 @@ const chPaint = async () => {
         const names = v ? [v.n1, v.n2, ...(v.more || [])].map(n => typeof n === 'string' ? n : n?.n).filter(Boolean) : [];
         return names.length > 1 ? names.map((n, i) => ({ id: i ? `${x.id}~${i + 1}` : String(x.id), name:n })) : [{ id:String(x.id), name:x.name }];
       });
-      const [cur] = await chGet(`nom:${chMk}:${tid}`);
+      const [[cur], [champ]] = await Promise.all([chGet(`nom:${chMk}:${tid}`), chGet('champ:' + chMk)]);
       chList = opts;
-      chHost('page-myreports', 'ch-tch').innerHTML = `<div class="card mb16" dir="rtl"><div class="flex justify-between flex-wrap gap8 mb8"><b class="gold">🏆 رشّح طالبك المثالي</b>${chMonthSelect()}</div>
+      const now = cur ? `<div class="mb8" style="border:1px solid var(--gold);border-radius:8px;padding:10px">✅ مرشّحك لشهر ${_esc(tlArMonth(chMk))}: <b class="gold">${_esc(cur.name)}</b></div>` : '<div class="muted f13 mb8">لسه ما رشّحتش طالب للشهر ده.</div>';
+      chHost('page-myreports', 'ch-tch').innerHTML = `<div class="card mb16" dir="rtl"><div class="flex justify-between flex-wrap gap8 mb8"><b class="gold">🏆 رشّح طالبك المثالي</b>${chMonthSelect()}</div>${now}
+        ${champ ? '<div class="muted f13">الإدارة اختارت الطالب المثالي للشهر ده، فالترشيح اتقفل.</div>' : `${cur ? '<label class="label">عايز تغيّر؟ اختار طالب تاني</label>' : ''}
         <select id="ch-sel"><option value="">اختار طالب</option>${opts.map(o => `<option value="${o.id}"${cur?.sid === o.id ? ' selected' : ''}>${_esc(o.name)}</option>`).join('')}</select>
-        <button class="btn-gold mt8" onclick="chNominate()">حفظ الترشيح</button></div>`;
+        <button class="btn-gold mt8" id="ch-save" onclick="chNominate()">${cur ? '🔄 تغيير الترشيح' : 'حفظ الترشيح'}</button>`}</div>`;
     }
   } catch(e) { notify('⚠️ ' + e.message, false); }
 };
 const chNominate = async () => {
-  const id = document.getElementById('ch-sel').value, o = chList.find(x => x.id === id), tid = currentUser.teacherId;
+  const id = document.getElementById('ch-sel').value, o = chList.find(x => x.id === id), tid = currentUser.teacherId, mk = chMk;
   if (!o) return notify('اختار طالب', false);
-  try { await chPut(`nom:${chMk}:${tid}`, { sid:o.id, name:o.name, tid, tname:teachers.find(t => t.id === tid)?.name || currentUser.displayName }); notify('✅ وصل ترشيحك للإدارة'); }
-  catch(e) { notify('⚠️ ' + e.message, false); }
+  const btn = document.getElementById('ch-save'); if (btn) btn.disabled = true;
+  try {
+    if ((await chGet('champ:' + mk)).length) { notify('الإدارة اختارت خلاص، الترشيح اتقفل', false); return chPaint(); }
+    const [prev] = await chGet(`nom:${mk}:${tid}`);
+    // told = آخر طالب وصلت بيه رسالة للإدارة
+    const told = prev?.told || null;
+    if (prev?.sid === o.id && told?.sid === o.id) return notify('الطالب ده هو مرشّحك بالفعل');
+    const last = prev && ('told' in prev ? told : prev);
+    const tname = teachers.find(t => t.id === tid)?.name || currentUser.displayName;
+    const nom = { sid:o.id, name:o.name, tid, tname, told };
+    await chPut(`nom:${mk}:${tid}`, nom);
+    const body = last && last.sid !== o.id
+      ? `🔄 المعلم ${tname} غيّر ترشيحه للطالب المثالي لشهر ${tlArMonth(mk)}: من «${last.name}» إلى «${o.name}».`
+      : `🏆 المعلم ${tname} رشّح «${o.name}» للطالب المثالي لشهر ${tlArMonth(mk)}.`;
+    try {
+      await sbFetch('messages', { method:'POST', body:JSON.stringify([{ id:'m_' + uid() + Date.now(), from_role:'teacher', from_id:tid, from_name:tname, to_role:'admin', to_id:'admin', to_name:'الإدارة', body }]) });
+      await chPut(`nom:${mk}:${tid}`, { ...nom, told:{ sid:o.id, name:o.name } });
+      notify('✅ اتحفظ ترشيحك ووصلت رسالة للإدارة');
+    } catch(e) { notify('⚠️ الترشيح اتحفظ لكن الرسالة ما وصلتش، اضغط تغيير الترشيح تاني: ' + e.message, false); }
+    await chPaint();
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+  finally { if (btn) btn.disabled = false; }
 };
 const chChoose = async i => {
   const n = chList[i], sid = n.sid.split('~')[0], stu = students.find(x => String(x.id) === sid);
