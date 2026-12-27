@@ -993,6 +993,10 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
     <div class="f18 bold mb16">My Schedule</div>
     <div id="trial-alert"></div>
     <div id="mylive-banner" style="display:none;margin-bottom:14px"></div>
+    <div class="flex gap8 mb12" dir="rtl">
+      <button type="button" class="btn-gold" id="ms-v" onclick="msView('v')">↕️ عرض طولي</button>
+      <button type="button" class="btn-ghost" id="ms-h" onclick="msView('h')">↔️ عرض عرضي</button>
+    </div>
     <div id="myschedule-list"></div>
   </div>
 
@@ -4552,7 +4556,7 @@ const dueLoad = async () => {
   const cut = dayKeyOf(Date.now() - (DUE_LOOKBACK_DAYS - 1) * 86400e3);
   const lo = new Date(Date.now() - (DUE_LOOKBACK_DAYS + 1) * 86400e3).toISOString();
   const ids = mine.map(x => encodeURIComponent(x.id)).join(',');
-  const rows = await sbFetch(`attendance_log?select=student_id,teacher_id,note,logged_at&logged_at=gte.${lo}&student_id=in.(${ids})&limit=1000`) || [];
+  const rows = await sbFetch(`attendance_log?select=id,student_id,teacher_id,note,logged_at&logged_at=gte.${lo}&student_id=in.(${ids})&limit=1000`) || [];
   const decs = await attLoadDecisions(true);
   const idx = attBuildIndex(rows, decs);
   const mks = [...new Set([dueMonthKeyOf(cut), currentMonthKey()])];
@@ -4578,11 +4582,11 @@ const duePaint = () => {
         <button class="btn-ghost" onclick="dueCancel('${_esc(x.sid)}','${x.dk}','cancel_admin')">🏛️ الإدارة</button>
         <button class="btn-ghost" onclick="dueAskCancel(null)">رجوع</button></div>` : '';
     return `<div class="due-row">
-      <div class="due-who">سجّل واجب الطالب <b>${_esc(nm)}</b><div class="muted">${when} · ${fmt12(x.start)} – ${fmt12(dueEndStr(x))} (الحصة انتهت)</div></div>
+      <div class="due-who">سجّل واجب الطالب <b>${_esc(nm)}</b>${x.xid ? ' <span class="badge badge-amber">حصة إضافية</span>' : ''}<div class="muted">${when} · ${fmt12(x.start)} – ${fmt12(dueEndStr(x))} (الحصة انتهت)</div></div>
       <div class="due-btns">
         <button class="btn-gold" onclick="dueRec('${_esc(x.sid)}','${x.dk}',false)">📝 تسجيل الواجب</button>
-        <button class="btn-danger" onclick="dueRec('${_esc(x.sid)}','${x.dk}',true)">❌ غاب</button>
-        <button class="btn-ghost" onclick="dueAskCancel('${_esc(key)}')">🚫 تم إلغاء الدرس</button>
+        ${x.xid ? '' : `<button class="btn-danger" onclick="dueRec('${_esc(x.sid)}','${x.dk}',true)">❌ غاب</button>
+        <button class="btn-ghost" onclick="dueAskCancel('${_esc(key)}')">🚫 تم إلغاء الدرس</button>`}
       </div>${ask}</div>`;
   };
   el.style.display = '';
@@ -5697,7 +5701,7 @@ const attFetchRows = async (monthKey, extra='') => {
   const hi = new Date(Date.UTC(b.y, b.m, 1) + 36*3600e3).toISOString();
   const all = [], PAGE = 1000;
   for (let off = 0; off < 30000; off += PAGE) {
-    const rows = await sbFetch(`attendance_log?select=student_id,teacher_id,hours,note,logged_at&logged_at=gte.${lo}&logged_at=lt.${hi}${extra}&order=logged_at.asc,id.asc&limit=${PAGE}&offset=${off}`) || [];
+    const rows = await sbFetch(`attendance_log?select=id,student_id,teacher_id,hours,note,logged_at&logged_at=gte.${lo}&logged_at=lt.${hi}${extra}&order=logged_at.asc,id.asc&limit=${PAGE}&offset=${off}`) || [];
     all.push(...rows);
     if (rows.length < PAGE) break;
   }
@@ -5724,10 +5728,12 @@ const attDecForMonth = (decs, monthKey) => { const b = attMonthInfo(monthKey); r
 const attBuildIndex = (rows, decs) => {
   const byStu = {}, held = {}, miss = {}, cancelT = {}, cancelS = {};
   const ent = sid => byStu[sid] || (byStu[sid] = { P:new Set(), A:new Set() });
+  const ids = new Set(), reg = new Set();
   const tOf = (sid, tid) => tid || (students.find(x=>x.id===sid)||{}).teacherId;
   rows.forEach(r => {
     const sid = r.student_id; if (!sid) return;
     const day = dayKeyOf(r.logged_at), abs = (r.note||'').startsWith('❌ ABSENT');
+    ids.add(r.id); if (!isXid(r.id)) reg.add(sid+'|'+day);
     (abs ? ent(sid).A : ent(sid).P).add(day);
     const tid = tOf(sid, r.teacher_id);
     if (tid) (held[tid] || (held[tid] = new Set())).add(sid+'|'+day);
@@ -5741,7 +5747,7 @@ const attBuildIndex = (rows, decs) => {
     // 'cancel_admin' (and the legacy 'cancelled') → institute cancelled: not counted for anyone
   });
   Object.values(byStu).forEach(e => e.P.forEach(d => e.A.delete(d)));   // a day with a present record counts as present
-  return { byStu, held, miss, cancelT, cancelS };
+  return { byStu, held, miss, cancelT, cancelS, ids, reg };
 };
 // ── Students ──
 const attStudentFromIndex = (idx, sid) => {
@@ -5782,14 +5788,14 @@ const attDueList = monthKey => {
     const stu = students.find(v => v.id === x.sid);
     if (!stu || !stu.teacherId || !isActiveStudent(stu) || !x.date.startsWith(`${b.y}-${attPad(b.m)}-`)) return;
     if (x.date > todayKey || (x.date === todayKey && timeToMins(x.start) + x.dur > nowMin)) return;
-    out.push({ sid:x.sid, tid:stu.teacherId, dk:x.date, day:wdOf(x.date), start:x.start, dur:x.dur });
+    out.push({ xid:xtraId(x), sid:x.sid, tid:stu.teacherId, dk:x.date, day:wdOf(x.date), start:x.start, dur:x.dur });
   });
   return out;
 };
 // Due sessions with no record and no admin decision yet
 const attPendingFrom = (due, idx, decs) => {
   const dset = new Set((decs||[]).map(d => d.student_id+'|'+d.date));
-  return due.filter(x => { const e = idx.byStu[x.sid]; if (e && (e.P.has(x.dk) || e.A.has(x.dk))) return false; return !dset.has(x.sid+'|'+x.dk); });
+  return due.filter(x => x.xid ? !idx.ids.has(x.xid) : !idx.reg.has(x.sid+'|'+x.dk) && !dset.has(x.sid+'|'+x.dk));
 };
 const attTeacherFrom = (idx, tid, pending) => {
   const held = idx.held[tid] || new Set(), miss = idx.miss[tid] || new Set();
@@ -6121,6 +6127,7 @@ const starBanner = async (id, preview) => {
 window.starPreview = () => starBanner(document.querySelector('.page.active').id.slice(5), true);
 
 const openAttendanceModal = (sid, name) => {
+  XCTX = null;
   document.getElementById('attendance-sid').value = sid;
   document.getElementById('attendance-student-name-display').textContent = '👤 ' + name;
   document.getElementById('attendance-hours').value = '1';
@@ -6386,7 +6393,7 @@ const saveQuestionsToBank = async (items, stu, attId) => {
 
 const submitAttendance = async () => {
   const sid = document.getElementById('attendance-sid').value;
-  const hours = parseFloat(document.getElementById('attendance-hours').value);
+  let hours = parseFloat(document.getElementById('attendance-hours').value), freeHours = 0;
   const note = document.getElementById('attendance-note').value.trim();
   const evKey = document.getElementById('attendance-eval').value;
   const evAud = document.getElementById('attendance-aud').value === 'parent' ? 'parent' : 'student';
@@ -6442,7 +6449,7 @@ const submitAttendance = async () => {
 
   try {
     const todayKey = todayDateKey();
-    const attId = 'att_' + sid + '_' + todayKey;   // one fixed ID per student per day -> the database itself rejects a 2nd one
+    let attId = 'att_' + sid + '_' + todayKey, xt = null;   // one fixed ID per student per day -> the database itself rejects a 2nd one
     const dupMsg = '⚠️ Attendance for this student was already logged today.';
 
     // Check 1: look for an existing (non-absent) record today, by ANY teacher
@@ -6454,7 +6461,11 @@ const submitAttendance = async () => {
       errEl.style.display = 'block';
       return;
     }
-    const alreadyToday = (existing||[]).some(r => dayKeyOf(r.logged_at) === todayKey && !(r.note||'').startsWith('❌ ABSENT'));
+    try { XTRA = await xtraFetch(''); } catch(_) {}
+    xt = xtraTarget(sid, existing || []);
+    if (xt) attId = xtraId(xt);
+    if (xt?.free) { freeHours = hours; hours = 0; }
+    const alreadyToday = (existing||[]).some(r => xt ? r.id === attId : !isXid(r.id) && dayKeyOf(r.logged_at) === todayKey && !(r.note||'').startsWith('❌ ABSENT'));
     if (alreadyToday) {
       errEl.textContent = dupMsg;
       errEl.style.display = 'block';
@@ -6483,7 +6494,9 @@ const submitAttendance = async () => {
       attendanceCache = null;
       await starSave(attId, sid, stu.name);
       if (hwDay !== todayDateKey()) { hwDay = todayDateKey(); HW_DONE = {}; }
-      HW_DONE[sid] = 'hw'; renderMySchedule();
+      HW_DONE[xt ? sid + '|x' + xt.start.replace(':', '') : sid] = 'hw';
+      if (xt) { dueB.ctx = null; XCTX = null; }
+      renderMySchedule();
     } catch(e) {
       const isDup = /409|23505|duplicate/i.test(e.message || '');
       errEl.textContent = isDup ? dupMsg : '⚠️ Could not save the attendance log. Hours were NOT deducted. Please try again.';
@@ -6531,6 +6544,16 @@ const submitAttendance = async () => {
       for (let i = 0; i < roots.length; i++) { await window.pgLesson?.(`${sid}~${i + 2}`, roots[i]); await hcMapSave(`${sid}~${i + 2}`, roots[i].querySelector('#attendance-sib-hw,.sx-h')); }
     }
     closeAttendanceModal();
+    if (freeHours && stu.teacherId) {
+      try {
+        const [t] = await sbFetch(`teachers?id=eq.${stu.teacherId}&select=hours_override`) || [];
+        const next = (parseFloat(t?.hours_override) || 0) + freeHours;
+        const res = await sbFetch(`teachers?id=eq.${stu.teacherId}`, { method:'PATCH', headers:{ 'Prefer':'return=representation' }, body: JSON.stringify({ hours_override: next }) });
+        if (!res?.length) throw new Error('not saved');
+        teachers = teachers.map(v => v.id === stu.teacherId ? { ...v, hoursOverride: next } : v);
+        logAction('Free extra session', `${stu.name}: +${freeHours}h to teacher only`);
+      } catch(_) { alert('الحصة اتسجلت، لكن ساعتها ما اتضافتش لراتب المعلم. بلّغ الإدارة.'); }
+    }
     notify(`✅ ${hours}h logged for ${sibNames || stu.name}`);
     { const rec = { student_id: sid, student_name: stu.name, logged_at: new Date().toISOString(), note: homework + evMark + sibMark };
       if (hcMembers(rec).some(m => hcHas(m.hw))) hcOpen(rec); }
@@ -7780,13 +7803,27 @@ const hwLoad = async () => {
   if (hwDay !== todayDateKey()) { hwDay = todayDateKey(); HW_DONE = {}; }
   hwAt = Date.now();
   try {
-    const rows = await sbFetch(`attendance_log?select=student_id,note,logged_at&logged_at=gte.${new Date(Date.now() - 36 * 3600e3).toISOString()}&limit=1000`) || [];
+    const rows = await sbFetch(`attendance_log?select=id,student_id,note,logged_at&logged_at=gte.${new Date(Date.now() - 36 * 3600e3).toISOString()}&limit=1000`) || [];
     const next = {};
-    rows.filter(r => dayKeyOf(r.logged_at) === hwDay).forEach(r => { if (!String(r.note || '').startsWith('❌ ABSENT')) next[r.student_id] = 'hw'; else next[r.student_id] = next[r.student_id] || 'abs'; });
+    rows.filter(r => dayKeyOf(r.logged_at) === hwDay).forEach(r => { if (isXid(r.id)) { next[r.student_id + '|x' + String(r.id).slice(-4)] = 'hw'; return; } if (!String(r.note || '').startsWith('❌ ABSENT')) next[r.student_id] = 'hw'; else next[r.student_id] = next[r.student_id] || 'abs'; });
     if (JSON.stringify(next) !== JSON.stringify(HW_DONE)) { HW_DONE = next; renderMySchedule(); }
   } catch(_) {}
 };
 setInterval(() => { if (document.getElementById('myschedule-list')?.offsetParent) hwLoad(); }, 20000);
+let XCTX = null;
+const isXid = id => /_x\d{4}$/.test(String(id || ''));
+const xtraId = x => `att_${x.sid}_${x.date}_x${x.start.replace(':', '')}`;
+const xtraRec = (sid, start) => { dueRec(sid, todayDateKey(), false); XCTX = { sid, start }; };
+// الحصة الإضافية اللي بنسجلها دلوقتي (لو التسجيل لحصة إضافية)
+const xtraTarget = (sid, rows) => {
+  const dk = dueB.ctx && dueB.ctx.sid === sid ? dueB.ctx.dk : todayDateKey();
+  const list = Object.values(XTRA).filter(x => x.sid === sid && x.date === dk).sort((a, b) => a.start.localeCompare(b.start));
+  if (XCTX && XCTX.sid === sid) return list.find(x => x.start === XCTX.start) || null;
+  const free = list.find(x => !rows.some(r => r.id === xtraId(x)) && stuCairoInstant(x.date, x.start) - 15 * 60000 <= Date.now());
+  if (!free) return null;
+  const regular = schedules.find(p => p.studentId === sid)?.days.some(d => d.day === wdOf(dk));
+  return !regular || rows.some(r => !isXid(r.id) && dayKeyOf(r.logged_at) === dk) ? free : null;
+};
 const lessonTools = (sid, d, withHw) => {
   if ((d.o && d.o.cancel) || d.day !== DAYS[[1,2,3,4,5,6,0][new Date().getDay()]]) return '';
   const n = new Date(), ended = n.getHours() * 60 + n.getMinutes() > timeToMins(d.start) + (d.dur || 60);
@@ -7794,8 +7831,9 @@ const lessonTools = (sid, d, withHw) => {
   const lock = !ended ? '' : reactOn(sid, d.start) ? '<span class="badge badge-green">🔓 مفعّلة</span>'
     : '<span class="badge badge-amber">🔒 انتهت</span>' + btn('btn-ghost', `reactivateLesson('${sid}','${d.start}',${d.dur || 60})`, '🔓 إعادة تفعيل');
   if (withHw) hwLoad();
-  const sent = hwDay === todayDateKey() && HW_DONE[sid];
-  const hw = !withHw ? '' : sent === 'hw' ? '<span class="badge badge-green">✅ تم إرسال الواجب</span>' : sent === 'abs' ? '<span class="badge badge-red">❌ اتسجل غياب</span>' : btn('btn-green', `dueRec('${sid}','${todayDateKey()}',false)`, '📝 إرسال الواجب');
+  const xt = d.o && d.o.extra;
+  const sent = hwDay === todayDateKey() && HW_DONE[xt ? sid + '|x' + d.start.replace(':', '') : sid];
+  const hw = !withHw ? '' : sent === 'hw' ? '<span class="badge badge-green">✅ تم إرسال الواجب</span>' : sent === 'abs' ? '<span class="badge badge-red">❌ اتسجل غياب</span>' : btn('btn-green', xt ? `xtraRec('${sid}','${d.start}')` : `dueRec('${sid}','${todayDateKey()}',false)`, '📝 إرسال الواجب');
   return `<span style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center">${lock}${hw}</span>`;
 };
 const reactivateLesson = async (sid, start, dur) => {
@@ -7991,8 +8029,9 @@ const xtraOpen = () => {
     <label class="label">التاريخ (القاهرة)</label><input type="date" id="xt-date" min="${todayDateKey()}"/>
     <label class="label">الوقت (القاهرة)</label><input type="time" id="xt-time"/>
     <label class="label">المدة بالدقائق</label><input type="number" id="xt-dur" value="60" min="15" step="15"/>
+    <label class="f13" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="xt-free" style="width:auto"/> بدون خصم من ساعات الطالب (وتتحسب للمعلم)</label>
     <div class="flex gap8 mt12"><button class="btn-gold flex1" onclick="xtraSave()">إضافة الحصة</button><button class="btn-ghost" onclick="negClose()">إغلاق</button></div>
-    ${list.map(([k, x]) => `<div class="flex justify-between gap8 mt8"><span class="f13">${nm(x.sid)} · ${x.date} · ${fmt12(x.start)}</span><button class="btn-danger" onclick="xtraDel('${k}')">حذف</button></div>`).join('')}</div>`;
+    ${list.map(([k, x]) => `<div class="flex justify-between gap8 mt8"><span class="f13">${nm(x.sid)} · ${x.date} · ${fmt12(x.start)}${x.free ? ' · بدون خصم' : ''}</span><button class="btn-danger" onclick="xtraDel('${k}')">حذف</button></div>`).join('')}</div>`;
   ov.classList.add('open');
 };
 const xtraSave = async () => {
@@ -8002,7 +8041,7 @@ const xtraSave = async () => {
   try {
     const tid = students.find(s => s.id === sid)?.teacherId;
     if (await clashAt(sid, tid, { type:'week', pdate:date, start }, dur) && !confirm('⚠️ الموعد متعارض مع حصة تانية للمعلم. تضيفه برضه؟')) return;
-    const key = `${sid}|${date}|${start}`, x = { sid, date, start, dur };
+    const key = `${sid}|${date}|${start}`, x = { sid, date, start, dur, free: document.getElementById('xt-free').checked };
     await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key:'xtra:' + key, value:JSON.stringify(x) }]) });
     XTRA[key] = x; negClose(); sessRender(); notify('✅ اتضافت الحصة الإضافية');
     logAction('Added extra session', `${students.find(s => s.id === sid)?.name || sid}: ${date} ${start}`);
@@ -13327,6 +13366,18 @@ const chChoose = async i => {
   scan();
   const reset = window.pgReset; window.pgReset = () => { reset?.(); document.querySelectorAll('.sib-star').forEach(x => x.value = '0'); };
 })();
+</script>
+<style>
+#myschedule-list.ms-h{display:flex;gap:10px;overflow-x:auto;align-items:flex-start;padding-bottom:8px}
+#myschedule-list.ms-h>.card{flex:0 0 270px;max-width:85vw;margin-bottom:0}
+</style>
+<script>
+const msView = v => {
+  document.getElementById('myschedule-list').classList.toggle('ms-h', v === 'h');
+  ['v', 'h'].forEach(k => document.getElementById('ms-' + k).className = k === v ? 'btn-gold' : 'btn-ghost');
+  try { localStorage.setItem('ms_view', v); } catch(_) {}
+};
+try { if (localStorage.getItem('ms_view') === 'h') msView('h'); } catch(_) {}
 </script>
 </body>
 </html>
