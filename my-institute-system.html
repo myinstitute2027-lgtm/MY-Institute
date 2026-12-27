@@ -5429,15 +5429,15 @@ const homeRemsHTML = () => {
 };
 const homeCoursesHTML = () => {
   const L = PORTAL.courses.filter(c => c.active !== false && libCat(c) === 'course');
-  return L.length ? pinSheet('yellow', 'Available courses', L.map(c => `<div class="sheet-item"><b>🎓 ${_esc(c.title)}</b><div>${_esc([c.level, c.meta].filter(Boolean).join(' — '))}</div><div>${_esc(c.desc || '')}</div>${sheetLink(c.url, 'Open course')}</div>`).join('')) : '';
+  return L.length ? `<section class="sx" dir="ltr"><h3>Available courses</h3><div class="sx-grid">${L.map(c => { const im = portalUrl(c.img), u = portalUrl(c.url);
+    return `<article class="sx-course"><div class="sx-cover">${im ? `<img src="${_esc(im)}" alt="" loading="lazy" onerror="this.remove()"/>` : '📖'}</div><div class="sx-body"><h4 dir="auto">${_esc(c.title)}</h4><small>${_esc([c.level, c.meta].filter(Boolean).join(' · '))}</small><p dir="auto">${_esc(c.desc || '')}</p>${u ? `<a class="btn-gold" href="${_esc(u)}" target="_blank" rel="noopener">View course</a>` : ''}</div></article>`; }).join('')}</div></section>` : '';
 };
 const homeReviewsHTML = () => {
   const L = PORTAL.reviews || [];
-  return L.length ? pinSheet('pink', 'Student reviews', L.map(r => {
-    const u = portalUrl(r.url), y = ytId(u), isImg = r.img || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(u);
-    const media = y ? sheetLink(u, `<img src="https://img.youtube.com/vi/${y}/hqdefault.jpg" alt="Video"/>▶ Watch video`) : u && isImg ? sheetLink(u, `<img src="${_esc(u)}" alt=""/>`) : sheetLink(u, 'Open link');
-    return `<div class="sheet-item">${r.text ? `<div>“${_esc(r.text)}”</div>` : ''}${r.name ? `<b>${_esc(r.name)}</b>` : ''}${media}</div>`;
-  }).join('')) : '';
+  return L.length ? `<section class="sx"><h3 dir="rtl">ماذا يقول طلابنا عن MY Institute</h3><div class="sx-sub">What our students say</div><div class="sx-grid sx-rv">${L.map(r => {
+    const u = portalUrl(r.url), y = ytId(u), img = y ? `https://img.youtube.com/vi/${y}/hqdefault.jpg` : u && (r.img || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(u)) ? u : '';
+    const tag = u ? 'a' : 'div';
+    return `<${tag} class="sx-review"${u ? ` href="${_esc(u)}" target="_blank" rel="noopener"` : ''}><div class="sx-cover">${img ? `<img src="${_esc(img)}" alt="" loading="lazy"/>` : u ? '🔗' : '“'}${y ? '<i>▶</i>' : ''}</div><div class="sx-body">${r.text ? `<p dir="auto">${_esc(r.text)}</p>` : ''}<small dir="auto">${_esc(r.name || '')}</small></div></${tag}>`; }).join('')}</div></section>` : '';
 };
 const hwCard = h => `<div class="card mb12" dir="auto"><div class="muted f12 mb8">${new Date(h.at).toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long' })}${h.teacher ? ' — ' + _esc(h.teacher) : ''}</div><div style="white-space:pre-wrap;line-height:1.8;overflow-wrap:anywhere">${stuLinkify(h.text)}</div>${(h.images || []).map(x => `<a href="${_esc(x.u)}" target="_blank" rel="noopener"><img src="${_esc(x.u)}" alt="${_esc(x.l || 'صورة الواجب')}" style="display:block;width:100%;height:auto;border-radius:8px;margin-top:12px"/></a>`).join('')}</div>`;
 
@@ -6056,11 +6056,16 @@ const inviteText = (name, code) => [
   '🌐 Visit our website:',
   'https://www.my-institute.com'
 ].join('\n');
+let giftOpen = false;
+const giftToggle = () => { giftOpen = !giftOpen; const g = document.getElementById('gift'); if (!g) return; g.classList.toggle('open', giftOpen); g.querySelector('.gift-box').setAttribute('aria-expanded', giftOpen); };
+const giftShare = a => { a.href = `https://wa.me/?text=${encodeURIComponent(inviteText(currentUser.displayName, boardCode(currentUser.studentId)))}`; };
 const stuBadgesHTML = D => {
   const got = [10, 25, 50, 100].filter(n => D.lessons >= n).map(n => `🏅 ${n} lessons`);
   if (D.steady) got.unshift('🔥 4 weeks without absence');
-  const invite = `https://wa.me/?text=${encodeURIComponent(inviteText(currentUser.displayName))}`;
-  return `<div class="card mb12">${got.length ? `<div class="bold mb8">My badges</div><div class="flex gap8 flex-wrap mb12">${got.map(b => `<span class="badge badge-amber">${b}</span>`).join('')}</div>` : ''}<a class="btn-gold" target="_blank" rel="noopener" href="${invite}">🎁 Invite a friend</a></div>`;
+  const code = boardCode(currentUser.studentId);
+  return `${got.length ? `<div class="card mb12"><div class="bold mb8">My badges</div><div class="flex gap8 flex-wrap">${got.map(b => `<span class="badge badge-amber">${b}</span>`).join('')}</div></div>` : ''}
+  <section id="gift" class="${giftOpen ? 'open' : ''}" dir="ltr"><button type="button" class="gift-box" onclick="giftToggle()" aria-expanded="${giftOpen}"><span class="gift-art"><span class="gift-lid"></span><span class="gift-base"></span></span><strong>Invite a Friend</strong><small>Tap the box to open or close it</small></button>
+  <div class="gift-in"><p dir="auto">${_esc(boardCfg().invite || BOARD_INVITE)}</p>${code ? `<div class="gift-code">${_esc(code)}</div>` : ''}<a class="btn-gold" target="_blank" rel="noopener" href="#" onclick="giftShare(this)">Share on WhatsApp</a></div></section>`;
 };
 
 const starSet = n => {
@@ -11826,13 +11831,16 @@ const boardSlides=()=>{
 };
 let boardLast='';
 const boardPaint=()=>{
-  const box=document.getElementById('stu-board'), home=document.getElementById('deco-home'); if(!box)return;
-  if(!currentUser||!isStudentRole()||!home||home.style.display==='none'){box.style.display='none';return;}
-  box.style.display='';
-  portalLoad().catch(()=>{});
-  const L=boardSlides(), ms=Math.max(1,+boardCfg().mins||5)*60000, i=(Math.floor(Date.now()/ms)+boardShift)%L.length;
-  const html=`<div class="sb-note"><div class="sb-paper">${L[i]}</div></div><div class="sb-nav">${L.map((_,k)=>`<button class="${k===i?'on':''}" aria-label="Card ${k+1}" onclick="boardShift+=${k-i};boardPaint()"></button>`).join('')}</div>`;
-  if(html!==boardLast){box.innerHTML=html;boardLast=html;}
+  const old=document.getElementById('stu-board'); if(old)old.style.display='none';
+  let box=document.getElementById('stu-ann');
+  if(!box){const app=document.getElementById('app-shell'); if(!app)return; box=document.createElement('aside'); box.id='stu-ann'; app.appendChild(box);}
+  const on=currentUser&&isStudentRole();
+  if(on)portalLoad().catch(()=>{});
+  const L=on?String(boardCfg().msgs||'').split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean):[];
+  box.style.display=L.length?'':'none'; if(!L.length)return;
+  const i=Math.floor(Date.now()/(Math.max(1,+boardCfg().mins||5)*60000))%L.length;
+  const html=`<span class="ann-pin"></span><b>Announcement</b><div dir="auto">${_esc(L[i])}</div>`;
+  if(box.dataset.h!==html){box.innerHTML=html;box.dataset.h=html;}
 };
 setInterval(boardPaint,1000);
 const boardAdminHTML=()=>{
@@ -13490,5 +13498,39 @@ setInterval(paint, 60000);
 window.__occ = { ALL, hijri, theme };
 })();
 </script>
+<style id="stu-v3">
+#stu-ann{position:fixed;right:12px;bottom:80px;z-index:850;width:190px;max-height:34vh;overflow:auto;padding:22px 12px 12px;background:#fff8dc;color:#2b2a33;border-radius:4px 4px 14px 4px;box-shadow:0 10px 24px #0005;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+#stu-ann b{display:block;color:#8a5a00;text-align:center}
+.ann-pin{position:absolute;top:5px;left:calc(50% - 7px);width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9a9a,#c62828 65%);box-shadow:1px 3px 4px #0006}
+@media(max-width:600px){#stu-ann{width:142px;max-height:24vh;font-size:11px;right:6px}}
+.sx{margin:34px 0}.sx h3{font-family:Amiri,Georgia,serif;font-size:26px;text-align:center;color:var(--gold);margin:0 0 4px}
+.sx h3:after{content:'';display:block;width:56px;height:2px;background:var(--gold);margin:8px auto}
+.sx-sub{text-align:center;opacity:.7;font-size:13px}
+.sx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px;margin-top:16px}
+.sx-rv{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.sx-course,.sx-review{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border);border-radius:18px 18px 8px 8px;background:var(--surface);color:inherit;text-decoration:none;transition:transform .2s,border-color .2s}
+.sx-course:hover,a.sx-review:hover,a.sx-review:focus-visible{transform:translateY(-4px);border-color:var(--gold)}
+.sx-cover{position:relative;aspect-ratio:16/9;display:grid;place-items:center;font-size:44px;background:linear-gradient(135deg,#123c3a,#0b1b33);color:#e8c96a}
+.sx-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sx-cover i{position:relative;font-style:normal;font-size:18px;background:#000a;color:#fff;border-radius:50%;width:44px;height:44px;display:grid;place-items:center}
+.sx-body{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}.sx-body h4,.sx-body p{margin:0}.sx-body h4{font-size:17px}.sx-body small{color:var(--gold)}
+.sx-body p{font-size:13px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.sx-body .btn-gold{margin-top:auto;text-align:center;text-decoration:none}
+#gift{margin:28px 0;text-align:center;border:1px solid var(--gold);border-radius:24px;padding:24px 16px;background:radial-gradient(circle at 50% 0,#c9a84c30,transparent 70%)}
+.gift-box{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;width:100%;gap:8px}
+.gift-box:focus-visible{outline:2px solid var(--gold)}
+.gift-box strong{font-family:Amiri,Georgia,serif;font-size:30px;color:var(--gold)}.gift-box small{opacity:.7}
+.gift-art{display:block;width:150px;padding-top:34px}
+.gift-lid,.gift-base{display:block;background:linear-gradient(90deg,transparent 43%,#e8c96a 43% 57%,transparent 57%),linear-gradient(135deg,#1f6f5f,#0f3d38)}
+.gift-lid{position:relative;height:30px;margin:0 -10px;border-radius:6px;transform-origin:left bottom;transition:transform .5s}
+.gift-lid:before{content:'🎀';position:absolute;bottom:18px;left:0;right:0;font-size:34px}
+.gift-base{height:90px;border-radius:0 0 12px 12px}
+#gift.open .gift-lid{transform:translateY(-22px) rotate(-18deg)}
+.gift-in{max-height:0;overflow:hidden;visibility:hidden;transition:max-height .5s,visibility .5s}
+#gift.open .gift-in{max-height:420px;visibility:visible}
+.gift-code{display:inline-block;margin:0 0 14px;padding:8px 24px;border:2px dashed var(--gold);border-radius:10px;font-size:24px;font-weight:800;letter-spacing:3px}
+.gift-in .btn-gold{display:block;max-width:260px;margin:auto;text-decoration:none}
+@media(prefers-reduced-motion:reduce){.gift-lid,.gift-in,.sx-course,.sx-review{transition:none}}
+</style>
 </body>
 </html>
