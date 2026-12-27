@@ -3067,7 +3067,7 @@ const waDirectLink = (phone, msg) => {
   if (!phone) return null;
   const digits = phone.replace(/[^\d]/g,'').replace(/^0+/,'');
   if (!digits) return null;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+  return `https://api.whatsapp.com/send?phone=${digits}&text=${encodeURIComponent(msg)}`;
 };
 
 // ── Student evaluation → auto comment ─────────────────────────────────────────
@@ -5434,10 +5434,10 @@ const homeCoursesHTML = () => {
 };
 const homeReviewsHTML = () => {
   const L = PORTAL.reviews || [];
-  return L.length ? `<section class="sx"><h3 dir="rtl">ماذا يقول طلابنا عن MY Institute</h3><div class="sx-sub">What our students say</div><div class="sx-grid sx-rv">${L.map(r => {
+  return `<section class="sx"><h3 dir="rtl">ماذا يقول طلابنا عن MY Institute</h3><div class="sx-sub">What our students say</div><div class="sx-grid sx-rv">${L.map(r => {
     const u = portalUrl(r.url), y = ytId(u), img = y ? `https://img.youtube.com/vi/${y}/hqdefault.jpg` : u && (r.img || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(u)) ? u : '';
     const tag = u ? 'a' : 'div';
-    return `<${tag} class="sx-review"${u ? ` href="${_esc(u)}" target="_blank" rel="noopener"` : ''}><div class="sx-cover">${img ? `<img src="${_esc(img)}" alt="" loading="lazy"/>` : u ? '🔗' : '“'}${y ? '<i>▶</i>' : ''}</div><div class="sx-body">${r.text ? `<p dir="auto">${_esc(r.text)}</p>` : ''}<small dir="auto">${_esc(r.name || '')}</small></div></${tag}>`; }).join('')}</div></section>` : '';
+    return `<${tag} class="sx-review"${u ? ` href="${_esc(u)}" target="_blank" rel="noopener"` : ''}><div class="sx-cover">${img ? `<img src="${_esc(img)}" alt="" loading="lazy"/>` : u ? '🔗' : '“'}${y ? '<i>▶</i>' : ''}</div><div class="sx-body">${r.text ? `<p dir="auto">${_esc(r.text)}</p>` : ''}<small dir="auto">${_esc(r.name || '')}</small></div></${tag}>`; }).join('')}</div>${L.length ? '' : '<div class="card muted" style="text-align:center">Student reviews will appear here soon.</div>'}</section>`;
 };
 const hwCard = h => `<div class="card mb12" dir="auto"><div class="muted f12 mb8">${new Date(h.at).toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long' })}${h.teacher ? ' — ' + _esc(h.teacher) : ''}</div><div style="white-space:pre-wrap;line-height:1.8;overflow-wrap:anywhere">${stuLinkify(h.text)}</div>${(h.images || []).map(x => `<a href="${_esc(x.u)}" target="_blank" rel="noopener"><img src="${_esc(x.u)}" alt="${_esc(x.l || 'صورة الواجب')}" style="display:block;width:100%;height:auto;border-radius:8px;margin-top:12px"/></a>`).join('')}</div>`;
 
@@ -6036,7 +6036,7 @@ const riskPaint = async () => {
     if (!list.length) return;
     page.insertAdjacentHTML('beforeend', `<details class="card mb16" id="risk-card" dir="rtl"><summary class="bold" style="cursor:pointer">⚠️ طلاب محتاجين متابعة (${list.length})</summary>${list.map(({ x, why }) => {
       const phone = String(x.phone || '').replace(/\D/g, '');
-      return `<div class="flex justify-between gap8 mt8"><span>${_esc(x.name)} — <span class="muted">${why}</span></span>${phone ? `<a target="_blank" rel="noopener" href="https://wa.me/${phone}?text=${encodeURIComponent(`Dear ${x.name}, we miss you at MY Institute! Shall we book your next lesson?`)}">واتساب</a>` : ''}</div>`;
+      return `<div class="flex justify-between gap8 mt8"><span>${_esc(x.name)} — <span class="muted">${why}</span></span>${phone ? `<a target="_blank" rel="noopener" href="https://api.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(`Dear ${x.name}, we miss you at MY Institute! Shall we book your next lesson?`)}">واتساب</a>` : ''}</div>`;
     }).join('')}</details>`);
   } catch(_) {}
 };
@@ -6058,7 +6058,7 @@ const inviteText = (name, code) => [
 ].join('\n');
 let giftOpen = false;
 const giftToggle = () => { giftOpen = !giftOpen; const g = document.getElementById('gift'); if (!g) return; g.classList.toggle('open', giftOpen); g.querySelector('.gift-box').setAttribute('aria-expanded', giftOpen); };
-const giftShare = a => { a.href = `https://wa.me/?text=${encodeURIComponent(inviteText(currentUser.displayName, boardCode(currentUser.studentId)))}`; };
+const giftShare = a => { a.href = `https://api.whatsapp.com/send?text=${encodeURIComponent(inviteText(currentUser.displayName, boardCode(currentUser.studentId)))}`; };
 const stuBadgesHTML = D => {
   const got = [10, 25, 50, 100].filter(n => D.lessons >= n).map(n => `🏅 ${n} lessons`);
   if (D.steady) got.unshift('🔥 4 weeks without absence');
@@ -7233,7 +7233,7 @@ const refreshBellCount = async () => {
 // ── Trial WhatsApp Reminder ────────────────────────────────────────────────────
 const buildTrialWhatsApp = (stuName, teacherName, day, time) => {
   const msg = `السلام عليكم 🌙\nتذكير: معك حصة ترايل مجانية اليوم مع ${stuName}\n📅 ${day} | ⏰ ${time}\n\nMY Institute`;
-  return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  return `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
 };
 
 const renderTrialAlert = () => {
@@ -11820,7 +11820,7 @@ const boardSlides=()=>{
   const c=boardCfg(), out=[], code=boardCode(currentUser.studentId);
   String(c.msgs||'').split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).forEach(m=>out.push(`<div class="sb-title">Announcement</div><div dir="auto" style="white-space:pre-wrap">${_esc(m)}</div>`));
   const invite=c.invite||BOARD_INVITE;
-  if(code) out.push(`<div class="sb-title">Invite a friend</div><div dir="auto">${_esc(invite)}</div><div class="sb-code">${code}</div><a class="sb-btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(inviteText(currentUser.displayName,code))}">Share on WhatsApp</a>`);
+  if(code) out.push(`<div class="sb-title">Invite a friend</div><div dir="auto">${_esc(invite)}</div><div class="sb-code">${code}</div><a class="sb-btn" target="_blank" rel="noopener" href="https://api.whatsapp.com/send?text=${encodeURIComponent(inviteText(currentUser.displayName,code))}">Share on WhatsApp</a>`);
   const pool=(DECO_Q.student||[]).concat(DECO_Q.all), day=Math.floor(Date.now()/86400000);
   [['Hadith of the day',pool.filter(q=>!/^سورة/.test(q.s))],['Ayah of the day',pool.filter(q=>/^سورة/.test(q.s))]].forEach(([t,L])=>{
     if(!L.length)return; const q=L[day%L.length];
@@ -13314,7 +13314,7 @@ const chShare = async (c, share) => {
   const cv = await chCanvas(c), blob = await new Promise(r => cv.toBlob(r, 'image/png')), file = new File([blob], 'certificate.png', { type:'image/png' });
   if (share && navigator.canShare?.({ files:[file] })) { try { await navigator.share({ files:[file], text:chPromoText(c) }); } catch(_) {} return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'certificate.png'; a.click();
-  if (share) window.open('https://wa.me/?text=' + encodeURIComponent(chPromoText(c)), '_blank');
+  if (share) window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(chPromoText(c)), '_blank');
 };
 let chMk = null, chList = [], chPick = null, chPast = [];
 const chHost = (page, id) => { let el = document.getElementById(id); if (!el) { el = document.createElement('div'); el.id = id; document.getElementById(page).prepend(el); } return el; };
