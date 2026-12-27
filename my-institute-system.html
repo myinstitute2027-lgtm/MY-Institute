@@ -2157,6 +2157,12 @@ const showTeacherWelcome = async () => {
 
 const doLogout = () => {
   twReset();
+  // Clear the previous user's notifications and messages from memory and screen
+  notifsCache = null; myReadsMap = {}; myCommentsMap = {}; TMP = {};
+  ['mynotifs-list','sent-notifs-list','msg-list','msg-badge','notif-badge','req-inbox'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.innerHTML = '';
+  });
+  const nb = document.getElementById('notif-badge'); if (nb) nb.style.display = 'none';
   examsReset();
   sessionStorage.removeItem(SESSION_KEY);
   let rememberedUser = ''; try { localStorage.removeItem(REMEMBER_KEY); rememberedUser = localStorage.getItem(REMEMBER_USER_KEY) || ''; } catch(e) {}
@@ -2696,7 +2702,7 @@ const showPage = async id => {
     // Populate teacher dropdown
     const sel = document.getElementById('notif-to-teacher');
     if (sel) {
-      sel.innerHTML = '<option value="all">📢 All Teachers</option>' +
+      sel.innerHTML = '<option value="">— Choose teacher —</option><option value="all">📢 All Teachers</option>' +
         [...teachers].sort((a,b)=>a.name.localeCompare(b.name))
           .map(t=>`<option value="${t.id}">${t.name}</option>`).join('');
     }
@@ -10993,6 +10999,8 @@ const sendNotification = async () => {
   const toTeacher = document.getElementById('notif-to-teacher').value;
   const message = document.getElementById('notif-message').value.trim();
   if (!message) return notify('Write a message first', false);
+  if (!toTeacher) return notify('Choose a teacher first', false);
+  if (toTeacher === 'all' && !confirm('Send this reminder to ALL teachers?')) return;
   try {
     await sbFetch('notifications', {
       method: 'POST',
@@ -13404,6 +13412,83 @@ const msView = v => {
   try { localStorage.setItem('ms_view', v); } catch(_) {}
 };
 try { if (localStorage.getItem('ms_view') === 'h') msView('h'); } catch(_) {}
+</script>
+<style id="occ-style">
+#occ-bg{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:800;background:radial-gradient(ellipse at top,var(--occ-c,transparent),transparent 45%)}
+#occ-bg span{position:absolute;opacity:.2;font-size:34px;animation:occ-sway 6s ease-in-out infinite alternate}
+#occ-bg span.hang{top:0;transform-origin:top center;text-align:center;line-height:1}
+#occ-bg span.hang:before{content:'';display:block;width:1px;height:var(--l);margin:auto;background:currentColor}
+@keyframes occ-sway{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+#occ-card{direction:ltr;text-align:left;margin:0 0 16px;padding:14px 18px;border:1px solid var(--border);border-inline-start:4px solid var(--gold);border-radius:4px 14px 14px 4px;background:linear-gradient(100deg,var(--occ-c,transparent),transparent 70%);line-height:1.65}
+#occ-card b{display:block;font-family:Amiri,Georgia,serif;font-size:19px;color:var(--gold)}
+#occ-card p{margin:4px 0 0;max-width:70ch}
+#occ-card small{display:block;margin-top:6px;opacity:.75}
+@media(prefers-reduced-motion:reduce){#occ-bg span{animation:none}}
+@media print{#occ-bg,#occ-card{display:none}}
+</style>
+<script id="occ-js">
+(() => {
+const HIJRI_OFFSET = 0; // set to -1 or 1 if the local moon sighting differs
+const MONTHS = [
+['Muharram','A sacred month. Allah saved Musa (peace be upon him) and his people on the 10th, the day of Ashura.'],
+['Safar','The Prophet ﷺ rejected the belief that Safar brings bad luck. The Khaybar campaign is often dated to Muharram–Safar, 7 AH.'],
+['Rabi al-Awwal','The Prophet ﷺ arrived in Madinah in this month after the Hijrah, and passed away in it in 11 AH.'],
+['Rabi al-Thani','Widely reported as a month of early expeditions that helped secure Madinah.'],
+['Jumada al-Ula','The Battle of Mu’tah took place in this month, 8 AH.'],
+['Jumada al-Akhirah','Abu Bakr (may Allah be pleased with him) passed away in this month, 13 AH.'],
+['Rajab','A sacred month. The Battle of Tabuk took place in Rajab, 9 AH.'],
+['Sha’ban','The Prophet ﷺ fasted much in this month. The change of qiblah is often dated to it, 2 AH.'],
+['Ramadan','The Quran was first revealed in Ramadan. The Battle of Badr (2 AH) and the Conquest of Makkah (8 AH) happened in it.'],
+['Shawwal','The month of Eid al-Fitr and six recommended fasts. The Battle of Uhud took place in it, 3 AH.'],
+['Dhul-Qa’dah','A sacred month. The Treaty of Hudaybiyyah was made in it, 6 AH.'],
+['Dhul-Hijjah','A sacred month of Hajj and Eid al-Adha. The Farewell Sermon was delivered in it, 10 AH.']];
+const PROPHETS = 'Adam,Idris,Nuh,Hud,Salih,Ibrahim,Lut,Ismail,Ishaq,Yaqub,Yusuf,Ayyub,Shuayb,Musa,Harun,Dhul-Kifl,Dawud,Sulayman,Ilyas,Al-Yasa,Yunus,Zakariyya,Yahya,Isa,Muhammad'.split(',');
+const NAMES = 'Ar-Rahman:Most Compassionate,Ar-Rahim:Most Merciful,Al-Malik:The King,Al-Quddus:The Most Holy,As-Salam:The Source of Peace,Al-Mu’min:The Giver of Security,Al-Muhaymin:The Guardian,Al-Aziz:The Almighty,Al-Jabbar:The Compeller,Al-Mutakabbir:The Supreme,Al-Khaliq:The Creator,Al-Bari:The Originator,Al-Musawwir:The Fashioner,Al-Ghaffar:The Ever Forgiving,Al-Qahhar:The Subduer,Al-Wahhab:The Bestower,Ar-Razzaq:The Provider,Al-Fattah:The Opener,Al-Alim:The All-Knowing,Al-Qabid:The Withholder,Al-Basit:The Extender,Al-Khafid:The One who lowers,Ar-Rafi:The Exalter,Al-Mu’izz:The Giver of Honour,Al-Mudhill:The One who humbles,As-Sami:The All-Hearing,Al-Basir:The All-Seeing,Al-Hakam:The Judge,Al-Adl:The Just,Al-Latif:The Subtle and Kind,Al-Khabir:The All-Aware,Al-Halim:The Forbearing,Al-Azim:The Magnificent,Al-Ghafur:The Forgiving,Ash-Shakur:The Appreciative,Al-Ali:The Most High,Al-Kabir:The Most Great,Al-Hafiz:The Preserver,Al-Muqit:The Sustainer,Al-Hasib:The Reckoner,Al-Jalil:The Majestic,Al-Karim:The Generous,Ar-Raqib:The Watchful,Al-Mujib:The Responder,Al-Wasi:The All-Encompassing,Al-Hakim:The All-Wise,Al-Wadud:The Most Loving,Al-Majid:The Glorious,Al-Ba’ith:The Resurrector,Ash-Shahid:The Witness,Al-Haqq:The Truth,Al-Wakil:The Trustee,Al-Qawiyy:The Strong,Al-Matin:The Firm,Al-Waliyy:The Protecting Friend,Al-Hamid:The Praiseworthy,Al-Muhsi:The One who counts all,Al-Mubdi:The Initiator,Al-Mu’id:The Restorer,Al-Muhyi:The Giver of Life,Al-Mumit:The Giver of Death,Al-Hayy:The Ever Living,Al-Qayyum:The Self-Subsisting,Al-Wajid:The Finder,Al-Majid:The Noble,Al-Wahid:The One,As-Samad:The Eternal Refuge,Al-Qadir:The Able,Al-Muqtadir:The All-Powerful,Al-Muqaddim:The One who brings forward,Al-Mu’akhkhir:The One who delays,Al-Awwal:The First,Al-Akhir:The Last,Az-Zahir:The Manifest,Al-Batin:The Hidden,Al-Wali:The Governor,Al-Muta’ali:The Most Exalted,Al-Barr:The Source of Goodness,At-Tawwab:The Accepter of Repentance,Al-Muntaqim:The Avenger,Al-Afuww:The Pardoner,Ar-Ra’uf:The Most Kind,Malik al-Mulk:Owner of all Sovereignty,Dhul-Jalali wal-Ikram:Lord of Majesty and Honour,Al-Muqsit:The Equitable,Al-Jami:The Gatherer,Al-Ghaniyy:The Self-Sufficient,Al-Mughni:The Enricher,Al-Mani:The Preventer,Ad-Darr:The One who may allow harm,An-Nafi:The Giver of Benefit,An-Nur:The Light,Al-Hadi:The Guide,Al-Badi:The Incomparable Originator,Al-Baqi:The Everlasting,Al-Warith:The Inheritor,Ar-Rashid:The Guide to the right path,As-Sabur:The Patient'.split(',');
+const SURAHS = 'The Opening,The Cow,The Family of Imran,Women,The Table Spread,Cattle,The Heights,The Spoils of War,Repentance,Jonah,Hud,Joseph,Thunder,Abraham,The Rocky Tract,The Bee,The Night Journey,The Cave,Mary,Ta-Ha,The Prophets,The Pilgrimage,The Believers,Light,The Criterion,The Poets,The Ants,The Stories,The Spider,The Romans,Luqman,Prostration,The Confederates,Sheba,Originator,Ya-Sin,Those Ranged in Rows,Sad,The Groups,The Forgiver,Explained in Detail,Consultation,Gold Ornaments,Smoke,The Kneeling,The Sand Dunes,Muhammad,Victory,The Private Chambers,Qaf,The Scattering Winds,The Mount,The Star,The Moon,The Most Merciful,The Inevitable Event,Iron,The Pleading Woman,The Gathering,The Woman Examined,The Ranks,Friday,The Hypocrites,Mutual Loss and Gain,Divorce,Prohibition,Sovereignty,The Pen,The Reality,The Ways of Ascent,Noah,The Jinn,The Enwrapped One,The Cloaked One,The Resurrection,Man,Those Sent Forth,The Great News,Those Who Pull Out,He Frowned,The Folding Up,The Cleaving,Those Who Give Short Measure,The Splitting Open,The Constellations,The Night Comer,The Most High,The Overwhelming,The Dawn,The City,The Sun,The Night,The Morning Brightness,The Relief,The Fig,The Clot,The Night of Decree,The Clear Proof,The Earthquake,The Chargers,The Striking Calamity,Competition for Increase,Time,The Slanderer,The Elephant,Quraysh,Small Kindnesses,Abundance,The Disbelievers,Divine Support,The Palm Fibre,Sincerity,Daybreak,Mankind'.split(',');
+const FACTS = `The Quran has 114 surahs.|The Quran is divided into 30 parts, each called a juz.|Al-Baqarah is the longest surah.|Al-Kawthar is the shortest surah, with three verses.|Ayat al-Kursi is verse 255 of Al-Baqarah.|The first revealed word was “Iqra”, meaning read.|The first revelation came in the Cave of Hira.|The Quran was revealed over about 23 years.|Surah At-Tawbah does not begin with the Basmalah.|The Basmalah appears twice in Surah An-Naml.|Surah Al-Ikhlas equals a third of the Quran in virtue.|Al-Fatihah is recited in every unit of prayer.|Zayd ibn Harithah is the only Companion named in the Quran.|Maryam is the only woman mentioned by name in the Quran.|Musa is the prophet mentioned most often in the Quran.|Surah Yusuf tells one story from beginning to end.|Laylat al-Qadr is better than a thousand months.|Zayd ibn Thabit led the compiling of the Quran.|The copies of the Quran were standardised under Uthman.|Islam is built on five pillars.|There are six articles of faith.|The five daily prayers were prescribed on the night of the Ascension.|Fajr has two obligatory units.|Maghrib has three obligatory units.|Dhuhr, Asr and Isha each have four obligatory units.|The Friday prayer has two units.|Fasting Ramadan was prescribed in 2 AH.|Zakah on savings is usually 2.5% after a lunar year.|Hajj is required once in a lifetime for those able.|The Day of Arafah is the heart of Hajj.|Tawaf is seven circuits around the Kaaba.|Sa’i is seven laps between Safa and Marwah.|Zamzam water is linked to Hajar and her son Ismail.|Ibrahim and Ismail raised the foundations of the Kaaba.|The first qiblah was towards Jerusalem.|Al-Aqsa is one of three mosques specially travelled to.|Quba was the first mosque built after the Hijrah.|The Prophet ﷺ was born in Makkah.|He was born in the Year of the Elephant.|His mother was Aminah and his father Abdullah.|Halimah As-Sa’diyyah nursed him as a child.|He was known as Al-Amin, the trustworthy.|He received the first revelation at about forty.|Khadijah was the first to believe in him.|Ali was among the first children to accept Islam.|Abu Bakr was his companion in the cave during the Hijrah.|The Islamic calendar begins with the year of the Hijrah.|Umar established the Hijri calendar.|A lunar year is about 354 days.|There are four sacred months.|Madinah was formerly called Yathrib.|Bilal was the first caller to prayer in Islam.|Abu Hurayrah narrated a great number of hadiths.|Aishah was one of the great scholars of the Companions.|Salman Al-Farisi suggested digging the trench.|Khalid ibn al-Walid was called the Sword of Allah.|Hamzah was called the Lion of Allah.|Jibril is the angel who brought revelation.|Sahih al-Bukhari and Sahih Muslim are the most trusted hadith books.|Imam An-Nawawi compiled a famous collection of forty hadiths.|A smile to your brother is charity.|A good word is charity.|Removing harm from the road is charity.|Actions are judged by intentions.|The best of you learn the Quran and teach it.|The most loved deeds are those done regularly, even if small.|Purity is half of faith.|Seeking knowledge is a path to Paradise.|The strong person controls himself when angry.|Love for your brother what you love for yourself.|Say what is good or stay silent.|The siwak cleans the mouth and pleases the Lord.|Begin eating with the name of Allah and use your right hand.|Spreading the greeting of peace builds love.|Whoever guides to good has a reward like the one who does it.|Mothers are mentioned three times before fathers in a well-known hadith.|Visiting the sick is a right of one Muslim over another.|Keeping family ties brings blessing to provision and life.|Friday is the best day the sun rises on.|Reading Surah Al-Kahf on Friday is recommended.|Fasting on Arafah expiates sins of two years, for non-pilgrims.|Fasting Ashura expiates the sins of the previous year.|Mondays and Thursdays are recommended fasting days.|The white days are the 13th, 14th and 15th of each lunar month.|Suhur carries blessing.|It is Sunnah to break the fast with dates or water.|Zakat al-Fitr is given before the Eid prayer.|It is Sunnah to eat dates before the Eid al-Fitr prayer.|The sacrifice of Eid al-Adha recalls the story of Ibrahim.|The days of Tashriq are the 11th, 12th and 13th of Dhul-Hijjah.|Tayammum is dry purification when water cannot be used.|Sajdah is when a servant is closest to Allah.|Paradise has a gate called Ar-Rayyan for those who fast.|Two light phrases heavy on the scale: SubhanAllahi wa bihamdihi, SubhanAllahil-Azim.|Saying SubhanAllah 33 times after prayer is a Sunnah.|Du’a between the adhan and iqamah is not rejected.|Kindness in anything makes it beautiful.|Modesty is a branch of faith.|The believer’s affair is all good: gratitude in ease, patience in hardship.|Charity does not decrease wealth.|Allah is gentle and loves gentleness.|The Quran calls itself a guidance for those mindful of Allah.|Surah Al-Mulk has thirty verses.|Surah Al-Fatihah has seven verses.|Surah An-Nas is the last surah in the order of the Quran.|An-Nahl, a surah of the Quran, is named after the bee.|An-Naml mentions an ant warning her colony about Sulayman’s army.|Surah Al-Fil recalls the army of the elephant.|The story of the People of the Cave is in Surah Al-Kahf.|Nuh called his people for 950 years.|Musa’s staff became a serpent by Allah’s permission.|Yunus called upon Allah from inside the whale.|Isa spoke as an infant by Allah’s permission.|Dawud was given the Zabur.|Musa was given the Tawrah and Isa the Injil.|Sulayman was taught the speech of birds.|Ibrahim is known as Khalilullah, the close friend of Allah.|The Night Journey went from Al-Masjid Al-Haram to Al-Masjid Al-Aqsa.|The Prophet ﷺ mended his clothes and helped at home.|The Prophet’s Mosque is in Madinah.|The Ansar welcomed and supported the Muhajirun.|Uthman was known for his modesty and generosity.|Fatimah was the daughter of the Prophet ﷺ.|Anas ibn Malik served the Prophet ﷺ for about ten years.|Wudu washes away minor sins.|It is Sunnah to say Alhamdulillah after sneezing.|Praying in congregation is rewarded many times over praying alone.|Feeding others is among the best deeds in Islam.|Kindness to animals is rewarded.|Trustworthiness is a mark of a believer.|Patience is at the first strike of a calamity.`.split('|');
+// Order mixes the three kinds so consecutive days differ
+const lists = [FACTS, NAMES.map(n => `One of the beautiful names of Allah is ${n.split(':')[0]}: ${n.split(':')[1]}.`), SURAHS.map((s,i) => `Surah number ${i+1} of the Quran has a name meaning “${s}”.`), PROPHETS.map(p => `${p} (peace be upon him) is one of the 25 prophets named in the Quran.`)];
+const ALL = lists.flatMap((l,k) => l.map((t,i) => [(i + .5) / l.length + k * 1e-6, t])).sort((a,b) => a[0]-b[0]).map(x => x[1]);
+
+const hijri = date => {
+  const p = new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura', { timeZone:'Africa/Cairo', day:'numeric', month:'numeric', year:'numeric' }).formatToParts(new Date(date.getTime() + HIJRI_OFFSET * 864e5));
+  const g = t => parseInt(p.find(x => x.type === t).value, 10);
+  return { d:g('day'), m:g('month'), y:g('year') };
+};
+const theme = ({ d, m }) =>
+  m === 9 ? ['Ramadan Mubarak', ['🏮','🌙','⭐'], '#c9962b33', 1] :
+  m === 10 && d <= 3 ? ['Eid al-Fitr Mubarak', ['🎈','🎉','🍪','🌙'], '#d94f9a2e'] :
+  m === 12 && d >= 10 && d <= 13 ? ['Eid al-Adha Mubarak', ['🐑','🎈','🐑','🎉'], '#2e9e5b33'] :
+  m === 12 && d <= 9 ? ['The blessed days of Hajj', ['🕋','⛰️','✨'], '#7a5cff26'] :
+  m === 1 && d <= 3 ? ['Blessed new Hijri year', ['🌙','✨','⭐'], '#2b7fc933', 1] :
+  m === 1 && d === 10 ? ['Day of Ashura', ['🌊','✨'], '#2b7fc933'] :
+  d <= 3 ? [`Welcome, ${MONTHS[m-1][0]}`, ['🌙','⭐'], '#2b7fc926', 1] : null;
+
+let last = '';
+const paint = () => {
+  const now = new Date(), h = hijri(now);
+  const dayNo = Math.floor(Date.parse(now.toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' })) / 864e5);
+  if (last === dayNo + ':' + h.d) return;
+  const app = document.getElementById('app-shell'), page = app && app.querySelector('.page');
+  if (!page) return;
+  last = dayNo + ':' + h.d;
+  let card = document.getElementById('occ-card'), bg = document.getElementById('occ-bg');
+  if (!card) { card = document.createElement('div'); card.id = 'occ-card'; page.parentNode.insertBefore(card, page.parentNode.querySelector('.page')); }
+  if (!bg) { bg = document.createElement('div'); bg.id = 'occ-bg'; bg.setAttribute('aria-hidden','true'); app.appendChild(bg); }
+  const t = theme(h), color = t ? t[2] : 'transparent';
+  card.style.setProperty('--occ-c', color); bg.style.setProperty('--occ-c', color);
+  card.innerHTML = `<b>${t ? t[0] : 'Today’s light'}</b><p>${ALL[dayNo % ALL.length]}</p><small>${h.d} ${MONTHS[h.m-1][0]} ${h.y} AH. ${MONTHS[h.m-1][1]}</small>`;
+  bg.innerHTML = !t ? '' : Array.from({ length:12 }, (_, i) => {
+    const icon = t[1][i % t[1].length], side = i % 2 ? 'right' : 'left';
+    return t[3] && i < 6
+      ? `<span class="hang" style="${side}:${2 + i * 6}%;--l:${30 + (i * 37) % 80}px;animation-delay:-${i}s">${icon}</span>`
+      : `<span style="${side}:${1 + (i * 7) % 12}%;top:${22 + (i * 29) % 70}%;animation-delay:-${i}s">${icon}</span>`;
+  }).join('');
+};
+paint();
+setInterval(paint, 60000);
+window.__occ = { ALL, hijri, theme };
+})();
 </script>
 </body>
 </html>
