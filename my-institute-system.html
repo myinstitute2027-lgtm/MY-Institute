@@ -3650,7 +3650,7 @@ const applyPromo = () => {
   const referrer=students.find(s=>s.code===code);
   if(!referrer) return notify('Code not found!',false);
   students=students.map(s=> s.id===referrer.id?{...s,hoursBought:(s.hoursBought||0)+1}:s);
-  persist(); notify(referrer.name+' earned +1 hour 🎉'); closeModal(); renderAll();
+  persist(); champPromoCheck(code, newName); notify(referrer.name+' earned +1 hour 🎉'); closeModal(); renderAll();
   logAction('Applied promo code', `${code} → ${referrer.name} (+1h), referred by ${newName}`);
 };
 
@@ -6060,8 +6060,16 @@ const starSave = async (attId, sid, name) => {
   const stars = +document.getElementById('attendance-stars').value || 0;
   const key = `star:${todayDateKey().slice(0,7)}:${attId}`;
   try {
-    if (stars) await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key, value: JSON.stringify({ sid, name, stars }) }]) });
+    if (stars) await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key, value: JSON.stringify({ sid, name: attSibOn() ? document.getElementById('attendance-sib-n1').value.trim() || name : name, stars }) }]) });
     else await sbFetch(`settings?key=eq.${encodeURIComponent(key)}`, { method:'DELETE' });
+    if (attSibOn()) {
+      const blocks = [document.getElementById('attendance-sib-block'), ...sibRows()];
+      for (let i = 0; i < blocks.length; i++) {
+        const n = +(blocks[i].querySelector('.sib-star')?.value || 0); if (!n) continue;
+        const nm = (i ? blocks[i].querySelector('input')?.value : document.getElementById('attendance-sib-n2').value)?.trim() || `${name} (${i + 2})`;
+        await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key:`${key}~${i + 2}`, value: JSON.stringify({ sid:`${sid}~${i + 2}`, name:nm, stars:n }) }]) });
+      }
+    }
   } catch(_) { notify('⚠️ الحصة اتسجلت لكن النجوم ما اتحفظتش'); }
 };
 // الفائز: أكبر مجموع نجوم، وعند التساوي أعلى متوسط، ولو لسه متساويين يظهروا كلهم
@@ -6073,13 +6081,13 @@ const starWinners = async month => {
     if (r.length < 1000) break;
   }
   // نتجاهل نجوم أي حصة اتمسحت أو اتسجلت غياب
-  const ids = rows.map(r => r.key.slice(13)), valid = new Set();
+  const ids = [...new Set(rows.map(r => r.key.slice(13).split('~')[0]))], valid = new Set();
   for (let i = 0; i < ids.length; i += 50) {
     const r = await sbFetch(`attendance_log?id=in.(${ids.slice(i, i+50).map(x => encodeURIComponent('"' + x + '"')).join(',')})&select=id,note`) || [];
     r.forEach(a => { if (!String(a.note || '').startsWith('❌ ABSENT')) valid.add(String(a.id)); });
   }
   const T = {};
-  rows.forEach(r => { if (!valid.has(r.key.slice(13))) return; try {
+  rows.forEach(r => { if (!valid.has(r.key.slice(13).split('~')[0])) return; try {
     const v = JSON.parse(r.value), t = T[v.sid] || (T[v.sid] = { name: v.name, sum: 0, n: 0 });
     t.sum += +v.stars || 0; t.n++;
   } catch(_) {} });
@@ -6088,6 +6096,7 @@ const starWinners = async month => {
 };
 // يظهر يوم 1 و 2 من كل شهر (بتوقيت القاهرة) لفائز الشهر اللي فات
 const starBanner = async (id, preview) => {
+  return; // الطالب المثالي بقى باختيار الأدمن
   if (!STAR_PAGES.includes(id)) return;
   const page = document.getElementById('page-' + id);
   page.querySelector('.star-banner')?.remove();
@@ -6473,6 +6482,8 @@ const submitAttendance = async () => {
       });
       attendanceCache = null;
       await starSave(attId, sid, stu.name);
+      if (hwDay !== todayDateKey()) { hwDay = todayDateKey(); HW_DONE = {}; }
+      HW_DONE[sid] = 'hw'; renderMySchedule();
     } catch(e) {
       const isDup = /409|23505|duplicate/i.test(e.message || '');
       errEl.textContent = isDup ? dupMsg : '⚠️ Could not save the attendance log. Hours were NOT deducted. Please try again.';
@@ -6754,7 +6765,7 @@ const loadAttendance = async (forceRefresh=false) => {
         remTxt?`\n⏳ Remaining hours: ${remTxt}`:'', remaining!==null&&remaining<=0?'🔔 Please renew your hours to continue sessions.':'',
         '', '💛 Best regards,', `${INSTITUTE_NAME} 🌟`, site].join('\n');
     }
-    sd.next = miNextText(stu);
+    sd.next = miNextText(stu, dayKeyOf(r.logged_at));
     if (sd.next) msg = msg.replace('💛 Best regards,', () => `📅 Next lesson: ${sd.next}\n\n💛 Best regards,`);
     msg = msg.replace(/\n{3,}/g,'\n\n').trim(); sd.msg = msg;
     (window.__dlData = window.__dlData||{})[r.id] = sd;
@@ -7561,12 +7572,14 @@ const buildDaysSelector = (existingDays=[]) => {
     const dur = ex?.dur || defaultDur;
     const endPreview = (checked && startVal) ? fmt12(minsToTime(timeToMins(startVal)+dur)) : '—';
     const durOpts = [30,45,60,90,120,150,180].map(v=>`<option value="${v}"${v===dur?' selected':''}>${durLabel(v)}</option>`).join('');
+    const subjOpts = ['', 'Quran', 'Arabic', 'Islamic Studies', 'Tajweed'].map(v => `<option value="${v}"${v === (ex?.subj || '') ? ' selected' : ''}>${v || 'المادة…'}</option>`).join('');
     return `<div class="day-row" id="dayrow-${day}" style="background:var(--bg);border:1px solid ${checked?'var(--gold)':'var(--border)'};border-radius:8px;padding:8px 12px;transition:border .2s">
       <div class="flex items-center gap8 flex-wrap">
         <input type="checkbox" id="daycheck-${day}" ${checked?'checked':''} onchange="toggleDayRow('${day}')"
           style="width:16px;height:16px;accent-color:var(--gold);flex-shrink:0;cursor:pointer"/>
         <label for="daycheck-${day}" style="font-weight:600;font-size:13px;cursor:pointer;min-width:80px">${day}</label>
         <div class="flex gap8 items-center day-time-fields" style="display:${checked?'flex':'none'}!important;flex-wrap:wrap">
+          <select id="daysubj-${day}" style="width:120px;padding:5px 8px;font-size:12px">${subjOpts}</select>
           <input type="time" id="daystart-${day}" value="${startVal}" oninput="updateDayEndPreview('${day}')"
             style="width:110px;padding:5px 8px;font-size:12px"/>
           <select id="daydur-${day}" onchange="updateDayEndPreview('${day}')" style="width:100px;padding:5px 8px;font-size:12px">${durOpts}</select>
@@ -7621,7 +7634,7 @@ const checkModalConflicts = () => {
     if (cb && cb.checked) {
       const start = document.getElementById('daystart-'+day)?.value;
       const dur = parseInt(document.getElementById('daydur-'+day)?.value)||60;
-      if (start) days.push({day, start, dur});
+      if (start) days.push({day, start, dur, subj: document.getElementById('daysubj-'+day)?.value || ''});
     }
   });
   const conflicts = getConflicts(sid, days);
@@ -7648,7 +7661,7 @@ const saveStudentSchedule = async () => {
       const start = document.getElementById('daystart-'+day).value;
       const dur = parseInt(document.getElementById('daydur-'+day)?.value)||60;
       if (!start) return notify(`Set start time for ${day}`, false);
-      days.push({day, start, dur});
+      days.push({day, start, dur, subj: document.getElementById('daysubj-'+day)?.value || ''});
     }
   }
   if (!days.length) return notify('Select at least one day', false);
@@ -7761,13 +7774,28 @@ const weekDays = pkg => xtraWeek(pkg.studentId).concat((pkg.days || []).map(d =>
 const sessRender = () => isTeacherRole() ? renderMySchedule() : renderSchedule();
 const reactOn = (sid, start) => { const r = TMP[sid + '|react']; return !!r && r.until > Date.now() && (!start || r.start === start); };
 // أدوات الحصة: قفل بعد الانتهاء + إعادة تفعيل + إرسال الواجب
+let HW_DONE = {}, hwAt = 0, hwDay = '';
+const hwLoad = async () => {
+  if (!currentUser || !isTeacherRole() || (hwDay === todayDateKey() && Date.now() - hwAt < 15000)) return;
+  if (hwDay !== todayDateKey()) { hwDay = todayDateKey(); HW_DONE = {}; }
+  hwAt = Date.now();
+  try {
+    const rows = await sbFetch(`attendance_log?select=student_id,note,logged_at&logged_at=gte.${new Date(Date.now() - 36 * 3600e3).toISOString()}&limit=1000`) || [];
+    const next = {};
+    rows.filter(r => dayKeyOf(r.logged_at) === hwDay).forEach(r => { if (!String(r.note || '').startsWith('❌ ABSENT')) next[r.student_id] = 'hw'; else next[r.student_id] = next[r.student_id] || 'abs'; });
+    if (JSON.stringify(next) !== JSON.stringify(HW_DONE)) { HW_DONE = next; renderMySchedule(); }
+  } catch(_) {}
+};
+setInterval(() => { if (document.getElementById('myschedule-list')?.offsetParent) hwLoad(); }, 20000);
 const lessonTools = (sid, d, withHw) => {
   if ((d.o && d.o.cancel) || d.day !== DAYS[[1,2,3,4,5,6,0][new Date().getDay()]]) return '';
   const n = new Date(), ended = n.getHours() * 60 + n.getMinutes() > timeToMins(d.start) + (d.dur || 60);
   const btn = (cls, fn, label) => `<button class="${cls}" style="padding:4px 10px;font-size:11px" onclick="event.stopPropagation();${fn}">${label}</button>`;
   const lock = !ended ? '' : reactOn(sid, d.start) ? '<span class="badge badge-green">🔓 مفعّلة</span>'
     : '<span class="badge badge-amber">🔒 انتهت</span>' + btn('btn-ghost', `reactivateLesson('${sid}','${d.start}',${d.dur || 60})`, '🔓 إعادة تفعيل');
-  const hw = withHw ? btn('btn-green', `dueRec('${sid}','${todayDateKey()}',false)`, '📝 إرسال الواجب') : '';
+  if (withHw) hwLoad();
+  const sent = hwDay === todayDateKey() && HW_DONE[sid];
+  const hw = !withHw ? '' : sent === 'hw' ? '<span class="badge badge-green">✅ تم إرسال الواجب</span>' : sent === 'abs' ? '<span class="badge badge-red">❌ اتسجل غياب</span>' : btn('btn-green', `dueRec('${sid}','${todayDateKey()}',false)`, '📝 إرسال الواجب');
   return `<span style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center">${lock}${hw}</span>`;
 };
 const reactivateLesson = async (sid, start, dur) => {
@@ -12863,10 +12891,10 @@ const miWhen = (dk, start, zone) => { const t = stuCairoInstant(dk, start); retu
 const miDayName = dk => STU_DAYS[new Date(dk + 'T00:00:00Z').getUTCDay()];
 
 // أقرب حصة قادمة: الجدول الأسبوعي + الإلغاءات والتغييرات المؤقتة
-const miNext = sid => {
+const miNext = (sid, subj) => {
   const [y, m, d] = todayDateKey().split('-').map(Number), now = Date.now(), found = [];
   schedules.filter(p => p.studentId === sid).forEach(p => (p.days || []).forEach(x => {
-    if (!x.start) return;
+    if (!x.start || (subj && x.subj !== subj)) return;
     for (let i = -7; i < 36; i++) {
       const dk = new Date(Date.UTC(y, m - 1, d + i)).toISOString().slice(0, 10);
       if (miDayName(dk) !== x.day) continue;
@@ -12878,9 +12906,11 @@ const miNext = sid => {
     }
   }));
   Object.values(XTRA).filter(x => x.sid === sid).forEach(x => { const at = stuCairoInstant(x.date, x.start); if (at > now) found.push({ at, date:x.date, start:x.start }); });
-  return found.sort((a, b) => a.at - b.at)[0] || null;
+  if (subj) found.splice(0, found.length, ...found.filter(f => !Object.values(XTRA).some(x => x.sid === sid && x.date === f.date && x.start === f.start)));
+  return found.sort((a, b) => a.at - b.at)[0] || (subj ? miNext(sid) : null);
 };
-const miNextText = stu => { const n = stu && miNext(stu.id); return n ? miWhen(n.date, n.start, miZone(stu)) : ''; };
+const miSubjOn = (sid, dk) => { const o = Object.entries(TMP).find(([k, v]) => k.startsWith(sid + '|') && v.date === dk), day = miDayName(o ? o[0].split('|')[1] : dk); return schedules.find(p => p.studentId === sid)?.days.find(d => d.day === day)?.subj || ''; };
+const miNextText = (stu, dk) => { const n = stu && miNext(stu.id, dk ? miSubjOn(stu.id, dk) : ''); return n ? miWhen(n.date, n.start, miZone(stu)) : ''; };
 const miNextLine = stu => { const t = miNextText(stu); return t ? `📅 Next lesson: ${t}` : ''; };
 
 // صفوف الجدول بتوقيت الطالب (اليوم ممكن يختلف عن يوم القاهرة)
@@ -13175,6 +13205,127 @@ document.getElementById('nav-history').addEventListener('click', () => miHistLoa
   };
   new MutationObserver(scan).observe(document.body, { childList:true, subtree:true });
   scan();
+})();
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Cormorant+Garamond:wght@500;700&display=swap" rel="stylesheet">
+<script id="mi-champion">
+// ══ الطالب المثالي: ترشيح المعلم ← اختيار الأدمن ← شهادة ══  settings: nom:YYYY-MM:<tid>  champ:YYYY-MM
+const chMonths = () => { const [y, m] = todayDateKey().split('-').map(Number); return [0, -1].map(i => new Date(Date.UTC(y, m - 1 + i, 15)).toISOString().slice(0, 7)); };
+const chName = (mk, add = 0) => { const [y, m] = mk.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + add, 15)).toLocaleDateString('en-GB', { month:'long', year:'numeric' }); };
+const chGet = async like => (await sbFetch(`settings?key=like.${encodeURIComponent(like)}*&select=key,value`) || []).map(r => ({ key:r.key, ...JSON.parse(r.value) }));
+const chPut = (key, v) => sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key, value:JSON.stringify(v) }]) });
+const CH_DUA = 'May Allah bless you, increase you in beneficial knowledge, and make the Qur’an the light of your heart.';
+const chPromoText = c => `I was chosen as Student of the Month at MY Institute! 🌟\nJoin with my code ${c.code} during ${chName(c.month, 1)} and get 50% extra on your package.\n${rcBrand().website}`;
+async function champPromoCheck(code, newName) {
+  try {
+    const [c] = await chGet('champ:' + chMonths()[1]);
+    if (c && c.code === code) { alert(`🌟 ده كود الطالب المثالي: ضيف 50% زيادة على باقة ${newName}`); logAction('Champion code used', `${code}: +50% for ${newName}`); }
+  } catch(_) {}
+}
+const chCanvas = async c => {
+  const W = 1600, H = 1130, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), gold = '#e2bd63', ivory = '#f8f1df';
+  try { await Promise.all(['120px "Great Vibes"', '500 40px "Cormorant Garamond"', '700 40px "Cormorant Garamond"'].map(f => document.fonts.load(f))); } catch(_) {}
+  const bg = g.createRadialGradient(W/2, H/2, 100, W/2, H/2, 950); bg.addColorStop(0, '#14505a'); bg.addColorStop(1, '#08222c'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const star = (x, y, r) => { g.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, q = i % 2 ? r * .76 : r; g.lineTo(x + q * Math.cos(a), y + q * Math.sin(a)); } g.closePath(); g.stroke(); };
+  g.strokeStyle = gold; g.lineWidth = 1.5; g.globalAlpha = .55;
+  for (let x = 45; x < W; x += 75.5) { star(x, 45, 28); star(x, H - 45, 28); }
+  for (let y = 120; y < H - 100; y += 74) { star(45, y, 28); star(W - 45, y, 28); }
+  g.globalAlpha = 1; g.lineWidth = 4; g.strokeRect(90, 90, W - 180, H - 180); g.lineWidth = 1; g.strokeRect(104, 104, W - 208, H - 208);
+  g.textAlign = 'center'; g.direction = 'ltr';
+  const txt = (t, y, font, color = ivory, x = W/2, max = 1300) => { g.font = font; g.fillStyle = color; g.fillText(t, x, y, max); };
+  const serif = (n, w = 500) => `${w} ${n}px "Cormorant Garamond", Georgia, serif`;
+  const src = (getComputedStyle(document.documentElement).getPropertyValue('--logo-mark').match(/data:[^)"']+/) || [])[0];
+  g.fillStyle = ivory; g.beginPath(); g.arc(W/2, 185, 68, 0, 7); g.fill(); g.lineWidth = 3; g.stroke();
+  if (src) { const im = new Image(); im.src = src; try { await im.decode(); g.drawImage(im, W/2 - 50, 139, 100, 92); } catch(_) {} }
+  txt('MY Institute', 298, serif(36, 700), gold);
+  txt('Student of the Month', 376, serif(70, 700));
+  txt(`${chName(c.month)}  ·  proudly presented to`, 425, serif(30), gold);
+  txt(c.name, 560, '130px "Great Vibes", cursive', gold, W/2, 1200);
+  g.beginPath(); g.moveTo(430, 600); g.lineTo(1170, 600); g.lineWidth = 2; g.stroke(); g.fillStyle = gold; star(W/2, 600, 20);
+  txt('Your dedication shines. Keep going: every verse and every lesson lifts you higher.', 660, serif(34));
+  txt(CH_DUA, 712, serif(32), gold);
+  txt('In appreciation, one extra hour has been added to your balance.', 778, serif(34, 700));
+  if (c.code) {
+    g.lineWidth = 2; g.strokeRect(380, 815, 840, 135);
+    txt(`Your gift to share: code  ${c.code}`, 868, serif(40, 700), gold, W/2, 800);
+    txt(`Anyone who joins with it in ${chName(c.month, 1)} gets 50% extra on their package.`, 918, serif(29), ivory, W/2, 800);
+  }
+  txt(c.tname || '—', 988, serif(34, 700), ivory, 360, 420); txt('Your teacher', 1022, serif(24), gold, 360);
+  txt(rcBrand().website, 1000, serif(34, 700), ivory, 1240, 420);
+  return cv;
+};
+const chShare = async (c, share) => {
+  const cv = await chCanvas(c), blob = await new Promise(r => cv.toBlob(r, 'image/png')), file = new File([blob], 'certificate.png', { type:'image/png' });
+  if (share && navigator.canShare?.({ files:[file] })) { try { await navigator.share({ files:[file], text:chPromoText(c) }); } catch(_) {} return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'certificate.png'; a.click();
+  if (share) window.open('https://wa.me/?text=' + encodeURIComponent(chPromoText(c)), '_blank');
+};
+let chMk = null, chList = [], chPick = null;
+const chHost = (page, id) => { let el = document.getElementById(id); if (!el) { el = document.createElement('div'); el.id = id; document.getElementById(page).prepend(el); } return el; };
+const chMonthSelect = () => `<select onchange="chMk=this.value;chPaint()" style="width:auto">${chMonths().map(m => `<option value="${m}"${m === chMk ? ' selected' : ''}>${chName(m)}</option>`).join('')}</select>`;
+const chPaint = async () => {
+  if (!currentUser) return;
+  chMk = chMk || chMonths()[0];
+  try {
+    if (isStudentRole()) {
+      const all = await chGet('champ:'), c = all.filter(x => x.sid.split('~')[0] === String(currentUser.studentId) && chMonths().includes(x.month)).sort((a, b) => b.month.localeCompare(a.month))[0];
+      const el = chHost('page-stuhome', 'ch-stu'); chPick = c;
+      el.innerHTML = c ? `<div class="card mb16" dir="ltr" style="border:2px solid var(--gold);text-align:center"><div class="bold f16 gold">🏆 ${_esc(c.name)}, you are our Student of the Month!</div><div class="f13 muted mb8">One extra hour has been added to your balance.</div><div class="flex gap8 justify-center flex-wrap"><button class="btn-gold" onclick="chShare(chPick)">📜 My certificate</button><button class="btn-green" onclick="chShare(chPick, true)">🎁 Share my code</button></div></div>` : '';
+    } else if (isAdmin()) {
+      const [noms, [champ]] = await Promise.all([chGet(`nom:${chMk}:`), chGet('champ:' + chMk)]);
+      chList = noms; chPick = champ;
+      chHost('page-reports', 'ch-adm').innerHTML = `<div class="card mb16" dir="rtl"><div class="flex justify-between flex-wrap gap8 mb8"><b class="gold">🏆 الطالب المثالي</b>${chMonthSelect()}</div>
+        ${champ ? `<div class="mb12">✅ المختار: <b>${_esc(champ.name)}</b> (${_esc(champ.tname)})<div class="flex gap8 flex-wrap mt8"><button class="btn-gold" onclick="chShare(chPick)">📜 تحميل الشهادة</button><button class="btn-green" onclick="chShare(chPick, true)">📤 إرسال الشهادة والكود</button></div></div>` : ''}
+        ${noms.length ? noms.map((n, i) => `<div class="flex justify-between gap8 mt8"><span>${_esc(n.name)} <span class="muted f12">· ${_esc(n.tname)}</span></span>${champ ? '' : `<button class="btn-green" onclick="chChoose(${i})">اختيار</button>`}</div>`).join('') : '<div class="muted f13">لسه مفيش ترشيحات من المعلمين للشهر ده.</div>'}</div>`;
+    } else if (isTeacherRole()) {
+      const tid = currentUser.teacherId, mine = students.filter(x => x.teacherId === tid && isActiveStudent(x));
+      const sibs = await sbFetch('settings?key=like.sib:*&select=key,value') || [];
+      const opts = mine.flatMap(x => {
+        let v = null; try { v = JSON.parse(sibs.find(y => y.key === 'sib:' + x.id)?.value); } catch(_) {}
+        const names = v ? [v.n1, v.n2, ...(v.more || [])].map(n => typeof n === 'string' ? n : n?.n).filter(Boolean) : [];
+        return names.length > 1 ? names.map((n, i) => ({ id: i ? `${x.id}~${i + 1}` : String(x.id), name:n })) : [{ id:String(x.id), name:x.name }];
+      });
+      const [cur] = await chGet(`nom:${chMk}:${tid}`);
+      chList = opts;
+      chHost('page-myreports', 'ch-tch').innerHTML = `<div class="card mb16" dir="rtl"><div class="flex justify-between flex-wrap gap8 mb8"><b class="gold">🏆 رشّح طالبك المثالي</b>${chMonthSelect()}</div>
+        <select id="ch-sel"><option value="">اختار طالب</option>${opts.map(o => `<option value="${o.id}"${cur?.sid === o.id ? ' selected' : ''}>${_esc(o.name)}</option>`).join('')}</select>
+        <button class="btn-gold mt8" onclick="chNominate()">حفظ الترشيح</button></div>`;
+    }
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+const chNominate = async () => {
+  const id = document.getElementById('ch-sel').value, o = chList.find(x => x.id === id), tid = currentUser.teacherId;
+  if (!o) return notify('اختار طالب', false);
+  try { await chPut(`nom:${chMk}:${tid}`, { sid:o.id, name:o.name, tid, tname:teachers.find(t => t.id === tid)?.name || currentUser.displayName }); notify('✅ وصل ترشيحك للإدارة'); }
+  catch(e) { notify('⚠️ ' + e.message, false); }
+};
+const chChoose = async i => {
+  const n = chList[i], sid = n.sid.split('~')[0], stu = students.find(x => String(x.id) === sid);
+  if (!stu) return notify('الطالب مش موجود', false);
+  if (!confirm(`اختيار ${n.name} طالب ${chName(chMk)}؟ هتتضاف له ساعة، ومش هينفع تغير الاختيار من هنا.`)) return;
+  try {
+    if ((await chGet('champ:' + chMk)).length) return chPaint();
+    let code = (stu.code || '').toUpperCase();
+    if (!code) code = 'MY-' + (stu.name.replace(/[^A-Za-z]/g, '').slice(0, 4) || 'STAR').toUpperCase() + Math.floor(100 + Math.random() * 900);
+    await chPut('champ:' + chMk, { sid:n.sid, name:n.name, tname:n.tname, month:chMk, code });
+    students = students.map(x => x.id === stu.id ? { ...x, code, hoursBought:(x.hoursBought || 0) + 1 } : x);
+    persist(); renderAll();
+    logAction('Student of the Month', `${n.name} (${chMk}) +1h`);
+    notify('✅ تم الاختيار وإضافة الساعة'); chPaint();
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+['page-stuhome', 'page-reports', 'page-myreports'].forEach(id => {
+  const el = document.getElementById(id); let was = false;
+  if (el) new MutationObserver(() => { const on = el.classList.contains('active'); if (on && !was) chPaint(); was = on; }).observe(el, { attributes:true, attributeFilter:['class'] });
+});
+// نجوم لكل أخ على حدة
+(() => {
+  const add = el => { if (el && !el.querySelector('.sib-star')) el.insertAdjacentHTML('beforeend', `<label class="label">⭐ نجوم الطالب ده</label><select class="sib-star"><option value="0">—</option>${[1,2,3,4,5].map(n => `<option value="${n}">${'★'.repeat(n)}</option>`).join('')}</select>`); };
+  const scan = () => { add(document.getElementById('attendance-sib-block')); sibRows().forEach(add); };
+  const more = document.getElementById('attendance-sib-more'); if (more) new MutationObserver(scan).observe(more, { childList:true });
+  scan();
+  const reset = window.pgReset; window.pgReset = () => { reset?.(); document.querySelectorAll('.sib-star').forEach(x => x.value = '0'); };
 })();
 </script>
 </body>
