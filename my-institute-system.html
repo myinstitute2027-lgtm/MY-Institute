@@ -13045,5 +13045,58 @@ document.getElementById('history-content').insertAdjacentHTML('afterend', `<div 
 ['mi-hist-q', 'mi-hist-date'].forEach(id => document.getElementById(id).oninput = () => { miHistMax = 30; miHistPaint(); });
 document.getElementById('nav-history').addEventListener('click', () => miHistLoad(true));
 </script>
+<script id="mi-name-search">
+// ══ بحث باسم الطالب أو المعلم: كل القوائم + جدول الحصص ═══════════════════
+(() => {
+  const norm = t => String(t || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+  const stu = id => students.find(x => String(x.id) === id), tch = id => teachers.find(x => String(x.id) === id);
+  // الطالب يتلاقي باسمه أو باسم معلمه
+  const hay = id => { const a = stu(id); return norm(a ? a.name + ' ' + (tch(String(a.teacherId))?.name || '') : tch(id)?.name); };
+  const box = () => { const i = document.createElement('input'); i.type = 'search'; i.autocomplete = 'off'; i.placeholder = '🔎 ابحث باسم الطالب أو المعلم'; i.style.cssText = 'width:100%;max-width:320px;margin-bottom:6px'; return i; };
+  const same = (a, b) => a && a.length === b.length && a.every((x, i) => x === b[i]);
+  const filter = (sel, q) => {
+    const now = [...sel.options], old = sel.value;
+    if (!same(sel._shown, now)) sel._all = now;
+    const hit = o => !q || !o.value || (norm(o.text) + ' ' + hay(o.value)).includes(q);
+    sel._shown = sel._all.filter(hit);
+    sel.replaceChildren(...sel._shown);
+    const pick = q ? sel._shown.find(o => o.value) : sel._shown.find(o => o.value === old);
+    sel.value = sel._shown.some(o => o.value === old && o.value) ? old : pick ? pick.value : '';
+    if (sel.value !== old) sel.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const addToSelect = sel => {
+    if (!sel._search) {
+      if ([...sel.options].filter(o => stu(o.value) || tch(o.value)).length < 2) return;
+      const i = box(); sel._search = i; i.oninput = () => filter(sel, norm(i.value));
+      sel.before(i);
+    }
+    const d = sel.style.display === 'none' ? 'none' : '';
+    if (sel._search.style.display !== d) sel._search.style.display = d;
+  };
+  // تصفية صفوف الحصص في جدول الأدمن والمعلم
+  const rows = (host, i) => {
+    const q = norm(i.value);
+    host.querySelectorAll('[onclick*="openEditSess("]').forEach(el => {
+      const id = (el.getAttribute('onclick').match(/openEditSess\('([^']+)'/) || [])[1];
+      const d = !q || (hay(id) + ' ' + norm(el.textContent)).includes(q) ? '' : 'none';
+      if (id && el.style.display !== d) el.style.display = d;
+    });
+  };
+  const scan = () => {
+    if (!currentUser || isStudentRole()) return;
+    document.querySelectorAll('select').forEach(addToSelect);
+    ['schedule-week-view', 'myschedule-list'].forEach(hid => {
+      const host = document.getElementById(hid); if (!host) return;
+      if (!host._search) { host._search = box(); host._search.oninput = () => rows(host, host._search); host.before(host._search); }
+      const d = host.style.display === 'none' ? 'none' : '';
+      if (host._search.style.display !== d) host._search.style.display = d;
+      rows(host, host._search);
+    });
+  };
+  let queued = false;
+  new MutationObserver(() => { if (queued) return; queued = true; setTimeout(() => { queued = false; scan(); }, 100); })
+    .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+})();
+</script>
 </body>
 </html>
