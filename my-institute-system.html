@@ -4829,7 +4829,7 @@ const dueLiveHTML = () => {
   if (!isTeacherRole() || !(dueB.live || []).length) return '';
   return `<div class="due-card" style="border-color:#3fb950;margin-bottom:8px"><div class="due-h" style="color:#3fb950">🎥 Lessons now</div>` +
     dueB.live.map(l => `<div class="due-row"><div class="due-who"><b>${_esc(l.name)}</b><div class="muted">${fmt12(l.start)} – ${fmt12(l.end)} · ${l.stuAt ? '<span style="color:#3fb950">🟢 student joined at ' + cairoHM(l.stuAt) + '</span>' : 'student not in yet'}</div></div>
-      <div class="due-btns"><button class="btn-gold" onclick="teacherJoin('${_esc(l.sid)}','${l.start}')">${l.tchAt ? '🎥 Open lesson again' : '🎥 Join lesson'}</button>${l.half ? `<button class="btn-green" onclick="dueRec('${_esc(l.sid)}','${todayDateKey()}',false)">📝 تسجيل الواجب</button>` : ''}${l.started ? `<button class="btn-danger" onclick="dueRec('${_esc(l.sid)}','${todayDateKey()}',true)">❌ غاب</button>` : ''}</div></div>`).join('') + '</div>';
+      <div class="due-btns"><button class="btn-gold" onclick="teacherJoin('${_esc(l.sid)}','${l.start}')">${l.tchAt ? '🎥 Open lesson again' : '🎥 Join lesson'}</button>${l.half ? `<button class="btn-green" onclick="dueRec('${_esc(l.sid)}','${todayDateKey()}',false)">📝 تسجيل الواجب</button>` : ''}<button class="btn-ghost" onclick="lcOpen('${_esc(l.sid)}','${l.start}')">🚫 تم إلغاء الدرس</button>${l.started ? `<button class="btn-danger" onclick="dueRec('${_esc(l.sid)}','${todayDateKey()}',true)">❌ غاب</button>` : ''}</div></div>`).join('') + '</div>';
 };
 const teacherJoin = (sid, start) => {
   const l = (dueB.live || []).find(x => x.sid === sid && x.start === start); if (!l) return;
@@ -7450,10 +7450,53 @@ const renderMyStudents = async () => {
     return `<div class="card student-card mb12" data-name="${_esc(s.name)}"><div class="flex justify-between items-center flex-wrap gap8">
       <div><span class="bold f15">${_esc(s.name)}</span><div class="f12 muted mt4">${fmtSess(start, dur)}</div></div>
       ${st === 'sent' ? '<span class="badge badge-green">✅ تم إرسال الواجب</span>' : st === 'abs' ? '<span class="badge badge-red">❌ غياب</span>'
-        : `<div class="flex gap8"><button class="btn-green" onclick="${xt ? `xtraRec('${s.id}','${start}')` : `openAttendanceModal('${s.id}','${n}')`}">📝 إرسال الواجب</button><button class="btn-danger" onclick="openAbsenceModal('${s.id}','${n}')">❌ غياب</button></div>`}
+        : `<div class="flex gap8"><button class="btn-green" onclick="${xt ? `xtraRec('${s.id}','${start}')` : `openAttendanceModal('${s.id}','${n}')`}">📝 إرسال الواجب</button><button class="btn-danger" onclick="openAbsenceModal('${s.id}','${n}')">❌ غياب</button>${xt ? '' : `<button class="btn-ghost" onclick="lcOpen('${s.id}','${start}')">🚫 تم إلغاء الدرس</button>`}</div>`}
     </div></div>`;
   }).join('') : '<div class="card muted" style="text-align:center;padding:40px">مفيش حصص النهارده · No lessons today</div>';
   stuSearch('mystudents');
+};
+
+// ── إلغاء درس النهارده من قايمة المعلم ──
+const lcClose = () => document.getElementById('lc-ask')?.remove();
+// تاريخ الحصة الأصلي (مهم لو الحصة متنقلة من يوم تاني)
+const lcDateKey = (sid, start) => {
+  const today = todayDateKey();
+  for (const d of (schedules.find(p => p.studentId === sid)?.days || [])) {
+    for (let i = -14; i <= 14; i++) {
+      const dk = new Date(Date.parse(today) + i * 86400e3).toISOString().slice(0, 10);
+      if (wdOf(dk) !== d.day) continue;
+      const o = TMP[sid + '|' + dk] || {};
+      if (!o.cancel && (o.date || dk) === today && (o.start || d.start) === start) return dk;
+    }
+  }
+  return null;
+};
+const lcOpen = (sid, start) => {
+  const dk = lcDateKey(sid, start);
+  if (!dk) return notify('⚠️ مقدرتش ألغي الحصة دي من هنا', false);
+  lcClose();
+  const name = students.find(s => s.id === sid)?.name || '';
+  const ov = document.createElement('div');
+  ov.id = 'lc-ask'; ov.className = 'overlay-base'; ov.style.display = 'flex'; ov.onclick = lcClose;
+  ov.innerHTML = `<div class="modal-base" dir="rtl" style="width:340px;display:flex;flex-direction:column;gap:8px" onclick="event.stopPropagation()">
+    <div class="f15 bold gold">إلغاء درس ${_esc(name)}</div><div class="f13 muted">مين اللي ألغى الدرس؟</div>
+    ${[['cancel_student','🧑‍🎓 الطالب'],['cancel_teacher','👨‍🏫 أنا (المعلم)'],['cancel_admin','🏛️ الإدارة']].map(([by, label]) =>
+      `<button class="btn-ghost" onclick="lcCancel('${_esc(sid)}','${dk}','${by}')">${label}</button>`).join('')}
+    <button class="btn-gold" onclick="lcClose()">رجوع</button></div>`;
+  document.body.appendChild(ov);
+};
+const lcCancel = async (sid, dk, by) => {
+  lcClose();
+  const key = sid + '|' + dk, v = { cancel:true, by };
+  try {
+    await dueWriteDecision(sid, dk, by);
+    await sessPut(key, v);
+    TMP[key] = v;
+  } catch(e) { return notify('⚠️ ما اتسجلش الإلغاء: ' + e.message, false); }
+  const name = students.find(s => s.id === sid)?.name || sid;
+  notify(`🚫 تم تسجيل إلغاء الدرس — ${name}`);
+  try { logAction('Lesson cancelled (teacher)', `${name} · ${dk} · ${by}`); } catch(_) {}
+  renderMyStudents(); dueRefresh(true);
 };
 
 const renderMySchedule = () => {
