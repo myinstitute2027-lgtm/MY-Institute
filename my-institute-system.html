@@ -623,6 +623,7 @@ const miDraw = async (g, src, x, y, mw, mh, tint) => { const im = new Image(); i
     </div>
     <div class="f12" id="current-user-pill" style="border-left:1px solid var(--border);padding-left:12px"></div>
     <button type="button" class="theme-toggle" onclick="toggleTheme()" aria-label="Switch day / night mode" title="Day / Night"><svg class="ico-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><svg class="ico-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.7 6.7 0 0 0 10.7 10.7z"/></svg></button>
+    <button type="button" id="acc-switch" class="btn-gold f12" style="display:none;padding:6px 12px" onclick="accSwitch()"></button>
     <button class="btn-ghost f12" style="padding:6px 12px" onclick="openChangePw(false)">🔑 Password</button>
     <button class="btn-ghost f12" style="padding:6px 12px" onclick="doLogout()">🚪 Log Out</button>
   </div>
@@ -2188,6 +2189,7 @@ const doLogout = () => {
   const nb = document.getElementById('notif-badge'); if (nb) nb.style.display = 'none';
   examsReset();
   sessionStorage.removeItem(SESSION_KEY);
+  accForget();
   let rememberedUser = ''; try { localStorage.removeItem(REMEMBER_KEY); rememberedUser = localStorage.getItem(REMEMBER_USER_KEY) || ''; } catch(e) {}
   currentUser = null;
   document.getElementById('app-shell').style.display = 'none';
@@ -2198,8 +2200,74 @@ const doLogout = () => {
   document.getElementById('login-error').style.display = 'none';
 };
 
+// ── تبديل سريع بين حساب الأدمن وحساب الشيخ محمد يوسف كمعلم ──
+const ACC_LINK_KEY = 'mit_acc_link';   // أرقام الحسابين بس، من غير أي باسورد
+const accIsSheikh = u => {
+  const n = `${u.displayName || ''} ${u.username || ''}`.toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '');
+  return (n.includes('محمد') && n.includes('يوسف')) || (/m[ou]h?amm?[ae]d/.test(n) && /y(ou|o|u)ss?[eui]?(f|ph)/.test(n));
+};
+const accAllowed = u => !!u && (u.role === 'admin' || (u.role === 'teacher' && accIsSheikh(u)));
+const accLink = () => { try { return JSON.parse(sessionStorage.getItem(ACC_LINK_KEY) || localStorage.getItem(ACC_LINK_KEY)) || null; } catch(_) { return null; } };
+const accForget = () => { try { sessionStorage.removeItem(ACC_LINK_KEY); localStorage.removeItem(ACC_LINK_KEY); } catch(_) {} };
+const accPaint = () => {
+  const b = document.getElementById('acc-switch'); if (!b) return;
+  b.style.display = accAllowed(currentUser) ? '' : 'none';
+  b.textContent = isAdmin() ? '🔁 حساب المعلم' : '🔁 حساب الأدمن';
+};
+const accEnter = u => {
+  const json = JSON.stringify(u);
+  try { examsReset(); sessionStorage.removeItem('mi_user'); } catch(_) {}
+  sessionStorage.setItem(SESSION_KEY, json);
+  try { if (localStorage.getItem(REMEMBER_KEY)) { localStorage.setItem(REMEMBER_KEY, json); localStorage.setItem(REMEMBER_USER_KEY, u.username); } } catch(_) {}
+  location.reload();   // تحميل نضيف عشان بيانات الحسابين ما تتلخبطش
+};
+const accFromRow = row => { const f = userFromDb(row); return { id:f.id, username:f.username, role:f.role, teacherId:f.teacherId, studentId:f.studentId, displayName:f.displayName }; };
+const accSwitch = async () => {
+  if (!accAllowed(currentUser)) return;
+  const link = accLink(), want = isAdmin() ? 'teacher' : 'admin';
+  if (link && link.includes(currentUser.id)) {
+    try {
+      const rows = await sbSelect('users', `&id=eq.${encodeURIComponent(link.find(id => id !== currentUser.id))}`);
+      const u = rows && rows[0] && accFromRow(rows[0]);
+      if (u && u.role === want && accAllowed(u)) return accEnter(u);
+      accForget();
+    } catch(e) { return notify('⚠️ ' + e.message, false); }
+  }
+  accAsk();
+};
+const accAsk = () => {
+  document.getElementById('acc-ask')?.remove();
+  const ov = document.createElement('div');
+  ov.id = 'acc-ask'; ov.className = 'overlay-base open';
+  ov.innerHTML = `<div class="modal-base" dir="rtl" style="width:340px;display:flex;flex-direction:column;gap:10px">
+    <div class="f15 bold gold">ربط ${isAdmin() ? 'حساب المعلم' : 'حساب الأدمن'}</div>
+    <div class="f13 muted">أول مرة بس: اكتب بيانات الحساب التاني.</div>
+    <input id="acc-u" dir="ltr" placeholder="Username" autocomplete="off" autocapitalize="none"/>
+    <input id="acc-p" dir="ltr" type="password" placeholder="Password"/>
+    <button type="button" class="btn-gold" onclick="accConnect()">ربط ودخول</button>
+    <button type="button" class="btn-ghost" onclick="document.getElementById('acc-ask').remove()">رجوع</button></div>`;
+  ov.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') accConnect(); };
+  document.body.appendChild(ov);
+};
+const accConnect = async () => {
+  const name = document.getElementById('acc-u').value.trim().toLowerCase(), pw = document.getElementById('acc-p').value;
+  if (!name || !pw) return notify('⚠️ اكتب اسم المستخدم والباسورد', false);
+  try {
+    const rows = await sbSelect('users', `&username=ilike.${encodeURIComponent(name)}`);
+    const row = (rows || []).find(r => String(r.username || '').trim().toLowerCase() === name && r.password === pw);
+    if (!row) return notify('⚠️ اسم المستخدم أو الباسورد غلط', false);
+    const u = accFromRow(row);
+    if (u.role !== (isAdmin() ? 'teacher' : 'admin') || !accAllowed(u)) return notify('⚠️ الحساب ده مش متاح للتبديل', false);
+    const json = JSON.stringify([currentUser.id, u.id]);
+    accForget();
+    (localStorage.getItem(REMEMBER_KEY) ? localStorage : sessionStorage).setItem(ACC_LINK_KEY, json);
+    accEnter(u);
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+
 // Apply role-based visibility of nav items and pages
 const applyRoleUI = () => {
+  accPaint();
   const hcb = document.getElementById('nav-hccards'); if (hcb) hcb.style.display = isAdmin() || isStudentRole() ? '' : 'none';
   document.getElementById('nav-exams').style.display='';
   const adminNav = ['nav-teachermeet','nav-renew','nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-arrivals','nav-portal','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
