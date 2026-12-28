@@ -11984,6 +11984,8 @@ const init = async () => {
 
 // Restore session if present (stays logged in until explicit logout), otherwise show login screen
 (async () => {
+  // استنى باقي الملف يتحمل الأول (فيه أزرار في القايمة بتتضاف بعد السكريبت ده)
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once:true }));
   let saved = sessionStorage.getItem(SESSION_KEY), fromDevice = false;
   if (!saved) { try { saved = localStorage.getItem(REMEMBER_KEY); fromDevice = !!saved; } catch(e) {} }
   if (saved) {
