@@ -650,6 +650,7 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
   <button class="nav-btn" id="nav-stuhome" onclick="showPage('stuhome')" style="display:none">🏠 My Lessons</button>
   <button class="nav-btn" id="nav-stuhw" onclick="showPage('stuhw')" style="display:none">📚 Homework</button>
   <button class="nav-btn" id="nav-exams" onclick="showPage('exams')" style="display:none">📝 Exams</button>
+  <button class="nav-btn" id="nav-teachermeet" onclick="showPage('teachermeet')" style="display:none">🎥 Teacher Meetings</button>
   <button class="nav-btn" id="nav-myzoom" onclick="showPage('myzoom')" style="display:none">🎥 My Zoom Link</button>
   <button class="nav-btn" id="nav-stucourses" onclick="showPage('stucourses')" style="display:none">🎓 Courses & Library</button>
   <button class="nav-btn" id="nav-sturem" onclick="showPage('sturem')" style="display:none">🔔 Reminders</button>
@@ -1109,6 +1110,18 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
     <div id="arrivals-list"></div>
     <button class="btn-gold mt16" onclick="usageLoad()">📊 Who uses the system?</button>
     <div id="usage-list" class="mt12" dir="rtl"></div>
+  </div>
+
+  <!-- ADMIN: TEACHER MEETINGS -->
+  <div class="page" id="page-teachermeet">
+    <div class="flex justify-between items-center flex-wrap gap8 mb16">
+      <div>
+        <div class="f18 bold">🎥 Teacher Meetings</div>
+        <div class="f12 muted">Join any teacher's lesson room. Teachers with a lesson now appear first.</div>
+      </div>
+      <button class="btn-ghost" onclick="loadTeacherMeet()">🔄 Refresh</button>
+    </div>
+    <div id="teachermeet-list"></div>
   </div>
 
   <!-- TEACHER: MY ZOOM LINK -->
@@ -2181,7 +2194,7 @@ const doLogout = () => {
 const applyRoleUI = () => {
   const hcb = document.getElementById('nav-hccards'); if (hcb) hcb.style.display = isAdmin() || isStudentRole() ? '' : 'none';
   document.getElementById('nav-exams').style.display='';
-  const adminNav = ['nav-renew','nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-arrivals','nav-portal','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
+  const adminNav = ['nav-teachermeet','nav-renew','nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-arrivals','nav-portal','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
   const teacherNav = ['nav-myzoom','nav-mystudents','nav-myschedule','nav-mysalary','nav-myreports','nav-mynotifs'];
   if (isStudentRole()) {
     [...adminNav,...teacherNav].forEach(id=>document.getElementById(id).style.display='none');
@@ -2673,7 +2686,7 @@ const notify = (msg, ok=true) => {
 };
 
 // ── Navigation ────────────────────────────────────────────────────────────────
-const ADMIN_ONLY_PAGES = ['portal','arrivals','dashboard','teachers','students','volunteers','salary','schedule','history','snapshots','auditlog','backup','attendance','reports','punctuality','accounts','addTeacher','addStudent','phrases','qbank','sendnotifs'];
+const ADMIN_ONLY_PAGES = ['teachermeet','portal','arrivals','dashboard','teachers','students','volunteers','salary','schedule','history','snapshots','auditlog','backup','attendance','reports','punctuality','accounts','addTeacher','addStudent','phrases','qbank','sendnotifs'];
 const TEACHER_ONLY_PAGES = ['mystudents','myschedule','mysalary','mynotifs'];
 
 const STU_PAGES = ['stuhome','stuhw','stucourses','sturem','stureports'];
@@ -2697,6 +2710,7 @@ const showPage = async id => {
   if (id === 'stucourses' || id === 'sturem') { stuPortalShow(); return; }
   if (id === 'portal') { portalAdminOpen(); return; }
   if (id === 'arrivals') { loadArrivals(); return; }
+  if (id === 'teachermeet') { loadTeacherMeet(); return; }
   if (id === 'exams') { examsOpen(); return; }
   if (id === 'myzoom') { myZoomLoad(); return; }
 
@@ -4795,6 +4809,53 @@ const teacherJoin = (sid, start) => {
   arrWrite('join', 'teacher', currentUser.teacherId, currentUser.displayName, start, { tid: currentUser.teacherId, sid, startAt })
     .then(() => dueRefresh(true)).catch(e => notify('⚠️ ' + e.message, false));
 };
+
+// ── Admin: Teacher Meetings page (joining from here records no arrival) ──
+const meetLessonsNow = tid => {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone:'Africa/Cairo', weekday:'long', hour:'2-digit', minute:'2-digit', hourCycle:'h23' }).formatToParts(new Date());
+  const g = t => p.find(x => x.type === t).value, wd = g('weekday'), nowMin = (+g('hour')) * 60 + (+g('minute'));
+  const out = [];
+  schedules.forEach(pkg => {
+    const st = students.find(x => x.id === pkg.studentId);
+    if (!st || st.teacherId !== tid || !isActiveStudent(st)) return;
+    weekDays(pkg).forEach(d => {
+      if (d.day !== wd || (d.o && d.o.cancel)) return;
+      const a = timeToMins(d.start), b = a + (d.dur || 60);
+      if ((nowMin >= a - 15 && nowMin <= b) || reactOn(st.id, d.start)) out.push({ sid: st.id, name: st.name, start: d.start });
+    });
+  });
+  return out;
+};
+const meetButtons = url => {
+  const u = zoomNorm(url);
+  if (!u) return '<span class="f12 muted">No link yet</span>';
+  return `<a class="btn-gold" style="text-decoration:none;display:inline-block" href="${_esc(u)}" target="_blank" rel="noopener">🎥 Join</a>
+    <button class="btn-ghost" data-url="${_esc(u)}" onclick="meetCopy(this.dataset.url)">📋 Copy link</button>`;
+};
+const meetCopy = url => navigator.clipboard.writeText(url).then(() => notify('✅ Link copied')).catch(() => notify('⚠️ Could not copy the link', false));
+const meetRow = (title, sub, url) => `<div class="flex justify-between items-center flex-wrap gap8" style="padding:9px 0;border-top:1px solid var(--border)">
+    <div><div>${title}</div>${sub ? `<div class="f12 muted">${sub}</div>` : ''}</div>
+    <div class="flex gap8 items-center flex-wrap">${meetButtons(url)}</div></div>`;
+const loadTeacherMeet = async () => {
+  const el = document.getElementById('teachermeet-list'); if (!el || !isAdmin()) return;
+  if (!el.innerHTML) el.innerHTML = '<div class="card muted">Loading…</div>';
+  try { TMP = await tmpFetch('tmp:'); } catch(e) {}
+  let links;
+  try { links = await zoomLoadAll(true); }
+  catch(e) { el.innerHTML = `<div class="card muted">⚠️ ${_esc(e.message)}. Press Refresh to try again.</div>`; return; }
+  const list = teachers.map(t => ({ t, live: meetLessonsNow(t.id) }))
+    .sort((a, b) => (b.live.length > 0) - (a.live.length > 0) || a.t.name.localeCompare(b.t.name));
+  el.innerHTML = list.map(({ t, live }) => {
+    const own = links[zoomKeyT(t.id)] || '';
+    const liveRows = live.map(l => meetRow(`🟢 ${_esc(l.name)}`, `Lesson now · ${fmt12(l.start)} (Cairo)`, links[zoomKeyS(l.sid)] || own)).join('');
+    // student-specific rooms that are not already listed above
+    const special = students.filter(x => x.teacherId === t.id && isActiveStudent(x) && links[zoomKeyS(x.id)] && !live.some(l => l.sid === x.id))
+      .map(x => meetRow(_esc(x.name), "Student's own room", links[zoomKeyS(x.id)])).join('');
+    return `<div class="card mb12"${live.length ? ' style="border-color:#3fb950"' : ''}>
+      ${meetRow(`<span class="bold">👨‍🏫 ${_esc(t.name)}</span>`, "Teacher's room", own)}${liveRows}${special}</div>`;
+  }).join('') || '<div class="card muted">No teachers yet. Add one from the Teachers page.</div>';
+};
+setInterval(() => { if (currentUser && isAdmin() && document.getElementById('page-teachermeet')?.classList.contains('active')) loadTeacherMeet(); }, 30000);
 
 // ── Student portal ──
 const STU = { data: null, busy: false, timer: null };
