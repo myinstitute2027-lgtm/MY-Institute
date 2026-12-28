@@ -577,6 +577,7 @@ details.stk-card>summary .stk-more{float:right;font-weight:400;font-size:12px;co
 .pt-photo.off img{filter:grayscale(1);opacity:.5}
 @media(max-width:620px){.deco-body{padding:18px}.deco-ar{font-size:18px}.deco-credit{display:none}}
 </style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap">
 </head>
 <body>
 
@@ -4739,25 +4740,46 @@ const usageLoad = async () => {
 };
 
 // ── Admin: Arrivals page ──
+const arrPick = dk => { document.getElementById('arr-date').value = dk; loadArrivals(); };
+const arrShift = (dk, n) => new Date(Date.parse(dk + 'T12:00:00Z') + n * 86400e3).toISOString().slice(0, 10);
 const loadArrivals = async () => {
   const el = document.getElementById('arrivals-list'); if (!el) return;
-  const inp = document.getElementById('arr-date'); if (!inp.value) inp.value = todayDateKey();
-  let rows; try { rows = await arrRows(inp.value); } catch(e) { el.innerHTML = `<div class="card muted" style="text-align:center;padding:30px">⚠️ ${_esc(e.message)}</div>`; return; }
-  const joins = rows.filter(r => r.kind === 'join').sort((a, b) => a.at.localeCompare(b.at));
-  const logins = rows.filter(r => r.kind === 'login').sort((a, b) => a.at.localeCompare(b.at));
-  const lateTxt = r => {
-    if (!r.startAt) return '';
-    const m = Math.round((new Date(r.at) - new Date(r.startAt)) / 60000);
-    return m > 2 ? `<span class="badge badge-red">⏰ ${m} min late</span>` : m < -2 ? `<span class="badge badge-blue">${-m} min early</span>` : '<span class="badge badge-green">on time</span>';
-  };
-  const tName = r => { const t = (typeof teachers !== 'undefined') && teachers.find(x => x.id === r.tid); return t ? t.name : ''; };
-  const joinRow = r => `<div class="flex justify-between items-center flex-wrap gap8" style="padding:9px 0;border-top:1px solid var(--border)">
-      <div><span class="bold">${r.role === 'teacher' ? '👨‍🏫' : '🧑‍🎓'} ${_esc(r.name)}</span> <span class="muted f12">${r.role === 'teacher' ? 'teacher' : 'student'}${r.role === 'student' && tName(r) ? ' · with ' + _esc(tName(r)) : ''}</span>
-        <div class="f12 muted">Session ${fmt12(r.extra)} (Cairo)</div></div>
-      <div class="flex gap8 items-center"><span class="bold">🟢 ${cairoHM(r.at)}</span>${lateTxt(r)}</div></div>`;
-  const loginRow = r => `<div class="flex justify-between items-center" style="padding:7px 0;border-top:1px solid var(--border)"><span>${r.role === 'teacher' ? '👨‍🏫' : '🧑‍🎓'} ${_esc(r.name)}</span><span class="muted">first login ${cairoHM(r.at)}</span></div>`;
-  el.innerHTML = `<div class="card mb12"><div class="bold mb8">🎥 Joined lessons (${joins.length})</div>${joins.length ? joins.map(joinRow).join('') : '<div class="muted f13">No one has joined a lesson on this day yet.</div>'}</div>
-    <div class="card"><div class="bold mb8">🔑 Logins (${logins.length})</div>${logins.length ? logins.map(loginRow).join('') : '<div class="muted f13">No logins recorded.</div>'}</div>`;
+  const inp = document.getElementById('arr-date'), today = todayDateKey(); if (!inp.value) inp.value = today;
+  const dk = inp.value, fmtDay = (k, o) => new Date(k + 'T12:00:00Z').toLocaleDateString('ar-EG-u-nu-latn', { timeZone:'UTC', ...o });
+  let rows; try { rows = await arrRows(dk); } catch(e) { el.innerHTML = `<div class="card muted">⚠️ ${_esc(e.message)}</div>`; return; }
+  if (inp.value !== dk) return;
+  // one row per lesson (time + teacher + student): from the schedule, plus any join outside it
+  const wd = new Date(dk + 'T12:00:00Z').toLocaleDateString('en-GB', { timeZone:'UTC', weekday:'long' }), nowMin = tlCairoMin(new Date().toISOString());
+  const joins = rows.filter(r => r.kind === 'join'), lessons = {};
+  const add = (start, sid, tid, sname) => lessons[start + '|' + sid] || (lessons[start + '|' + sid] = { start, sid, tid, sname });
+  if (dk <= today) schedules.forEach(pkg => {
+    const st = students.find(x => x.id === pkg.studentId); if (!st || !isActiveStudent(st)) return;
+    (dk === today ? weekDays(pkg) : pkg.days || []).forEach(d => { if (d.day === wd && !(d.o && d.o.cancel) && (dk < today || timeToMins(d.start) <= nowMin)) add(d.start, st.id, st.teacherId, st.name); });
+  });
+  joins.filter(r => r.role === 'student').forEach(r => add(r.extra, r.id, r.tid, r.name));
+  joins.filter(r => r.role === 'teacher').forEach(r => { if (!Object.values(lessons).some(l => l.start === r.extra && l.tid === r.id)) add(r.extra, r.sid, r.id, (students.find(x => x.id === r.sid) || {}).name || '—'); });
+  const list = Object.values(lessons).sort((a, b) => a.start.localeCompare(b.start)).map(l => ({ ...l,
+    t: joins.find(r => r.role === 'teacher' && r.id === l.tid && r.extra === l.start),
+    s: joins.find(r => r.role === 'student' && r.id === l.sid && r.extra === l.start),
+    tname: (teachers.find(t => t.id === l.tid) || {}).name || '—' }));
+  const late = r => r && r.startAt ? tlLate(r) : 0;
+  const cell = (icon, name, r, isT) => `<div style="flex:1;min-width:220px"><div class="bold">${icon} ${_esc(name)}</div>
+    <div class="flex gap8 items-center flex-wrap" style="margin-top:4px">${!r ? '<span class="badge badge-amber">ما سجلش دخول</span>'
+      : `${late(r) ? `<span class="badge badge-red">اتأخر ${late(r)} دقيقة</span>` : '<span class="badge badge-green">في الميعاد</span>'}<span class="f12 muted">دخل ${cairoHM(r.at)}</span>${isT && r.startAt ? `<span class="f12 muted">· ${tlPts(r)}/${TL_PTS} نقاط</span>` : ''}`}</div></div>`;
+  const uniq = role => joins.filter(r => r.role === role);
+  const stat = (n, label, col) => `<div class="card" style="flex:1;min-width:130px;text-align:center;border-top:3px solid ${col}"><div class="bold" style="font-size:28px">${n}</div><div class="f12 muted">${label}</div></div>`;
+  const strip = Array.from({ length:7 }, (_, i) => arrShift(today, -i))
+    .map(k => `<button class="${k === dk ? 'btn-gold' : 'btn-ghost'}" onclick="arrPick('${k}')">${k === today ? 'النهارده' : fmtDay(k, { weekday:'long', day:'numeric', month:'numeric' })}</button>`).join('');
+  el.innerHTML = `<div dir="rtl">
+    <div class="flex gap8 flex-wrap mb12">${strip}</div>
+    <div class="flex justify-between items-center gap8 mb12"><button class="btn-ghost" onclick="arrPick('${arrShift(dk, -1)}')">اليوم اللي قبله</button>
+      <div class="f16 bold">${fmtDay(dk, { weekday:'long', day:'numeric', month:'long', year:'numeric' })}</div>
+      <button class="btn-ghost" ${dk >= today ? 'disabled' : ''} onclick="arrPick('${arrShift(dk, 1)}')">اليوم اللي بعده</button></div>
+    <div class="flex gap8 flex-wrap mb12">${stat(list.length, 'حصص', '#58a6ff')}${stat(uniq('teacher').filter(late).length, 'مرات تأخير المدرسين', '#f85149')}${stat(uniq('student').filter(late).length, 'مرات تأخير الطلاب', '#d29922')}</div>
+    ${list.map(l => `<div class="card mb12" style="border-inline-start:4px solid ${late(l.t) || late(l.s) ? '#f85149' : l.t && l.s ? '#3fb950' : '#d29922'}">
+      <div class="f13 bold gold mb8">🕒 حصة ${fmt12(l.start)} (القاهرة)</div>
+      <div class="flex gap8 flex-wrap">${cell('👨‍🏫', l.tname, l.t, true)}${cell('🧑‍🎓', l.sname, l.s, false)}</div></div>`).join('') || '<div class="card muted">مفيش حصص في اليوم ده.</div>'}
+  </div>`;
 };
 setInterval(() => { if (currentUser && isAdmin() && document.getElementById('page-arrivals')?.classList.contains('active')) loadArrivals(); }, 30000);
 
@@ -5519,7 +5541,7 @@ const homeCoursesHTML = () => {
 };
 const homeReviewsHTML = () => {
   const L = PORTAL.reviews || [];
-  return `<section class="sx"><h3 dir="rtl">ماذا يقول طلابنا عن MY Institute</h3><div class="sx-sub">What our students say</div><div class="sx-grid sx-rv">${L.map(r => {
+  return `<section class="sx"><h3 dir="ltr">What Our Students Say About MY Institute</h3><div class="sx-grid sx-rv">${L.map(r => {
     const u = portalUrl(r.url), y = ytId(u), img = y ? `https://img.youtube.com/vi/${y}/hqdefault.jpg` : u && (r.img || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(u)) ? u : '';
     const tag = u ? 'a' : 'div';
     return `<${tag} class="sx-review"${u ? ` href="${_esc(u)}" target="_blank" rel="noopener"` : ''}><div class="sx-cover">${img ? `<img src="${_esc(img)}" alt="" loading="lazy"/>` : u ? '🔗' : '“'}${y ? '<i>▶</i>' : ''}</div><div class="sx-body">${r.text ? `<p dir="auto">${_esc(r.text)}</p>` : ''}<small dir="auto">${_esc(r.name || '')}</small></div></${tag}>`; }).join('')}</div>${L.length ? '' : '<div class="card muted" style="text-align:center">Student reviews will appear here soon.</div>'}</section>`;
@@ -10396,7 +10418,7 @@ const tlStatsFor = async (mk, force) => {
     dRows = await attFetchRows(mk, sf);
     rRows = await sbFetch(`monthly_reports?select=student_id,month_key,created_at&month_key=eq.${encodeURIComponent(mk)}${sf}&limit=5000`) || [];
   }
-  const v = { daily: tlDailyFrom(dRows), monthly: tlMonthlyFrom(mk, rRows) };
+  const v = { daily: tlDailyFrom(dRows), monthly: tlMonthlyFrom(mk, rRows), att: tlAttFrom(await tlJoinRows(mk)) };
   TL_CACHE[mk] = { at: Date.now(), v }; return v;
 };
 const tlTone = n => n >= 8 ? 'badge-green' : n >= 5 ? 'badge-amber' : 'badge-red';
@@ -10414,16 +10436,28 @@ const tlAdminHTML = () => `<details class="rm-card" id="tl-admin" style="margin:
   <div class="rm-body" id="tl-admin-body"><div class="muted f13">Loading…</div></div></details>`;
 const tlSetMonth = mk => { TL_SEL = mk; tlAdminPaint(); };
 // ── Punctuality report: overall score, comparison with last month, send to teacher, save to history ──
-const tlOverall = (d,m) => { const a = [d && d.n ? d.avg : null, m && m.score !== null && m.score !== undefined ? m.score : null].filter(x => x !== null);
+// Attendance points: 5 per lesson, −1 for every full 2 minutes late (scheduled start → teacher pressed Join)
+const TL_PTS = 5, TL_STEP = 2;
+const tlLate = r => Math.max(0, Math.floor((Date.parse(r.at) - Date.parse(r.startAt)) / 60000));
+const tlPts = r => Math.max(0, TL_PTS - Math.floor(tlLate(r) / TL_STEP));
+const tlAttFrom = rows => { const per = {};
+  rows.forEach(r => { if (!r.startAt || !r.at) return; const o = per[r.id] || (per[r.id] = { n:0, pts:0, onTime:0 }); o.n++; o.pts += tlPts(r); if (tlPts(r) === TL_PTS) o.onTime++; });
+  Object.values(per).forEach(o => { o.score = Math.round(o.pts / (o.n * TL_PTS) * 100) / 10; });
+  return per; };
+const tlJoinRows = async mk => { const b = attMonthInfo(mk); if (!b) return []; let all = [], page;
+  do { page = await sbFetch(`settings?key=like.${encodeURIComponent('arr:*|join|*|teacher|*')}&select=key,value&order=key&limit=1000&offset=${all.length}`) || []; all = all.concat(page); } while (page.length === 1000);
+  return all.filter(r => { const dk = r.key.slice(4, 14); return dk >= b.from && dk <= b.to; }).map(r => { try { return JSON.parse(r.value); } catch(_) { return {}; } }); };
+const tlAttCell = a => a ? `<span class="badge ${tlTone(a.score)}">🟢 ${a.score}/10</span> <span class="f12 muted">${a.pts}/${a.n * TL_PTS} points · ${a.onTime}/${a.n} on time</span>` : '<span class="f12 muted">—</span>';
+const tlOverall = (d,m,att) => { const a = [att ? att.score : null, d && d.n ? d.avg : null, m && m.score !== null && m.score !== undefined ? m.score : null].filter(x => x !== null);
   return a.length ? Math.round(a.reduce((x,y)=>x+y,0)/a.length*10)/10 : null; };
-const tlSnapOf = st => { const out = {}; teachers.forEach(t => { const d = st.daily[t.id], m = st.monthly[t.id]; if (!d && !m) return;
-  out[t.id] = { name:t.name, dAvg:d?d.avg:null, dN:d?d.n:0, dOn:d?d.onTime:0, dZero:d?d.zero:0, mScore:m?m.score:null, mOk:m?m.ok:0, mReq:m?m.required:0, miss:m?m.missing:[], late:m?m.late:[], overall:tlOverall(d,m) }; });
+const tlSnapOf = st => { const out = {}; teachers.forEach(t => { const d = st.daily[t.id], m = st.monthly[t.id], a = st.att[t.id]; if (!d && !m && !a) return;
+  out[t.id] = { name:t.name, dAvg:d?d.avg:null, dN:d?d.n:0, dOn:d?d.onTime:0, dZero:d?d.zero:0, mScore:m?m.score:null, mOk:m?m.ok:0, mReq:m?m.required:0, miss:m?m.missing:[], late:m?m.late:[], att:a||null, overall:tlOverall(d,m,a) }; });
   return out; };
 const tlHistKey = mk => 'tl_hist_' + mk;
 // A month saved to history stays frozen; otherwise it is computed live from the database.
 const tlSnapFor = async mk => { try { const raw = await getSetting(tlHistKey(mk)); if (raw) return { snap: JSON.parse(raw), saved: true }; } catch(e) {}
   return { snap: tlSnapOf(await tlStatsFor(mk, true)), saved: false }; };
-const tlPseudo = s => ({ d: s.dN ? { avg:s.dAvg, onTime:s.dOn, n:s.dN, zero:s.dZero } : null,
+const tlPseudo = s => ({ a: s.att || null, d: s.dN ? { avg:s.dAvg, onTime:s.dOn, n:s.dN, zero:s.dZero } : null,
   m: s.mScore !== undefined ? { score:s.mScore, ok:s.mOk, required:s.mReq, missing:s.miss||[], late:s.late||[] } : null });
 const tlReportMsg = (s, p, mk, pk) => {
   const good = s.overall !== null && s.overall >= 8 && s.mScore !== 0, weak = s.mScore === 0 || (s.overall !== null && s.overall < 5);
@@ -10442,8 +10476,9 @@ const tlReportMsg = (s, p, mk, pk) => {
 let TL_CUR = null;   // the month currently on screen: { mk, pk, cur, prev, saved, ended, ideal }
 // ── Ideal teacher of the month: highest overall score (must be committed: overall ≥ 8 and monthly reports not 0) ──
 const tlArMonth = mk => { const b = attMonthInfo(mk); return b ? new Date(b.y, b.m-1, 1).toLocaleString('ar-EG-u-nu-latn', { month:'long', year:'numeric' }) : mk; };
-const tlIdealOf = snap => Object.entries(snap).map(([id,s]) => ({ id, ...s })).filter(s => s.overall !== null && s.overall >= 8 && s.mScore !== 0)
-  .sort((a,b) => b.overall - a.overall || (b.dAvg||0) - (a.dAvg||0) || b.dN - a.dN || a.name.localeCompare(b.name))[0] || null;
+const tlIdealOf = snap => { const L = Object.entries(snap).map(([id,s]) => ({ id, ...s })).filter(s => s.overall !== null);
+  const att = L.filter(s => s.att);   // once attendance is recorded, a teacher with none can't win
+  return (att.length ? att : L).sort((a,b) => b.overall - a.overall || ((b.att||{}).pts||0) - ((a.att||{}).pts||0) || b.dN - a.dN || a.name.localeCompare(b.name))[0] || null; };
 const tlIdealMsg = (s, mk) => [`🏆 مبروك يا أستاذ/ة ${s.name}!`, `تم اختيارك «المعلم المثالي» لشهر ${tlArMonth(mk)} ✨`, '',
   `⭐ تقييم الالتزام: ${s.overall}/10`,
   s.dN ? `⏱️ التقارير اليومية: ${s.dAvg}/10 (${s.dOn} من ${s.dN} خلال 30 دقيقة)` : '',
@@ -10453,7 +10488,7 @@ const tlIdealMsg = (s, mk) => [`🏆 مبروك يا أستاذ/ة ${s.name}!`, 
   'قال ﷺ: «خيرُكم من تعلّم القرآن وعلّمه»، فهنيئًا لك هذه الخيرية. نسأل الله أن يتقبّل منك، وأن يرزقك الإخلاص فيما مضى وفيما هو آتٍ، وأن يجعل ما تقدّمه في ميزان حسناتك.', '',
   'ونحن في المعهد نعدّ وجودك فضلًا من الله علينا، ونفخر بأن تكون أنت وجهَنا أمام طلابنا 💛', '', `— ${ADMIN_SENDER_NAME}`].filter((x,i,a) => x || (a[i-1] && a[i+1])).join('\n');
 const tlIdealHTML = () => { const T = TL_CUR, s = T && T.ideal;
-  if (!s) return `<div class="card mb12" style="border-style:dashed"><span class="f13 muted">🏆 المعلم المثالي: لا يوجد معلم حقق شروط الترشح هذا الشهر (تقييم عام 8/10 فأعلى وتقارير شهرية غير صفرية)</span></div>`;
+  if (!s) return `<div class="card mb12" style="border-style:dashed"><span class="f13 muted">🏆 المعلم المثالي: لا توجد بيانات تقييم لهذا الشهر بعد</span></div>`;
   return `<div class="card mb12" style="border-color:var(--gold);background:linear-gradient(135deg,rgba(242,201,76,.12),transparent)"><div class="flex items-center gap8 flex-wrap">
     <span style="font-size:36px">🏆</span><div><div class="f12 muted">المعلم المثالي لشهر ${_esc(tlArMonth(T.mk))}${T.ended ? '' : ' (حتى الآن)'}</div>
     <div class="bold f16 gold">${_esc(s.name)} <span class="badge ${tlTone(s.overall)}">⭐ ${s.overall}/10</span></div>${T.pub && T.pub.id !== s.id ? `<div class="f12 red">⚠️ Currently shown on the page: ${_esc(T.pub.name)}</div>` : ''}</div>
@@ -10510,30 +10545,33 @@ const tlIdealCopy = async () => { const T = TL_CUR, s = T && T.ideal; if (!s) re
   (await copyText(tlIdealText(s, T.mk))) ? notify('Message copied ✓') : notify('Could not copy automatically', false); };
 const tlIdealCard = async () => {
   const T = TL_CUR, s = T && T.ideal; if (!s) return; notify('🎨 Preparing the certificate…');
-  const B = rcBrand(), W = 1080, [logo, stamp, sign] = await Promise.all([rcImg(B.logo), rcImg(B.stamp), rcImg(B.sign)]);
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = 1800; const c = cv.getContext('2d'), k = rcKit(c);
-  const { rr, txt, wrap, card, EM, GOLD, GOLD2, INK, MUTED } = k;
-  c.fillStyle = '#fffaf0'; c.fillRect(0, 0, W, 1800);
-  rcTop(c, k, W, B, logo, '🏆 Ideal Teacher of the Month');
-  let y = 372; card(60, y, 960, 600, '#fff'); c.strokeStyle = GOLD; c.lineWidth = 4; rr(60, y, 960, 600, 24); c.stroke();
-  txt('👑', 540, y + 112, 84, INK, '400', 'center');
-  const g = c.createLinearGradient(440, y + 150, 640, y + 350); g.addColorStop(0, GOLD2); g.addColorStop(1, GOLD);
-  c.fillStyle = g; c.beginPath(); c.arc(540, y + 250, 92, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 6; c.stroke();
-  txt((s.name || '?').replace(/^(Mr|Ms|Mrs|Sheikh|Ustadh|Ustadha)\s+/i, '').trim().charAt(0).toUpperCase(), 540, y + 282, 92, EM, '800', 'center');
-  txt(s.name, 540, y + 395, 58, INK, '800', 'center');
-  txt('المعلم المثالي لشهر ' + tlArMonth(T.mk), 540, y + 458, 36, EM, '800', 'center');
-  txt('⭐⭐⭐⭐⭐', 540, y + 535, 38, GOLD, '400', 'center');
-  y += 650;
-  const tile = (x, label, val, sub, col) => { card(x, y, 300, 180); txt(label, x + 150, y + 46, 22, MUTED, '700', 'center'); txt(val, x + 150, y + 112, 58, col, '800', 'center'); if (sub) txt(sub, x + 150, y + 152, 20, MUTED, '600', 'center'); };
-  tile(60, 'OVERALL', `${s.overall}/10`, 'commitment score', GOLD);
-  tile(390, 'DAILY REPORTS', s.dN ? `${s.dAvg}/10` : '—', s.dN ? `${s.dOn}/${s.dN} within 30 min` : '', k.tone(s.dAvg || 0));
-  tile(720, 'MONTHLY REPORTS', s.mScore === null ? '…' : `${s.mScore}/10`, s.mScore === 10 ? `all ${s.mReq} on time` : '', k.tone(s.mScore || 0));
-  y += 240;
-  const lines = wrap(`يا أستاذ/ة ${s.name}، التزامك في موعد كل تقرير أمانةٌ وإتقان، وأنت تقرّب طلابًا بعيدين عن لغة القرآن من كلام الله، فأثرك علمٌ يُنتفع به وصدقة جارية. «خيرُكم من تعلّم القرآن وعلّمه» — تقبّل الله منك وبارك في جهدك 💛`, 860, 31, '700'), h = 70 + lines.length * 52;
-  card(60, y, 960, h, '#eaf7f1'); lines.forEach((t, i) => txt(t, 540, y + 62 + i * 52, 31, EM, '700', 'center')); y += h + 70;
-  const H = rcBottom(c, k, W, B, stamp, sign, logo, y);
-  const out = document.createElement('canvas'); out.width = W; out.height = H; out.getContext('2d').drawImage(cv, 0, 0, W, H, 0, 0, W, H);
-  rcShow(out, `Ideal-Teacher-${s.name}-${T.mk}`.replace(/[^\w\u0600-\u06FF-]+/g, '_') + '.png', tlIdealText(s, T.mk)); };
+  const B = rcBrand(), [logo, stamp, sign] = await Promise.all([rcImg(B.logo), rcImg(B.stamp), rcImg(B.sign)]);
+  try { await Promise.all([document.fonts.load('700 60px Amiri', 'أ'), document.fonts.load('400 30px Amiri', 'أ')]); } catch(_) {}
+  const W = 1754, H = 1240, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const NAVY = '#0f2342', GOLD = '#a8842c', gold = c.createLinearGradient(0, 0, W, H);
+  [[0,'#8a6a1f'],[.3,'#e8cd7a'],[.5,'#a8842c'],[.75,'#f0da92'],[1,'#8a6a1f']].forEach(x => gold.addColorStop(x[0], x[1]));
+  const txt = (t, y, size, col, w = '400', x = W / 2, max = 1400) => { c.font = `${w} ${size}px Amiri, 'Traditional Arabic', serif`; c.fillStyle = col; c.textAlign = 'center'; c.direction = /[\u0600-\u06FF]/.test(t) ? 'rtl' : 'ltr'; c.fillText(t, x, y, max); };
+  const img = (i, x, y, mw, mh) => { if (!i) return; const k = Math.min(mw / i.width, mh / i.height); c.drawImage(i, x - i.width * k / 2, y - i.height * k / 2, i.width * k, i.height * k); };
+  const box = (m, lw, col) => { c.lineWidth = lw; c.strokeStyle = col; c.strokeRect(m, m, W - 2 * m, H - 2 * m); };
+  const line = (x1, x2, y) => { c.beginPath(); c.moveTo(x1, y); c.lineTo(x2, y); c.lineWidth = 2; c.strokeStyle = gold; c.stroke(); };
+  const diamond = (x, y, r) => { c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fillStyle = gold; c.fill(); };
+  c.fillStyle = NAVY; c.fillRect(0, 0, W, H); c.fillStyle = '#fdfaf2'; c.fillRect(48, 48, W - 96, H - 96);
+  box(24, 6, gold); box(68, 10, gold); box(88, 2, gold);
+  [[88,88],[W-88,88],[88,H-88],[W-88,H-88]].forEach(([x,y]) => { diamond(x, y, 40); diamond(x, y, 14); });
+  img(logo, W / 2, 180, 240, 130);
+  txt('CERTIFICATE OF APPRECIATION', 310, 54, NAVY, '700');
+  txt('شهادة شكر وتقدير', 400, 68, GOLD, '700');
+  line(560, 827, 440); diamond(W / 2, 440, 12); line(927, 1194, 440);
+  txt('تتشرف إدارة MY Institute بمنح هذه الشهادة إلى', 512, 34, '#4a5368');
+  txt(s.name, 620, 92, NAVY, '700'); line(477, 1277, 660);
+  txt('المعلم المثالي لشهر ' + tlArMonth(T.mk), 735, 48, GOLD, '700');
+  txt('تقديرًا لانضباطه في الحضور، وعنايته بالواجبات، والتزامه بالتقارير', 808, 34, '#4a5368');
+  txt('سائلين الله أن يبارك في علمه وعمله وأن يجعله في ميزان حسناته', 862, 34, '#4a5368');
+  txt(`التقييم العام ${s.overall} من 10`, 940, 36, NAVY, '700');
+  img(sign, 400, 1040, 260, 100); line(250, 550, 1100); txt('إدارة المعهد', 1140, 30, NAVY, '700', 400);
+  img(stamp, W - 400, 1045, 180, 150); line(W - 550, W - 250, 1100); txt('ختم المعهد', 1140, 30, NAVY, '700', W - 400);
+  c.beginPath(); c.arc(W / 2, 1060, 62, 0, 7); c.fillStyle = gold; c.fill(); txt('★', 1082, 66, '#fff');
+  rcShow(cv, `Ideal-Teacher-${s.name}-${T.mk}`.replace(/[^\w\u0600-\u06FF-]+/g, '_') + '.png', tlIdealText(s, T.mk)); };
 const tlSendReports = async tid => {
   const T = TL_CUR; if (!T) return;
   const ids = (tid ? [tid] : Object.keys(T.cur)).filter(id => T.cur[id]);
@@ -10565,13 +10603,14 @@ const tlAdminPaint = async () => {
     box.innerHTML = `<div class="flex gap8 items-center flex-wrap mb12"><select style="width:auto" onchange="tlSetMonth(this.value)">${months.slice().reverse().map(k=>`<option value="${k}" ${k===mk?'selected':''}>${_esc(tlMonthLabelOf(k))}</option>`).join('')}</select>
       ${c.saved ? '<span class="badge badge-green">🗂️ Saved in history</span>' : (ended ? '<button class="btn-gold" onclick="tlSaveHistory()">🗂️ Send month to history</button>' : '<span class="badge badge-amber">⏳ Month in progress — live figures</span>')}
       ${ids.length ? `<button class="btn-ghost" style="margin-inline-start:auto" onclick="tlSendReports()">📨 Send report to all (${ids.length})</button>` : ''}</div>
-      <div class="f12 muted mb12">Daily: full mark ≤ 30 min after the lesson, zero at 3 h+ · Monthly: all reports before month end = 10, otherwise 0 · Overall = average of the two</div>` + tlIdealHTML()
-      + (ids.length ? ids.map(id => { const s = c.snap[id], pv = p.snap[id], { d, m } = tlPseudo(s);
+      <div class="f12 muted mb12">Daily: full mark ≤ 30 min after the lesson, zero at 3 h+ · Monthly: all reports before month end = 10, otherwise 0 · Attendance: 5 points per lesson, −1 per 2 min late · Overall = average of attendance, homework and monthly reports</div>` + tlIdealHTML()
+      + (ids.length ? ids.map(id => { const s = c.snap[id], pv = p.snap[id], { a, d, m } = tlPseudo(s);
         const dl = pv && pv.overall !== null && s.overall !== null ? Math.round((s.overall - pv.overall)*10)/10 : null;
         const trend = win.map(k => `${_esc(tlMonthLabelOf(k).slice(0,3))} ${snaps[k].snap[id] && snaps[k].snap[id].overall !== null ? snaps[k].snap[id].overall : '—'}`).join(' → ');
         return `<div class="rm-mem"><div class="rm-mem-h">👨‍🏫 ${_esc(s.name)} ${s.overall !== null ? `<span class="badge ${tlTone(s.overall)}">⭐ ${s.overall}/10</span>` : ''}
             ${dl !== null ? `<span class="badge ${dl>0?'badge-green':dl<0?'badge-red':'badge-amber'}">${dl>0?'▲ +'+dl:dl<0?'▼ '+dl:'＝'} vs ${_esc(tlMonthLabelOf(pk).slice(0,3))}</span>` : ''}</div>
-          <div class="salary-row"><span class="muted">Daily reports</span><span>${tlDailyCell(d)}</span></div>
+          <div class="salary-row"><span class="muted">Attendance</span><span>${tlAttCell(a)}</span></div>
+          <div class="salary-row"><span class="muted">Homework (daily)</span><span>${tlDailyCell(d)}</span></div>
           <div class="salary-row" style="border-bottom:none"><span class="muted">Monthly reports</span><span>${tlMonthlyCell(m, mk)}</span></div>
           ${m && m.score===0 ? `<div class="f12 muted mt8">${m.missing.length?'Missing: '+m.missing.map(_esc).join('، ')+' ':''}${m.late.length?'Late: '+m.late.map(_esc).join('، '):''}</div>` : ''}
           ${win.length > 1 ? `<div class="f12 muted mt8">📈 ${trend}</div>` : ''}
@@ -10588,8 +10627,8 @@ const tlMyData = async mk => {
   const tid = currentUser.teacherId; let v = null;
   // A month the admin saved to history is frozen → show exactly what the admin sees
   try { const raw = await getSetting(tlHistKey(mk)); const s = raw ? JSON.parse(raw)[tid] : null;
-    if (s) { const p = tlPseudo(s); v = { d:p.d, m:p.m, overall:s.overall }; } } catch(e) {}
-  if (!v) { const st = await tlStatsFor(mk), d = st.daily[tid], m = st.monthly[tid]; v = { d, m, overall: tlOverall(d, m) }; }
+    if (s) { const p = tlPseudo(s); v = { a:p.a, d:p.d, m:p.m, overall:s.overall }; } } catch(e) {}
+  if (!v) { const st = await tlStatsFor(mk), d = st.daily[tid], m = st.monthly[tid]; v = { a:st.att[tid], d, m, overall: tlOverall(d, m, st.att[tid]) }; }
   TL_MY_CACHE[mk] = { at: Date.now(), v }; return v;
 };
 const tlMyRatingHTML = (mk, x) => {
@@ -10601,13 +10640,14 @@ const tlMyRatingHTML = (mk, x) => {
     : `0/10 · ${m.missing.length ? m.missing.length + ' لم تُرسل' : ''}${m.missing.length && m.late.length ? ' · ' : ''}${m.late.length ? m.late.length + ' متأخرة' : ''}`;
   return `<div class="card mb16" dir="rtl" style="text-align:right;border:1px solid var(--gold)">
     <div class="flex items-center gap8 flex-wrap" style="justify-content:space-between">
-      <div style="flex:1;min-width:220px"><div class="bold f15">⭐ معدل سرعة أداء التقارير — ${mon}</div>
-        <div class="f12 muted mt4" style="line-height:1.9">هذا معدل سرعتك في تسليم التقارير اليومية والشهرية خلال شهر ${mon}، ويتغيّر من شهر إلى آخر (يبدأ من جديد مع بداية كل شهر).</div></div>
+      <div style="flex:1;min-width:220px"><div class="bold f15">⭐ تقييمك (الحضور + الواجب + التقارير) — ${mon}</div>
+        <div class="f12 muted mt4" style="line-height:1.9">هذا تقييمك في الحضور وتسليم الواجب والتقارير خلال شهر ${mon}، ويتغيّر من شهر إلى آخر (يبدأ من جديد مع بداية كل شهر).</div></div>
       <span class="badge ${ov !== null && ov !== undefined ? tlTone(ov) : 'badge-amber'}" style="font-size:22px;padding:8px 18px">${ov !== null && ov !== undefined ? ov + '/10' : '—'}</span>
     </div>
-    <div class="salary-row mt8"><span class="muted">⏱️ التقارير اليومية</span><span class="f13">${dTxt}</span></div>
+    <div class="salary-row mt8"><span class="muted">🟢 الحضور</span><span class="f13">${x.a ? `${x.a.pts} من ${x.a.n * TL_PTS} نقطة` : '—'}</span></div>
+    <div class="salary-row"><span class="muted">⏱️ الواجب اليومي</span><span class="f13">${dTxt}</span></div>
     <div class="salary-row" style="border-bottom:none"><span class="muted">📅 التقارير الشهرية</span><span class="f13">${mTxt}</span></div>
-    <div class="f12 muted mt8" style="line-height:1.9">التقرير اليومي خلال 30 دقيقة من نهاية الحصة = الدرجة الكاملة، و3 ساعات فأكثر = صفر. التقارير الشهرية يجب إرسالها كلها قبل نهاية الشهر. المعدل للمعلومية فقط ولا يؤثر على الراتب.</div></div>`;
+    <div class="f12 muted mt8" style="line-height:1.9">التقرير اليومي خلال 30 دقيقة من نهاية الحصة = الدرجة الكاملة، و3 ساعات فأكثر = صفر. التقارير الشهرية يجب إرسالها كلها قبل نهاية الشهر. كل حصة 5 نقاط، وتُخصم نقطة عن كل دقيقتين تأخير في الضغط على Join. المعدل للمعلومية فقط ولا يؤثر على الراتب.</div></div>`;
 };
 const tlMyRatingPaint = async boxOrId => {
   const box = typeof boxOrId === 'string' ? document.getElementById(boxOrId) : boxOrId;
