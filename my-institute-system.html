@@ -789,6 +789,7 @@ html[data-theme="light"]{--stu-name:#8a3f00}
       <select id="filter-status" onchange="renderStudents()" style="max-width:180px">
         <option value="all">All Statuses</option>
         <option value="active">✅ Active</option>
+          <option value="trial">🎯 Trial</option>
         <option value="suspended">⏸️ Suspended</option>
         <option value="on_leave">🌴 On Leave</option>
       </select>
@@ -1580,6 +1581,7 @@ html[data-theme="light"]{--stu-name:#8a3f00}
     <div class="form-group"><label class="label">Status</label>
       <select id="edit-student-status" onchange="toggleEditVolFields()">
         <option value="active">✅ Active – نشط</option>
+          <option value="trial">🎯 Trial – ترايل</option>
         <option value="volunteer">🤲 Volunteer – متطوع (free)</option>
         <option value="suspended">⏸️ Suspended – متوقف</option>
         <option value="on_leave">🌴 On Leave – في إجازة</option>
@@ -1839,6 +1841,7 @@ html[data-theme="light"]{--stu-name:#8a3f00}
 const DEFAULT_TEACHER_RATE = 5;
 const STUDENT_RATE = 7;
 // Volunteer students (طلبة التطوع): study for free, not counted as active, no revenue, no "remaining hours"
+function stuKey(s){ const st = s.status||'active'; return st==='active' && s.isTrial ? 'trial' : st; }
 function isVolunteer(s){ return !!s && s.status === 'volunteer'; }
 function payingHours(){ return students.filter(s=>!isVolunteer(s)).reduce((a,s)=>a+(s.hoursUsed||0),0); }
 const currSymbol = c => c==='USD'?'$':c==='EUR'?'€':'£';
@@ -2880,6 +2883,7 @@ const goStudentsFiltered = status => {
   if(sel){ sel.value = status; renderStudents(); }
 };
 const statusBadge = st => {
+  if(st==='trial') return '<span class="badge badge-amber">🎯 Trial</span>';
   if(st==='volunteer') return '<span class="badge badge-blue">🤲 Volunteer</span>';
   if(st==='suspended') return '<span class="badge badge-red">⏸️ Suspended</span>';
   if(st==='on_leave')  return '<span class="badge badge-blue">🌴 On Leave</span>';
@@ -3916,11 +3920,18 @@ const openEditStudent=sid=>{ const s=students.find(s=>s.id===sid); if(!s) return
   document.getElementById('edit-student-currency').value=s.currency||'GBP';
   document.getElementById('edit-student-code').value=s.code||'';
   document.getElementById('edit-student-joined').value=s.joinedAt||'';
-  document.getElementById('edit-student-status').value=s.status||'active'; toggleEditVolFields();
+  document.getElementById('edit-student-status').value=stuKey(s); toggleEditVolFields();
   const sel=document.getElementById('edit-student-teacher');
   sel.innerHTML='<option value="">No Teacher</option>'+[...teachers].sort((a,b)=>a.name.localeCompare(b.name)).map(t=>`<option value="${t.id}"${s.teacherId===t.id?' selected':''}>${t.name}</option>`).join('');
   document.getElementById('edit-student-overlay').style.display='flex';
   zoomFill('edit-student-zoom', zoomKeyS(sid));
+};
+// طالب الترايل اشترك: نفتح التعديل جاهز على Active، وبعد الحفظ يتنقل لقايمة النشطين
+const subscribeTrial = sid => {
+  openEditStudent(sid);
+  document.getElementById('edit-student-status').value = 'active'; toggleEditVolFields();
+  const h = document.getElementById('edit-student-bought'); h.value = ''; h.focus();
+  notify('اكتب الساعات والسعر ثم احفظ');
 };
 const closeEditStudent=()=>document.getElementById('edit-student-overlay').style.display='none';
 const saveEditStudent=async()=>{
@@ -3979,7 +3990,7 @@ const saveEditStudent=async()=>{
     currency:document.getElementById('edit-student-currency').value||'GBP',
     code:newCode||s.code,
     joinedAt:document.getElementById('edit-student-joined').value.trim()||s.joinedAt,
-    status:document.getElementById('edit-student-status').value||'active',
+    ...(v => ({ status: v==='trial' ? 'active' : v, ...(v==='trial' ? {isTrial:true} : v==='active' ? {isTrial:false} : {}) }))(document.getElementById('edit-student-status').value||'active'),
   });
   zoomApply('edit-student-zoom', zoomKeyS(sid));
   persist();
@@ -3993,7 +4004,7 @@ const saveEditStudent=async()=>{
     logAction('Edited student', name);
   }
   // If an inactive student is re-activated and their old time slot was meanwhile given to someone else, warn.
-  const _nowActive = (document.getElementById('edit-student-status').value||'active') === 'active';
+  const _nowActive = ['active','trial'].includes(document.getElementById('edit-student-status').value||'active');
   if (_nowActive && oldStudent && !isActiveStudent(oldStudent)) {
     const _pkg = schedules.find(p=>p.studentId===sid);
     if (_pkg) {
@@ -4010,7 +4021,7 @@ let dashCountryBasis = 'all';
 const renderCountryStats = () => {
   const box = document.getElementById('students-country-overview');
   if (!box) return;
-  const isAct = s => (s.status||'active') === 'active';
+  const isAct = s => stuKey(s) === 'active';
   const pool = dashCountryBasis === 'active' ? students.filter(isAct) : students.filter(s=>!isVolunteer(s));
   const total = pool.length;
   const hrsOf = s => s.hoursUsed||0, revOf = s => (s.hoursUsed||0)*(s.rate||STUDENT_RATE);
@@ -4132,7 +4143,7 @@ const dailyCmpTotals = () => {
 const renderDashboard=()=>{
   const totalHours=students.reduce((a,s)=>a+(s.hoursUsed||0),0);
   const totalSalary=teachers.reduce((a,t)=>{ const hrs=teacherHours(t.id); return a+hrs*teacherRate(t)+(parseFloat(t.bonus)||0); },0);
-  const activeStudents=students.filter(s=>(s.status||'active')==='active').length;
+  const activeStudents=students.filter(s=>stuKey(s)==='active').length;
   const suspendedStudents=students.filter(s=>s.status==='suspended').length;
   const onLeaveStudents=students.filter(s=>s.status==='on_leave').length;
   document.getElementById('stats-grid').innerHTML=[
@@ -4147,7 +4158,7 @@ const renderDashboard=()=>{
     {label:'Revenue',value:'£'+(students.filter(s=>!isVolunteer(s)).reduce((a,s)=>a+(s.hoursUsed||0)*(s.rate||STUDENT_RATE),0)).toFixed(2),icon:'💷',color:'var(--green)',onclick:''},
   ].map(c=>`<div class="card" onclick="${c.onclick}" style="border-left:3px solid ${c.color};${c.onclick?'cursor:pointer;transition:opacity .15s':''}" onmouseover="${c.onclick?'this.style.opacity=.75':''}" onmouseout="${c.onclick?'this.style.opacity=1':''}"><div style="font-size:22px;margin-bottom:6px">${c.icon}</div><div style="font-size:26px;font-weight:700;color:${c.color}">${c.value}</div><div class="f12 muted mt4">${c.label}</div></div>`).join('');
 
-  const lowHours=students.filter(s=>(s.status||'active')==='active' && rem(s)<=1).sort((a,b)=>rem(a)-rem(b));
+  const lowHours=students.filter(s=>stuKey(s)==='active' && rem(s)<=1).sort((a,b)=>rem(a)-rem(b));
   document.getElementById('low-hours-alert').innerHTML=lowHours.length===0?'':
     `<div class="card mt16" style="border-left:3px solid var(--red)"><div class="f13 bold red mb12">⚠️ Low / Negative Balance Alert (${lowHours.length})</div>
     ${lowHours.map(s=>{ const t=teachers.find(t=>t.id===s.teacherId), r=rem(s); return `<div class="alert-row"><div><span class="bold">${s.name}</span><span class="muted f12"> · ${t?.name||'—'}</span></div><span class="badge badge-red">${r<0?'−'+Math.abs(r)+'h owed':r+'h left'}</span></div>`; }).join('')}</div>`;
@@ -4155,12 +4166,13 @@ const renderDashboard=()=>{
   // ── Students Status Breakdown ─────────────────────────────────────────────
   const statusGroups = [
     { key:'active',     label:'Active – نشط',       icon:'✅', badgeCls:'badge-green', borderColor:'var(--green)' },
+    { key:'trial',      label:'Trial – ترايل',       icon:'🎯', badgeCls:'badge-amber', borderColor:'#e0a100' },
     { key:'on_leave',   label:'On Leave – في إجازة', icon:'🌴', badgeCls:'badge-blue',  borderColor:'#58a6ff' },
     { key:'suspended',  label:'Suspended – متوقف',   icon:'⏸️', badgeCls:'badge-red',   borderColor:'var(--red)' },
     { key:'volunteer',  label:'Volunteers – متطوعين', icon:'🤲', badgeCls:'badge-blue',  borderColor:'#a371f7' },
   ];
   const statusSections = statusGroups.map(g => {
-    const list = students.filter(s=>(s.status||'active')===g.key).sort((a,b)=>a.name.localeCompare(b.name));
+    const list = students.filter(s=>stuKey(s)===g.key).sort((a,b)=>a.name.localeCompare(b.name));
     if(!list.length) return '';
     const rows = list.map(s=>{
       const t=teachers.find(t=>t.id===s.teacherId);
@@ -4239,10 +4251,10 @@ const renderTeachers=()=>{
 };
 
 const renderStudents=()=>{
-  const act=students.filter(s=>(s.status||'active')==='active').length;
+  const act=students.filter(s=>stuKey(s)==='active').length;
   const sus=students.filter(s=>s.status==='suspended').length;
   const lev=students.filter(s=>s.status==='on_leave').length;
-  document.getElementById('students-title').innerHTML=`Students (${students.filter(s=>!isVolunteer(s)).length}) <span style="font-size:13px;font-weight:400;color:var(--muted)">· ✅${act} ⏸️${sus} 🌴${lev}</span>`;
+  document.getElementById('students-title').innerHTML=`Students (${students.filter(s=>!isVolunteer(s)).length}) <span style="font-size:13px;font-weight:400;color:var(--muted)">· ✅${act} 🎯${students.filter(s=>stuKey(s)==='trial').length} ⏸️${sus} 🌴${lev}</span>`;
   const sel=document.getElementById('filter-teacher');
   const curVal=sel.value;
   const sorted=[...teachers].sort((a,b)=>a.name.localeCompare(b.name));
@@ -4258,7 +4270,7 @@ const renderStudents=()=>{
     !isVolunteer(s) &&
     s.name.toLowerCase().includes(search) &&
     (filterTid==='all'||s.teacherId===filterTid) &&
-    (filterStatus==='all'||(s.status||'active')===filterStatus)
+    (filterStatus==='all'||stuKey(s)===filterStatus)
   );
 
   if(filtered.length===0){ document.getElementById('students-list').innerHTML='<div class="card muted" style="text-align:center;padding:40px">No students found.</div>'; return; }
@@ -4278,7 +4290,7 @@ const renderStudents=()=>{
             ${s.email?`<span class="muted f12">${s.email}</span>`:''}
             <span class="badge badge-amber mono code-pill f12">${s.code}</span>
             ${isDebt?'<span class="badge badge-red">⚠️ Owes hours</span>':''}
-            ${statusBadge(s.status||'active')}
+            ${statusBadge(stuKey(s))}
           </div>
           <div class="muted f12 mt4">Joined ${s.joinedAt} ${s.rate?`· <span class="gold">${currSymbol(s.currency)}${s.rate}/h</span>`:''}</div>
         </div>
@@ -4287,7 +4299,8 @@ const renderStudents=()=>{
           ${isAdmin() ? `<button class="btn-green" onclick="openAttendanceModal('${s.id}','${s.name.replace(/'/g,"\\'")}')">✅ Log Attendance</button>` : ''}
           ${s.phone && isAdmin() ? `<button class="btn-green" onclick="sendWhatsappDirect('${s.id}')">📲 Send WhatsApp</button>` : ''}
           ${isAdmin() ? `<button class="btn-ghost" onclick="copyMsg('${s.id}')">📋 Copy</button>` : ''}
-          ${isAdmin() ? `<button class="btn-ghost" onclick="openEditStudent('${s.id}')">✏️ Edit</button>` : ''}
+          ${isAdmin() && stuKey(s)==='trial' ? `<button class="btn-gold" onclick="subscribeTrial('${s.id}')">⭐ اشترك – Make active</button>` : ''}
+        ${isAdmin() ? `<button class="btn-ghost" onclick="openEditStudent('${s.id}')">✏️ Edit</button>` : ''}
           ${isAdmin() ? `<button class="btn-danger" onclick="deleteStudent('${s.id}')">Remove</button>` : ''}
         </div>
       </div>
@@ -6713,6 +6726,7 @@ const submitAttendance = async () => {
     xt = xtraTarget(sid, existing || []);
     if (xt) attId = xtraId(xt);
     if (xt?.free) { freeHours = hours; hours = 0; }
+    if (xt?.trial) hours = 0;   // ترايل: لا خصم من الطالب ولا حساب للمعلم
     const alreadyToday = (existing||[]).some(r => xt ? r.id === attId : !isXid(r.id) && dayKeyOf(r.logged_at) === todayKey && !(r.note||'').startsWith('❌ ABSENT'));
     if (alreadyToday) {
       errEl.textContent = dupMsg;
@@ -6784,6 +6798,7 @@ const submitAttendance = async () => {
 
     if (sibPair) await attSibSave(sid, sibPair.n1, sibPair.n2, sibPair.more);
     await saveQuestionsToBank(hwRes.items, stu, attId);
+    if (xt?.trial) logAction('Trial session', stu.name);
     if (isAdmin()) await logAction('Logged attendance (admin)', `${stu.name}: ${hours}h${stuTeacher ? ' — credited to ' + stuTeacher.name : ''}`);
     await window.pgLesson?.(sid, document.getElementById('pgl-box'));
     await hcMapSave(sid, document.getElementById('attendance-homework'));
@@ -8350,9 +8365,9 @@ const xtraOpen = () => {
     <label class="label">التاريخ (القاهرة)</label><input type="date" id="xt-date" min="${todayDateKey()}"/>
     <label class="label">الوقت (القاهرة)</label><input type="time" id="xt-time"/>
     <label class="label">المدة بالدقائق</label><input type="number" id="xt-dur" value="60" min="15" step="15"/>
-    <label class="f13" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="xt-free" style="width:auto"/> بدون خصم من ساعات الطالب (وتتحسب للمعلم)</label>
+    <label class="label">نوع الحصة</label><select id="xt-type"><option value="normal">عادية (تتخصم من الطالب وتتحسب للمعلم)</option><option value="free">بدون خصم من الطالب (وتتحسب للمعلم)</option><option value="trial">🎯 حصة ترايل (مجانية للطالب والمعلم)</option></select>
     <div class="flex gap8 mt12"><button class="btn-gold flex1" onclick="xtraSave()">إضافة الحصة</button><button class="btn-ghost" onclick="negClose()">إغلاق</button></div>
-    ${list.map(([k, x]) => `<div class="flex justify-between gap8 mt8"><span class="f13">${nm(x.sid)} · ${x.date} · ${fmt12(x.start)}${x.free ? ' · بدون خصم' : ''}</span><button class="btn-danger" onclick="xtraDel('${k}')">حذف</button></div>`).join('')}</div>`;
+    ${list.map(([k, x]) => `<div class="flex justify-between gap8 mt8"><span class="f13">${nm(x.sid)} · ${x.date} · ${fmt12(x.start)}${x.trial ? ' · 🎯 ترايل' : x.free ? ' · بدون خصم' : ''}</span><button class="btn-danger" onclick="xtraDel('${k}')">حذف</button></div>`).join('')}</div>`;
   ov.classList.add('open');
 };
 const xtraSave = async () => {
@@ -8362,7 +8377,7 @@ const xtraSave = async () => {
   try {
     const tid = students.find(s => s.id === sid)?.teacherId;
     if (await clashAt(sid, tid, { type:'week', pdate:date, start }, dur) && !confirm('⚠️ الموعد متعارض مع حصة تانية للمعلم. تضيفه برضه؟')) return;
-    const key = `${sid}|${date}|${start}`, x = { sid, date, start, dur, free: document.getElementById('xt-free').checked };
+    const key = `${sid}|${date}|${start}`, x = { sid, date, start, dur, free: v('xt-type') === 'free', trial: v('xt-type') === 'trial' };
     await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key:'xtra:' + key, value:JSON.stringify(x) }]) });
     XTRA[key] = x; negClose(); sessRender(); notify('✅ اتضافت الحصة الإضافية');
     logAction('Added extra session', `${students.find(s => s.id === sid)?.name || sid}: ${date} ${start}`);
@@ -12902,7 +12917,7 @@ const hcLastLoad=async sid=>{
 };
 
 // ══ 3) قايمة تجديد الباقات (أدمن) ═══════════════════════════════════════════
-const hcRenewList=()=>students.filter(s=>(s.status||'active')==='active').map(s=>({s,rem:Math.round(((s.hoursBought||0)-(s.hoursUsed||0))*100)/100})).filter(x=>x.rem<=0).sort((a,b)=>a.rem-b.rem||a.s.name.localeCompare(b.s.name));
+const hcRenewList=()=>students.filter(s=>stuKey(s)==='active').map(s=>({s,rem:Math.round(((s.hoursBought||0)-(s.hoursUsed||0))*100)/100})).filter(x=>x.rem<=0).sort((a,b)=>a.rem-b.rem||a.s.name.localeCompare(b.s.name));
 const hcRenewMsg=(s,rem)=>[`🌙 Dear ${s.name},`,'',rem<0?`⏳ Your package is finished, with ${Math.abs(rem)}h overdue.`:rem===0?'⏳ Your package hours are now finished.':`⏳ You have ${rem}h remaining in your package.`,
   '🔔 Please renew your hours so your sessions continue without a break.','','💛 Best regards,',`${INSTITUTE_NAME} 🌟`,rcBrand().website||''].join('\n').trim();
 const hcRenewOpen=()=>{
