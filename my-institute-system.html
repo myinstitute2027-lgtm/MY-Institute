@@ -961,6 +961,7 @@ html[data-theme="light"]{--stu-name:#8a3f00}
           <option value="teacher">By Teacher</option>
         </select>
         <button class="btn-ghost" onclick="tzOpen()">🌍 Time zones</button>
+        <button class="btn-ghost" onclick="rngOpen()">🗓️ تقويم الإلغاءات</button>
         <button class="btn-ghost" onclick="xtraOpen()">➕ حصة إضافية</button>
         <button class="btn-gold" onclick="openStudentScheduleModal()">+ Add Student Schedule</button>
       </div>
@@ -1061,6 +1062,7 @@ html[data-theme="light"]{--stu-name:#8a3f00}
       <button type="button" class="btn-gold" id="ms-v" onclick="msView('v')">↕️ عرض طولي</button>
       <button type="button" class="btn-ghost" id="ms-h" onclick="msView('h')">↔️ عرض عرضي</button>
     </div>
+    <button type="button" class="btn-ghost mb12" onclick="rngOpen()">🗓️ تقويم الإلغاءات</button>
     <div id="myschedule-list"></div>
   </div>
 
@@ -1383,9 +1385,7 @@ html[data-theme="light"]{--stu-name:#8a3f00}
     <input type="hidden" id="edit-sess-day"/>
     <div id="sess-menu" dir="rtl" style="display:flex;flex-direction:column;gap:8px">
 <button class="btn-gold" onclick="copySchedImg()">🖼️ نسخ صورة الجدول الثابت</button>
-      <button class="btn-ghost" onclick="sessCancel('cancel_teacher')">👨‍🏫 إلغاء بناءً على طلب المدرس</button>
-      <button class="btn-ghost" onclick="sessCancel('cancel_student')">🧑‍🎓 إلغاء بناءً على طلب الطالب</button>
-      <button class="btn-ghost" onclick="sessCancel('cancel_admin')">🏛️ إلغاء من الإدارة</button>
+      <button class="btn-ghost" onclick="const [i,d]=tmpKey().split('|');closeEditSess();rngOpen(i,d)">🚫 إلغاء دروس (تقويم الشهر)</button>
       <button class="btn-gold" onclick="sessMode('week')">🕒 تغيير لموعد آخر هذا الأسبوع</button>
       <button class="btn-gold" onclick="sessMode('perm')">💾 تغيير لموعد دائم</button>
       <button class="btn-ghost" id="tmp-undo" onclick="tmpUndo()">↩️ رجوع للموعد الأصلي</button>
@@ -1420,6 +1420,7 @@ html[data-theme="light"]{--stu-name:#8a3f00}
       <label class="label">Subject / Note</label>
       <input id="edit-sess-subject" placeholder="e.g. Quran, Arabic, Math..."/>
     </div>
+    <input id="sess-why" class="mb8" placeholder="سبب التعديل أو النقل (اختياري)"/>
     <div id="edit-conflict-alert" style="display:none;padding:8px 12px;background:var(--red-bg);border:1px solid var(--red-border);border-radius:6px;color:var(--red);font-size:12px;margin-bottom:10px"></div>
     <div class="flex gap8 mt8" dir="rtl">
       <button class="btn-gold flex1" id="sess-save-week" onclick="tmpSave()">حفظ لهذا الأسبوع فقط</button>
@@ -4950,10 +4951,10 @@ const dueLive = async () => {
   const rows = await arrRows(todayDateKey());
   // الحصة اللي اتسجل واجبها (أو غيابها) بتتشال من القايمة
   const today = todayDateKey(), from = l => stuCairoInstant(today, l.start) - 15 * 60000;
-  const logs = await sbFetch(`attendance_log?select=student_id,logged_at&logged_at=gte.${new Date(Math.min(...list.map(from))).toISOString()}&student_id=in.(${list.map(l => encodeURIComponent(l.sid)).join(',')})&limit=200`) || [];
+  const logs = await sbFetch(`attendance_log?select=student_id,logged_at,note&logged_at=gte.${new Date(Date.now() - 36 * 3600e3).toISOString()}&student_id=in.(${list.map(l => encodeURIComponent(l.sid)).join(',')})&limit=200`) || [];
   const late = (await attLoadDecisions(true) || []).filter(d => d.decision === 'recorded');
   const since = (arr, l, at) => arr.filter(r => r.student_id === l.sid && Date.parse(r[at]) >= from(l)).length;
-  return list.filter(l => since(logs, l, 'logged_at') <= since(late, l, 'at')).map(l => {
+  return list.filter(l => logs.filter(r => r.student_id === l.sid && (Date.parse(r.logged_at) >= from(l) || (String(r.note || '').startsWith('❌ ABSENT') && dayKeyOf(r.logged_at) === today))).length <= since(late, l, 'at')).map(l => {
     const sj = rows.find(r => r.kind === 'join' && r.role === 'student' && r.id === l.sid && r.extra === l.start);
     const tj = rows.find(r => r.kind === 'join' && r.role === 'teacher' && r.id === currentUser.teacherId && r.extra === l.start);
     const st = students.find(x => x.id === l.sid);
@@ -4964,7 +4965,7 @@ const dueLiveHTML = () => {
   if (!isTeacherRole() || !(dueB.live || []).length) return '';
   return `<div class="due-card" style="border-color:#3fb950;margin-bottom:8px"><div class="due-h" style="color:#3fb950">🎥 Lessons now</div>` +
     dueB.live.map(l => `<div class="due-row"><div class="due-who"><b>${_esc(l.name)}</b><div class="muted">${fmt12(l.start)} – ${fmt12(l.end)} · ${l.stuAt ? '<span style="color:#3fb950">🟢 student joined at ' + cairoHM(l.stuAt) + '</span>' : 'student not in yet'}</div></div>
-      <div class="due-btns"><button class="btn-gold" onclick="teacherJoin('${_esc(l.sid)}','${l.start}')">${l.tchAt ? '🎥 Open lesson again' : '🎥 Join lesson'}</button>${l.half ? `<button class="btn-green" onclick="dueRec('${_esc(l.sid)}','${todayDateKey()}',false)">📝 تسجيل الواجب</button>` : ''}<button class="btn-ghost" onclick="lcOpen('${_esc(l.sid)}','${l.start}')">🚫 تم إلغاء الدرس</button>${l.started ? `<button class="btn-danger" onclick="dueRec('${_esc(l.sid)}','${todayDateKey()}',true)">❌ غاب</button>` : ''}</div></div>`).join('') + '</div>';
+      <div class="due-btns"><button class="btn-gold" onclick="teacherJoin('${_esc(l.sid)}','${l.start}')">${l.tchAt ? '🎥 Open lesson again' : '🎥 Join lesson'}</button><button class="btn-danger" onclick="dueRec('${_esc(l.sid)}','${todayDateKey()}',true)">❌ غياب</button>${l.half ? `<button class="btn-green" onclick="dueRec('${_esc(l.sid)}','${todayDateKey()}',false)">📝 تسجيل الواجب</button>` : ''}<button class="btn-ghost" onclick="lcOpen('${_esc(l.sid)}','${l.start}')">🚫 تم إلغاء الدرس</button>${l.started ? `<button class="btn-danger" onclick="dueRec('${_esc(l.sid)}','${todayDateKey()}',true)">❌ غاب</button>` : ''}</div></div>`).join('') + '</div>';
 };
 const teacherJoin = (sid, start) => {
   const l = (dueB.live || []).find(x => x.sid === sid && x.start === start); if (!l) return;
@@ -7609,6 +7610,7 @@ const lcDateKey = (sid, start) => {
   return null;
 };
 const lcOpen = (sid, start) => {
+  return rngOpen(sid, lcDateKey(sid, start) || undefined);
   const dk = lcDateKey(sid, start);
   if (!dk) return notify('⚠️ مقدرتش ألغي الحصة دي من هنا', false);
   lcClose();
@@ -7619,6 +7621,7 @@ const lcOpen = (sid, start) => {
     <div class="f15 bold gold">إلغاء درس ${_esc(name)}</div><div class="f13 muted">مين اللي ألغى الدرس؟</div>
     ${[['cancel_student','🧑‍🎓 الطالب'],['cancel_teacher','👨‍🏫 أنا (المعلم)'],['cancel_admin','🏛️ الإدارة']].map(([by, label]) =>
       `<button class="btn-ghost" onclick="lcCancel('${_esc(sid)}','${dk}','${by}')">${label}</button>`).join('')}
+    <button class="btn-ghost" onclick="lcClose();rngOpen('${_esc(sid)}')">📅 إلغاء لعدة أيام أو أسابيع</button>
     <button class="btn-gold" onclick="lcClose()">رجوع</button></div>`;
   document.body.appendChild(ov);
 };
@@ -7634,6 +7637,81 @@ const lcCancel = async (sid, dk, by) => {
   notify(`🚫 تم تسجيل إلغاء الدرس — ${name}`);
   try { logAction('Lesson cancelled (teacher)', `${name} · ${dk} · ${by}`); } catch(_) {}
   renderMyStudents(); dueRefresh(true);
+};
+
+// ── تقويم إلغاء الدروس (شهر كامل) ──
+let RNG = null, rngBusy = false;
+const rngClose = () => { document.getElementById('rng-ask')?.remove(); RNG = null; };
+const rngStudents = () => students.filter(s => isActiveStudent(s) && (isAdmin() || s.teacherId === currentUser.teacherId) && schedules.some(p => p.studentId === s.id));
+const rngOpen = async (sid, pre) => {
+  const list = rngStudents(); if (!list.length) return notify('⚠️ مفيش طلاب ليهم مواعيد', false);
+  rngClose();
+  try { TMP = await tmpFetch('tmp:'); } catch(e) { return notify('⚠️ ' + e.message, false); }
+  RNG = { sid: sid || list[0].id, month: (pre || todayDateKey()).slice(0, 7), sel: new Set(pre ? [pre] : []), by: 'cancel_student' };
+  const ov = document.createElement('div');
+  ov.id = 'rng-ask'; ov.className = 'overlay-base'; ov.style.display = 'flex';
+  document.body.appendChild(ov); rngPaint();
+};
+const rngMonth = step => { const [y, m] = RNG.month.split('-').map(Number); RNG.month = new Date(Date.UTC(y, m - 1 + step, 1)).toISOString().slice(0, 7); rngPaint(); };
+const rngStudent = sid => { RNG.sid = sid; RNG.sel.clear(); rngPaint(); };
+const rngToggle = dk => { RNG.sel.has(dk) ? RNG.sel.delete(dk) : RNG.sel.add(dk); rngPaint(); };
+const rngLessons = () => {
+  const days = (schedules.find(p => p.studentId === RNG.sid)?.days || []).map(d => d.day);
+  const [y, m] = RNG.month.split('-').map(Number), n = new Date(Date.UTC(y, m, 0)).getUTCDate(), out = [];
+  for (let i = 1; i <= n; i++) { const dk = RNG.month + '-' + String(i).padStart(2, '0'); if (days.includes(wdOf(dk))) out.push(dk); }
+  return out;
+};
+const rngAll = () => { rngLessons().filter(dk => dk >= todayDateKey() && !TMP[RNG.sid + '|' + dk]?.cancel).forEach(dk => RNG.sel.add(dk)); rngPaint(); };
+const rngPaint = () => {
+  const ov = document.getElementById('rng-ask'); if (!ov || !RNG) return;
+  const today = todayDateKey(), lessons = new Set(rngLessons()), [y, m] = RNG.month.split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), n = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  let cells = ['أحد','اثن','ثلا','أرب','خمي','جمع','سبت'].map(x => `<div class="f12 muted">${x}</div>`).join('') + '<div></div>'.repeat(first);
+  for (let i = 1; i <= n; i++) {
+    const dk = RNG.month + '-' + String(i).padStart(2, '0'), off = TMP[RNG.sid + '|' + dk]?.cancel, on = lessons.has(dk) && dk >= today;
+    const col = RNG.sel.has(dk) ? 'background:#d4a017;color:#000' : off ? 'background:#a33;color:#fff' : on ? 'background:#1f6f43;color:#fff' : 'background:transparent;color:inherit;opacity:.35';
+    cells += `<button type="button" ${on || (off && dk >= today) ? `onclick="rngToggle('${dk}')"` : 'disabled'} style="padding:9px 0;border-radius:8px;border:1px solid #8884;${col}">${i}</button>`;
+  }
+  const sel = [...RNG.sel], cancel = sel.filter(dk => !TMP[RNG.sid + '|' + dk]?.cancel).length, back = sel.length - cancel;
+  ov.innerHTML = `<div class="modal-base" dir="rtl" style="width:360px;max-height:92vh;overflow:auto;display:flex;flex-direction:column;gap:8px">
+    <div class="f15 bold gold">إلغاء الدروس</div>
+    <select onchange="rngStudent(this.value)">${rngStudents().map(s => `<option value="${_esc(s.id)}"${s.id === RNG.sid ? ' selected' : ''}>${_esc(s.name)}</option>`).join('')}</select>
+    <div class="flex justify-between items-center"><button class="btn-ghost" onclick="rngMonth(-1)">›</button><b>${new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('ar-EG', { month:'long', year:'numeric', timeZone:'UTC' })}</b><button class="btn-ghost" onclick="rngMonth(1)">‹</button></div>
+    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center">${cells}</div>
+    <div class="f12 muted">🟩 يوم درس · 🟨 مختار · 🟥 ملغي (اختاره لو عايز ترجّعه)</div>
+    <button class="btn-ghost" onclick="rngAll()">تحديد كل دروس الشهر</button>
+    <select onchange="RNG.by=this.value">${[['cancel_student','ألغاه الطالب'],['cancel_teacher','ألغاه المعلم'],['cancel_admin','ألغته الإدارة']].map(([v, l]) => `<option value="${v}"${RNG.by === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+    <input placeholder="سبب الإلغاء (اختياري)" value="${_esc(RNG.why || '').replace(/"/g, '&quot;')}" oninput="RNG.why=this.value">
+    ${cancel ? `<button class="btn-danger" onclick="rngApply(false)">🚫 إلغاء ${cancel} درس</button>` : ''}
+    ${back ? `<button class="btn-green" onclick="rngApply(true)">♻️ استرجاع ${back} درس</button>` : ''}
+    <button class="btn-gold" onclick="rngClose()">إغلاق</button></div>`;
+};
+const rngApply = async restore => {
+  if (rngBusy || !RNG) return;
+  const { sid, by } = RNG, why = (RNG.why || '').trim(), name = students.find(s => s.id === sid)?.name || sid;
+  const L = [...RNG.sel].filter(dk => !!TMP[sid + '|' + dk]?.cancel === restore).sort();
+  if (!L.length || !confirm(`${restore ? 'استرجاع' : 'إلغاء'} ${L.length} درس للطالب ${name}؟`)) return;
+  const starts = L.map(dk => ({ date:dk, start:TMP[sid + '|' + dk]?.start || schedules.find(p => p.studentId === sid)?.days.find(d => d.day === wdOf(dk))?.start }));
+  let done = 0; rngBusy = true;
+  try {
+    for (const dk of L) {
+      const key = sid + '|' + dk;
+      if (restore) { await sessDropDecision(key); await tmpDrop(key); }
+      else { const v = { cancel:true, by, who:currentUser.displayName, why }; await dueWriteDecision(sid, dk, by); await sessPut(key, v); TMP[key] = v; }
+      done++;
+    }
+    notify(`${restore ? '♻️ تم استرجاع' : '🚫 تم إلغاء'} ${done} درس — ${name}`);
+  } catch(e) { notify(`⚠️ اتنفذ ${done} من ${L.length} بس: ${e.message}`, false); }
+  rngBusy = false;
+  rngClose();
+  if (!done) return;
+  try { logAction(restore ? 'Lessons restored' : 'Lessons cancelled', `${name} · ${L.slice(0, done).join(', ')}`); } catch(_) {}
+  sessRender(); if (isTeacherRole()) { renderMyStudents(); dueRefresh(true); }
+  if (!restore && isAdmin()) {
+    await miMessage(sid, 'cancel', starts[0]);
+    const t = document.getElementById('mi-text');
+    if (t && done > 1) t.value = `Assalamu alaikum ${name},\n\nYour lessons on these dates have been cancelled:\n${L.slice(0, done).map(d => '• ' + d).join('\n')}\n\nMY Institute`;
+  }
 };
 
 // حالة الحصة خلال الأسبوع الحالي (بتوقيت القاهرة): ملغية / انتهت
@@ -7659,7 +7737,7 @@ const renderMySchedule = () => {
   const todayDay = DAYS[[1,2,3,4,5,6,0][now.getDay()]];
 
   const byDay = DAYS.map(day=>{
-    const daySess = mySchedules.flatMap(({stu,pkg}) => weekDays(pkg).filter(d=>d.day===day).map(d=>({stu,pkg,d})))
+    const daySess = mySchedules.flatMap(({stu,pkg}) => weekDays(pkg).filter(d=>d.day===day && !(d.o && d.o.cancel)).map(d=>({stu,pkg,d})))
       .sort((a,b)=>timeToMins(a.d.start)-timeToMins(b.d.start));
     if (!daySess.length) return '';
     const isToday = day === todayDay;
@@ -7677,7 +7755,7 @@ const renderMySchedule = () => {
             <div class="ms-tags">
               ${st === 'is-off' || (st && !isToday) ? `<span class="ms-state">${st === 'is-off' ? '🚫 ملغية' : '✓ انتهت'}</span>` : ''}
               ${pkg.subject?`<span class="badge badge-blue f12">${pkg.subject}</span>`:''}
-              ${o ? `<span class="badge badge-amber">${tmpBadge({...d, sid:stu.id})}</span>` : ''}
+              ${o && tmpBadge({...d, sid:stu.id}) ? `<span class="badge badge-amber" style="white-space:normal">${tmpBadge({...d, sid:stu.id})}</span>` : ''}
               ${(!isVolunteer(stu) && ((stu.hoursBought||0)-(stu.hoursUsed||0))<=0)?`<span class="badge badge-red f12">⛔ No hours</span>`:''}
             </div>
           </div>
@@ -8117,7 +8195,7 @@ const tmpRefresh = () => {
 const ovDk = (sid, day) => {
   const today = todayDateKey();
   return Object.keys(TMP).filter(k => k.startsWith(sid + '|')).map(k => [k.slice(sid.length + 1), TMP[k]])
-    .filter(([dk, o]) => STU_DAYS[new Date(dk + 'T00:00:00Z').getUTCDay()] === day && (o.date > dk ? o.date : dk) >= today)
+    .filter(([dk, o]) => STU_DAYS[new Date(dk + 'T00:00:00Z').getUTCDay()] === day && (o.date > dk ? o.date : dk) >= today && Date.parse(dk) - Date.parse(today) < 7 * 86400e3)
     .map(x => x[0]).sort()[0] || nextDk(day);
 };
 const tmpFor = (sid, day) => TMP[sid + '|' + ovDk(sid, day)];
@@ -8159,7 +8237,7 @@ const xtraTarget = (sid, rows) => {
   return !regular || rows.some(r => !isXid(r.id) && dayKeyOf(r.logged_at) === dk) ? free : null;
 };
 const lessonTools = (sid, d, withHw) => {
-  if ((d.o && d.o.cancel) || d.day !== DAYS[[1,2,3,4,5,6,0][new Date().getDay()]]) return '';
+  if ((d.o && d.o.cancel) || d.day !== DAYS[[1,2,3,4,5,6,0][new Date().getDay()]]) return withHw ? `<button class="btn-ghost" style="padding:4px 10px;font-size:11px" onclick="event.stopPropagation();rngOpen('${sid}')">📅 إلغاء دروس</button>` : '';
   const n = new Date(), ended = n.getHours() * 60 + n.getMinutes() > timeToMins(d.start) + (d.dur || 60);
   const btn = (cls, fn, label) => `<button class="${cls}" style="padding:4px 10px;font-size:11px" onclick="event.stopPropagation();${fn}">${label}</button>`;
   const lock = !ended ? '' : reactOn(sid, d.start) ? '<span class="badge badge-green">🔓 مفعّلة</span>'
@@ -8167,8 +8245,9 @@ const lessonTools = (sid, d, withHw) => {
   if (withHw) hwLoad();
   const xt = d.o && d.o.extra;
   const sent = hwDay === todayDateKey() && HW_DONE[xt ? sid + '|x' + d.start.replace(':', '') : sid];
-  const hw = !withHw ? '' : sent === 'hw' ? '<span class="badge badge-green">✅ تم إرسال الواجب</span>' : sent === 'abs' ? '<span class="badge badge-red">❌ اتسجل غياب</span>' : btn('btn-green', xt ? `xtraRec('${sid}','${d.start}')` : `dueRec('${sid}','${todayDateKey()}',false)`, '📝 إرسال الواجب');
-  return `<span style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center">${lock}${hw}</span>`;
+  const hw = !withHw ? '' : sent === 'hw' ? '<span class="badge badge-green">✅ تم إرسال الواجب</span>' : sent === 'abs' ? '<span class="badge badge-red">❌ اتسجل غياب</span>' : btn('btn-green', xt ? `xtraRec('${sid}','${d.start}')` : `dueRec('${sid}','${todayDateKey()}',false)`, '📝 إرسال الواجب') + (xt ? '' : btn('btn-danger', `dueRec('${sid}','${todayDateKey()}',true)`, '❌ غياب'));
+  const rng = withHw ? btn('btn-ghost', `rngOpen('${sid}')`, '📅 إلغاء دروس') : '';
+  return `<span style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center">${lock}${hw}${rng}</span>`;
 };
 const reactivateLesson = async (sid, start, dur) => {
   const v = { start, until: Date.now() + Math.max(dur, 60) * 60000 };
@@ -8212,7 +8291,7 @@ const stuCancel = async (dk, startMs, cairoStart) => {
   try {
     await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify([{ key: attDecKey(sid, odk), value: JSON.stringify({ student_id:sid, student_name:name, teacher_id:STU.data.tid || null, date:odk, decision:'cancel_student', by:name, at, src:'student' }) }]) });
-    await sessPut(sid + '|' + odk, { cancel:true, by:'cancel_student' });
+    await sessPut(sid + '|' + odk, { cancel:true, by:'cancel_student', who:name });
     await sessPut(sid + '|n|' + odk, { note:true, name, dk, start:cairoStart, at });
     notify('✅ Lesson cancelled. Your teacher and the administration have been notified.'); stuRefresh(true);
   } catch(e) { notify('⚠️ ' + e.message, false); }
@@ -8269,7 +8348,7 @@ const applyMove = async (sid, r, tid, byStudent) => {
     schedules = schedules.map(p => p.studentId === sid ? { ...p, days } : p);
     await tmpDrop(sid + '|' + r.dk);
   } else {
-    const v = { start:r.start, dur, day:r.day, date:pdate };
+    const v = { start:r.start, dur, day:r.day, date:pdate, who:'باتفاق الطالب والمعلم', why:r.cmt || '' };
     if (pdate === r.dk) { delete v.day; delete v.date; }
     TMP = await tmpFetch('tmp:');
     await sessDropDecision(sid + '|' + r.dk);
@@ -8434,7 +8513,18 @@ const inboxPoll = async () => {
   try { TMP = await tmpFetch('tmp:'); inboxPaint(); } catch(e) {}
 };
 setInterval(inboxPoll, 30000);
-const tmpBadge = d => !d.o ? '' : d.o.extra ? '➕ إضافية ' + d.o.date.slice(5) : d.o.cancel ? '🚫 متكنسلة ' + ovDk(d.sid, d.from).slice(5) : d.o.day ? '🕒 منقولة من ' + d.from + ' · ' + d.o.date.slice(5) : '🕒 موعد مؤقت ' + ovDk(d.sid, d.from).slice(5);
+const tmpBadge = d => {
+  const o = d.o; if (!o) return '';
+  if (o.extra) return '➕ إضافية ' + o.date.slice(5);
+  const dk = ovDk(d.sid, d.from), date = o.date || dk, today = todayDateKey();
+  const start = o.start || schedules.find(p => p.studentId === d.sid)?.days.find(x => x.day === d.from)?.start || d.start;
+  // التذكير بيختفي بعد انتهاء الدرس
+  if (date < today || (date === today && attNowCairoMin() >= timeToMins(start) + (o.dur || d.dur || 60))) return '';
+  const role = { cancel_student:'الطالب', cancel_teacher:'المعلم', cancel_admin:'الإدارة' }[o.by];
+  const who = [role, o.who].filter(Boolean).join(' - ');
+  const what = o.cancel ? '🚫 ملغية ' + date.slice(5) : o.day ? '🕒 منقولة من ' + d.from + ' · ' + date.slice(5) : '🕒 موعد مؤقت ' + date.slice(5);
+  return what + (who ? ' · بواسطة: ' + _esc(who) : '') + (o.why ? ' · السبب: ' + _esc(o.why) : '');
+};
 const tmpKey = () => { const sid = document.getElementById('edit-sess-pkg-sid').value; return sid + '|' + ovDk(sid, document.getElementById('edit-sess-day').value); };
 const tmpDrop = async key => { await sbFetch(`settings?key=eq.${encodeURIComponent('tmp:' + key)}`, { method:'DELETE' }); delete TMP[key]; };
 const sessMode = mode => {
@@ -8475,7 +8565,7 @@ const tmpSave = async () => {
   if (!start) return notify('اكتب الوقت صح، مثلًا 1:30', false);
   const clash = weekClashes(sid, newDay !== day || dk < todayDateKey() ? nextDk(newDay) : dk, start, dur);
   if (clash.length && !confirm('⚠️ Conflict:\n' + clash.join('\n') + '\n\nSave anyway?')) return;
-  const v = { start, dur };
+  const v = { start, dur, who:currentUser.displayName, why:document.getElementById('sess-why').value.trim() };
   if (newDay !== day || dk < todayDateKey()) { v.day = newDay; v.date = nextDk(newDay); }
   const miWas = () => { const [sid, dk] = key.split('|'), o = TMP[key] || {}, x = schedules.find(p => p.studentId === sid)?.days.find(d => d.day === miDayName(dk)); return { date:o.date || dk, start:o.start || x?.start }; };
   const was = miWas();
@@ -8503,6 +8593,7 @@ const openEditSess = (sid, day) => {
   document.getElementById('edit-sess-pkg-sid').value = sid;
   document.getElementById('edit-sess-day').value = day;
   const o = tmpFor(sid, day);
+  document.getElementById('sess-why').value = (o && o.why) || '';
   document.getElementById('edit-sess-label').textContent = `${day} ${ovDk(sid, day)} · ${stu?.name||''}`;
   document.getElementById('tmp-undo').style.display = o ? '' : 'none';
   sessTimeSet((o && o.start) || d.start);
@@ -11969,7 +12060,7 @@ const submitAbsence = async () => {
 
   // Show copyable message
   const copyId = 'abs_' + sid + '_' + Date.now();
-  const remaining = (stu.hoursBought||0)-newHoursUsed;
+  const remaining = (stu.hoursBought||0)-newAbsenceHours;
   const fullMsg = isVolunteer(stu) ? msg : `${msg}\n\n⏳ Remaining hours: ${remaining}h`;
   notify(`❌ Absence logged — message ready to copy`, false);
 
