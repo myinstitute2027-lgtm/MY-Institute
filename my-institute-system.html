@@ -717,6 +717,7 @@ html[data-theme="light"]{--stu-name:#8a3f00}
   <button class="nav-btn" id="nav-stucourses" onclick="showPage('stucourses')" style="display:none">🎓 Courses & Library</button>
   <button class="nav-btn" id="nav-sturem" onclick="showPage('sturem')" style="display:none">🔔 Reminders</button>
   <button class="nav-btn" id="nav-stureports" onclick="showPage('stureports')" style="display:none">📝 My Reports</button>
+<button class="nav-btn" id="nav-stufb" onclick="showPage('stufb')" style="display:none">⭐ Feedback</button>
   <button class="nav-btn" id="nav-mynotifs" onclick="showPage('mynotifs')" style="display:none">🔔 Reminders <span id="notif-badge" style="display:none;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px"></span></button>
   <button class="nav-btn" id="nav-sendnotifs" onclick="showPage('sendnotifs')" style="display:none">📣 Send Reminder <span id="notif-admin-badge" style="display:none;background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px"></span></button>
 </div>
@@ -750,6 +751,7 @@ html[data-theme="light"]{--stu-name:#8a3f00}
 
   <!-- DASHBOARD -->
   <div class="page active" id="page-dashboard">
+<button type="button" class="btn-ghost mb12" onclick="fbAdmin()">⭐ آراء الطلاب وتقييماتهم</button>
     <div class="stats-grid" id="stats-grid"></div>
     <div id="low-hours-alert"></div>
     <div class="card mt16" id="students-country-overview"></div>
@@ -961,6 +963,7 @@ html[data-theme="light"]{--stu-name:#8a3f00}
           <option value="teacher">By Teacher</option>
         </select>
         <button class="btn-ghost" onclick="tzOpen()">🌍 Time zones</button>
+        <button class="btn-ghost" onclick="avOpen()">🕘 دوام وإجازات المعلمين</button>
         <button class="btn-ghost" onclick="rngOpen()">🗓️ تقويم الإلغاءات</button>
         <button class="btn-ghost" onclick="xtraOpen()">➕ حصة إضافية</button>
         <button class="btn-gold" onclick="openStudentScheduleModal()">+ Add Student Schedule</button>
@@ -1149,7 +1152,8 @@ html[data-theme="light"]{--stu-name:#8a3f00}
 
   <!-- STUDENT: REPORTS -->
   <!-- STUDENT: LESSONS -->
-  <div class="page" id="page-stuhome">
+  <div class="page" id="page-stufb"><div id="fb-body" dir="ltr" style="max-width:560px;margin:auto"></div></div>
+<div class="page" id="page-stuhome">
     <div class="f18 bold mb16">🏠 My Lessons</div>
     <div id="stuhome-body"><div class="card muted" style="text-align:center;padding:40px">Loading…</div></div>
   </div>
@@ -2337,6 +2341,7 @@ const applyRoleUI = () => {
     document.getElementById('nav-stucourses').style.display='';
     document.getElementById('nav-sturem').style.display='';
     document.getElementById('nav-stureports').style.display='';
+document.getElementById('nav-stufb').style.display='';
     document.getElementById('current-user-pill').innerHTML = `👤 <span class="bold">${_esc(currentUser.displayName)}</span> <span class="muted">(Student)</span>`;
     return;
   }
@@ -2823,7 +2828,7 @@ const notify = (msg, ok=true) => {
 const ADMIN_ONLY_PAGES = ['teachermeet','portal','arrivals','dashboard','teachers','students','volunteers','salary','schedule','history','snapshots','auditlog','backup','attendance','reports','punctuality','accounts','addTeacher','addStudent','phrases','qbank','sendnotifs'];
 const TEACHER_ONLY_PAGES = ['mystudents','myschedule','mysalary','mynotifs'];
 
-const STU_PAGES = ['stuhome','stuhw','stucourses','sturem','stureports'];
+const STU_PAGES = ['stufb','stuhome','stuhw','stucourses','sturem','stureports'];
 const showPage = async id => {
   if (isStudentRole()) { if (!STU_PAGES.includes(id) && id !== 'exams' && id !== 'msgs' && id !== 'progress') id = 'stuhome'; }
   else if (STU_PAGES.includes(id)) id = isAdmin() ? 'dashboard' : 'mystudents';
@@ -2840,6 +2845,7 @@ const showPage = async id => {
   const navBtn = document.getElementById('nav-'+id);
   if (navBtn) navBtn.classList.add('active');
   if (id === 'stureports') { loadStudentReports(); return; }
+  if (id === 'stufb') { fbPage(); return; }
   if (id === 'stuhome' || id === 'stuhw') { stuRefresh(true); if (id === 'stuhw') hcStudent(); return; }
   if (id === 'stucourses' || id === 'sturem') { stuPortalShow(); return; }
   if (id === 'portal') { portalAdminOpen(); return; }
@@ -5180,6 +5186,7 @@ const stuRender = () => {
   if (onHw && D.hw.length) { try { localStorage.setItem(stuSeenKey(), D.hw[0].at); } catch(_) {} }
 };
 const stuRefresh = async force => {
+  if (!force && document.getElementById('rq-times')) return;
   if (!currentUser || !isStudentRole() || STU.busy) return;
   if (!force && (document.getElementById('stu-req-box')?.childElementCount || document.getElementById('stu-neg-box')?.childElementCount)) return;   // الطالب بيملا طلب
   STU.busy = true;
@@ -5191,6 +5198,7 @@ const stuRefresh = async force => {
   STU.busy = false; stuRender(); try { stuPortalPaint(); } catch(_) {}
 };
 const stuStart = () => {
+  setTimeout(fbRemind, 2500);
   arrWrite('login', 'student', currentUser.studentId, currentUser.displayName, '-', {}).catch(() => {});
   stuRefresh(true).then(stuAutoJoin);
   if (STU.timer) clearInterval(STU.timer);
@@ -8266,19 +8274,86 @@ const stuReqHTML = n => {
   return `<div class="flex gap8 mt8 flex-wrap" dir="ltr">${r?.status === 'countered' ? '' : `<button class="btn-ghost" onclick="stuAskForm('${n.dk}')">🕒 Request a new time</button>`}<button class="btn-danger" onclick="stuCancel('${n.dk}',${n.start},'${n.cairoStart}')">🚫 Cancel lesson</button></div>
     ${st ? `<div class="f12 muted mt8" dir="ltr">${st}</div>` : ''}<div id="stu-req-box"></div>`;
 };
+// ساعات عمل المعلمين بتوقيت القاهرة (بالدقايق) وخطوة المواعيد
+const RQ_FROM = 8 * 60, RQ_TO = 23 * 60, RQ_STEP = 30;
+let RQ = null;
+const stuFreeSlots = async (dk, type) => {
+  const sid = currentUser.studentId, tid = STU.data.tid || (STU.data.st || {}).teacher_id;
+  if (!tid) throw new Error('No teacher assigned yet');
+  const ids = [...new Set((await sbFetch(`students?teacher_id=eq.${stuEnc(tid)}&select=id`) || []).map(x => x.id).concat(sid))];
+  const rows = await sbFetch(`schedules?student_id=in.(${ids.map(stuEnc).join(',')})&select=student_id,days`) || [];
+  const tmp = await tmpFetch('tmp:'), od = origDk(tmp, sid, dk), mine = (rows.find(p => p.student_id === sid)?.days || []);
+  const moving = mine.find(d => d.day === wdOf(od)) || {}, dur = tmp[sid + '|' + od]?.dur || moving.dur || 60;
+  const out = [], av = await setGet('avail:' + tid) || {};
+  for (let i = 0; i < (type === 'perm' ? 7 : 14); i++) {
+    const date = new Date(Date.parse(todayDateKey()) + i * 86400e3).toISOString().slice(0, 10), day = wdOf(date), busy = [];
+    const cfg = (av.days || {})[day] || {};
+    if (cfg.off || (type !== 'perm' && av.vacFrom && date >= av.vacFrom && date <= (av.vacTo || av.vacFrom))) continue;
+    const lo = cfg.from ? timeToMins(cfg.from) : RQ_FROM, hi = cfg.to ? timeToMins(cfg.to) : RQ_TO;
+    const add = (st, du) => st && busy.push([timeToMins(st), timeToMins(st) + (du || 60)]);
+    rows.forEach(p => (p.days || []).forEach(d => {
+      const self = p.student_id === sid;
+      if (type === 'perm') { if (d.day === day && !(self && d.day === moving.day)) add(d.start, d.dur); return; }
+      if (d.day === day && !(self && date === od) && !tmp[p.student_id + '|' + date]) add(d.start, d.dur);
+    }));
+    if (type !== 'perm') {
+      Object.entries(tmp).forEach(([k, o]) => {
+        const [id, odk, more] = k.split('|');
+        if (more || !ids.includes(id) || !o.start || o.cancel || (id === sid && odk === od) || (o.date || odk) !== date) return;
+        add(o.start, o.dur);
+      });
+      Object.values(XTRA).filter(x => ids.includes(x.sid) && x.date === date).forEach(x => add(x.start, x.dur));
+    }
+    busy.forEach(([x, y]) => {
+      const start = attPad(Math.floor(x / 60)) + ':' + attPad(x % 60);
+      out.push({ day, pdate:date, start, at:stuCairoInstant(date, start), mins:y - x, booked:true });
+    });
+    for (let m = lo; m + dur <= hi; m += RQ_STEP) {
+      if (busy.some(([x, y]) => m < y && m + dur > x)) continue;
+      const start = attPad(Math.floor(m / 60)) + ':' + attPad(m % 60), at = stuCairoInstant(date, start);
+      if (at > Date.now()) out.push({ day, pdate:date, start, at });
+    }
+  }
+  return out;
+};
 const stuAskForm = dk => {
   document.getElementById('stu-req-box').innerHTML = `<div dir="ltr" class="mt8" style="display:flex;flex-direction:column;gap:8px">
-    <select id="rq-type"><option value="week">This time only</option><option value="perm">Permanent (every week)</option></select>
-    <label class="f12 muted">Date and time (your time)</label><input type="datetime-local" id="rq-dt"/>
+    <select id="rq-type" onchange="stuSlotsLoad('${dk}')"><option value="week">This time only</option><option value="perm">Permanent (every week)</option></select>
+    <label class="f12 muted">Your teacher's available times (shown in your time)</label>
+    <div id="rq-times" style="display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto"></div>
     <textarea id="rq-cm" rows="3" maxlength="500" dir="auto" class="mt8" style="width:100%" placeholder="Comment (optional): you can suggest other times"></textarea>
-    <button class="btn-gold" onclick="stuAskSend('${dk}')">Send request</button></div>`;
+    <button class="btn-gold" onclick="stuAskSend('${dk}')">Send request</button>
+    <button class="btn-ghost" onclick="document.getElementById('stu-req-box').innerHTML=''">✕ Close</button></div>`;
+  stuSlotsLoad(dk);
 };
+const stuSlotsLoad = async dk => {
+  const box = document.getElementById('rq-times'), type = document.getElementById('rq-type').value, z = stuZone(STU.data.st);
+  RQ = null; box.textContent = 'Loading available times…';
+  try {
+    const list = (await stuFreeSlots(dk, type)).map(c => ({ ...c,
+      label: new Date(c.at).toLocaleDateString('en-US', { timeZone:z, weekday:'long', ...(type === 'perm' ? {} : { month:'short', day:'numeric' }) }),
+      time: new Date(c.at).toLocaleTimeString('en-US', { timeZone:z, hour:'numeric', minute:'2-digit' }) }));
+    if (document.getElementById('rq-type').value !== type) return;
+    RQ = { list, pick:null };
+    list.sort((a, b) => a.at - b.at);
+    stuSlotsPaint();
+  } catch(e) { box.textContent = 'Could not load the times: ' + e.message; }
+};
+const stuSlotsPaint = () => {
+  if (!RQ) return;
+  const z = stuZone(STU.data.st), hm = ms => new Date(ms).toLocaleTimeString('en-US', { timeZone:z, hour:'numeric', minute:'2-digit' });
+  document.getElementById('rq-times').innerHTML = [...new Set(RQ.list.map(c => c.label))].map(day => `<div class="card" style="padding:8px;margin:0"><div class="bold gold f13">${day}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${RQ.list.map((c, i) => c.label !== day ? '' : c.booked
+      ? `<div class="f12" style="flex-basis:100%;padding:6px 8px;border-radius:6px;background:#8883;opacity:.7">🔒 Booked · ${hm(c.at)} – ${hm(c.at + c.mins * 60000)}</div>`
+      : `<button type="button" class="${RQ.pick === c ? 'btn-gold' : 'btn-ghost'}" style="padding:4px 8px;font-size:12px" onclick="stuPick(${i})">${c.time}</button>`).join('')}</div></div>`).join('') || 'No free times. Please write a comment to the institute.';
+};
+const stuPick = i => { const box = document.getElementById('rq-times'), y = box.scrollTop; RQ.pick = RQ.list[i]; stuSlotsPaint(); box.scrollTop = y; };
 // المواعيد بتوقيت الطالب ومتخزنة بتوقيت القاهرة
 const stuAskSend = async dk => {
   const sid = currentUser.studentId, v = id => document.getElementById(id).value;
-  if (!v('rq-dt')) return notify('Please choose a date and time', false);
-  const z = stuZone(STU.data.st), c = zoneToCairo(v('rq-dt'), z), type = v('rq-type');
-  if (c.at <= Date.now() || (type === 'week' && c.at > Date.now() + 14 * 86400e3)) return notify('Please choose a time within the next two weeks', false);
+  const c = RQ && RQ.pick;
+  if (!c) return notify('Please choose one of the available times', false);
+  const z = stuZone(STU.data.st), type = v('rq-type');
   const r = { status:'pending', type, day:c.day, pdate:c.pdate, start:c.start, tz:z, dk:origDk(STU.data.tmp || {}, sid, dk), cmt:v('rq-cm').trim(), name:currentUser.displayName, at:new Date().toISOString() };
   try { await sessPut(sid + '|req', r); notify('✅ Request sent'); stuRefresh(true); }
   catch(e) { notify('⚠️ ' + e.message, false); }
@@ -8299,6 +8374,69 @@ const stuCancel = async (dk, startMs, cairoStart) => {
 // ══ التفاوض على الموعد (رايح جاي) ══  status: pending = دور المعلم · countered = دور الطالب
 const tchZone = tid => { const t = teachers.find(x => x.id === tid), c = t && t.phone && tzCountryOf(t.phone); return c ? tzZoneOf(c) : 'Africa/Cairo'; };
 const viewZone = () => isAdmin() ? 'Africa/Cairo' : tchZone(currentUser.teacherId);
+const setGet = async key => { const r = await sbFetch(`settings?key=eq.${encodeURIComponent(key)}&select=value`); try { return r && r[0] ? JSON.parse(r[0].value) : null; } catch(_) { return null; } };
+const setPut = (key, v) => sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key, value: JSON.stringify(v) }]) });
+const miniModal = html => {
+  document.getElementById('mini-ov')?.remove();
+  const ov = document.createElement('div'); ov.id = 'mini-ov'; ov.className = 'overlay-base'; ov.style.display = 'flex';
+  ov.innerHTML = `<div class="modal-base" style="width:440px;max-height:92vh;overflow:auto;display:flex;flex-direction:column;gap:8px">${html}<button class="btn-ghost" onclick="document.getElementById('mini-ov').remove()">إغلاق · Close</button></div>`;
+  document.body.appendChild(ov);
+};
+// ── دوام وإجازات المعلمين (بتوقيت القاهرة) ──
+const avOpen = async tid => {
+  tid = tid || (teachers[0] || {}).id; if (!tid) return;
+  let av; try { av = await setGet('avail:' + tid) || {}; } catch(e) { return notify('⚠️ ' + e.message, false); }
+  miniModal(`<div dir="rtl" class="bold gold">دوام المعلم (بتوقيت القاهرة)</div>
+    <select id="av-t" onchange="avOpen(this.value)">${teachers.map(t => `<option value="${_esc(t.id)}"${t.id === tid ? ' selected' : ''}>${_esc(t.name)}</option>`).join('')}</select>
+    ${DAYS.map(d => { const c = (av.days || {})[d] || {}; return `<div class="flex gap8 items-center" dir="rtl"><b style="width:70px">${reqDays[d]}</b><input type="time" id="av-f-${d}" value="${c.from || '08:00'}"><input type="time" id="av-u-${d}" value="${c.to || '23:00'}"><label class="f12"><input type="checkbox" id="av-o-${d}"${c.off ? ' checked' : ''}> إجازة</label></div>`; }).join('')}
+    <div dir="rtl" class="f12 muted">إجازة لفترة (من - إلى)</div>
+    <div class="flex gap8"><input type="date" id="av-vf" value="${av.vacFrom || ''}"><input type="date" id="av-vt" value="${av.vacTo || ''}"></div>
+    <button class="btn-gold" onclick="avSave()">💾 حفظ</button>`);
+};
+const avSave = async () => {
+  const v = id => document.getElementById(id), days = {};
+  DAYS.forEach(d => days[d] = { from:v('av-f-' + d).value, to:v('av-u-' + d).value, off:v('av-o-' + d).checked });
+  try { await setPut('avail:' + v('av-t').value, { days, vacFrom:v('av-vf').value, vacTo:v('av-vt').value }); notify('✅ تم حفظ الدوام'); }
+  catch(e) { notify('⚠️ ' + e.message, false); }
+};
+// ── Student feedback ──
+const FB_Q = [['institute','The institute'], ['support','Support team'], ['teacher','Your teacher']];
+let FB = {};
+const fbKey = () => 'fb:' + currentUser.studentId + ':' + todayDateKey().slice(0, 7);
+const fbStar = (k, n) => { FB[k] = n; [...document.getElementById('fb-' + k).children].forEach((b, i) => b.textContent = i < n ? '★' : '☆'); };
+const fbPage = () => {
+  FB = {};
+  document.getElementById('fb-body').innerHTML = `<div class="card" style="display:flex;flex-direction:column;gap:14px;padding:22px">
+    <div class="f18 bold gold">Your voice matters 🌿</div><div class="muted f13">Help us serve you better. Your feedback goes to the institute administration.</div>
+    ${FB_Q.map(([k, t]) => `<div><div class="bold">${t}</div><div id="fb-${k}">${[1,2,3,4,5].map(n => `<button type="button" aria-label="${n} stars" onclick="fbStar('${k}',${n})" style="background:none;border:0;color:#d4a017;font-size:30px;cursor:pointer;padding:0 4px">☆</button>`).join('')}</div></div>`).join('')}
+    <textarea id="fb-comment" rows="3" maxlength="1000" placeholder="Your comment"></textarea>
+    <textarea id="fb-ideas" rows="3" maxlength="1000" placeholder="Suggestions to improve the institute"></textarea>
+    <button class="btn-gold" onclick="fbSend()">Send feedback</button></div>`;
+};
+const fbSend = async () => {
+  if (FB_Q.some(([k]) => !FB[k])) return notify('Please rate all three items', false);
+  const v = id => document.getElementById(id).value.trim(), st = (STU.data || {}).st || {};
+  const t = (STU.data || {}).tid || st.teacher_id || '';
+  try {
+    await setPut(fbKey(), { ...FB, comment:v('fb-comment'), ideas:v('fb-ideas'), name:currentUser.displayName, tid:t, at:new Date().toISOString() });
+    document.getElementById('fb-body').innerHTML = '<div class="card" style="text-align:center;padding:40px">💚 <b>JazakAllahu khayran!</b><br>Your feedback has been received.</div>';
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+};
+// رسالة أول الشهر (من يوم 1 إلى 7) لحد ما الطالب يبعت
+const fbRemind = async () => {
+  if (+todayDateKey().slice(8) > 7) return;
+  try { if (await setGet(fbKey())) return; } catch(_) { return; }
+  miniModal(`<div dir="ltr" style="text-align:center"><div style="font-size:40px">🌙</div><div class="f18 bold gold">A new month, a fresh start</div>
+    <p>Assalamu alaikum! Could you spare one minute to share your feedback? It helps us make your learning experience even better.</p>
+    <button class="btn-gold" onclick="document.getElementById('mini-ov').remove();showPage('stufb')">Share my feedback ⭐</button></div>`);
+};
+const fbAdmin = async () => {
+  if (!isAdmin()) return;
+  let rows; try { rows = await sbFetch('settings?key=like.fb:*&select=key,value&limit=1000') || []; } catch(e) { return notify('⚠️ ' + e.message, false); }
+  const L = rows.map(r => { try { return JSON.parse(r.value); } catch(_) { return null; } }).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at));
+  miniModal(`<div dir="rtl" class="bold gold">آراء الطلاب (${L.length})</div>` + (L.map(f => `<div class="card" style="margin:0" dir="ltr"><b>${_esc(f.name)}</b> <span class="muted f12">${f.at.slice(0, 10)} · ${_esc(teachers.find(t => t.id === f.tid)?.name || '')}</span>
+    <div class="f13">Institute ${+f.institute}★ · Support ${+f.support}★ · Teacher ${+f.teacher}★</div>${f.comment ? `<div class="f13">💬 ${_esc(f.comment)}</div>` : ''}${f.ideas ? `<div class="f13">💡 ${_esc(f.ideas)}</div>` : ''}</div>`).join('') || '<div class="muted" dir="rtl">لسه مفيش تقييمات</div>'));
+};
 const zoneToCairo = (local, zone) => {
   const [y, mo, d, h, mi] = local.split(/[-T:]/).map(Number), wall = Date.UTC(y, mo - 1, d, h, mi);
   let t = wall - stuZoneOff(zone, wall) * 60000; t = wall - stuZoneOff(zone, t) * 60000;
