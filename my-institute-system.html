@@ -709,6 +709,7 @@ html[data-theme="light"]{--stu-name:#8a3f00}
   <button class="nav-btn" id="nav-mystudents" onclick="showPage('mystudents')" style="display:none">📚 My Students</button>
   <button class="nav-btn" id="nav-myschedule" onclick="showPage('myschedule')" style="display:none">📅 My Schedule</button>
   <button class="nav-btn" id="nav-mysalary" onclick="showPage('mysalary')" style="display:none">💵 My Salary</button>
+  <button class="nav-btn" id="nav-pay" onclick="payAdmin()" style="display:none">💸 حوالات في الطريق</button>
   <button class="nav-btn" id="nav-stuhome" onclick="showPage('stuhome')" style="display:none">🏠 My Lessons</button>
   <button class="nav-btn" id="nav-stuhw" onclick="showPage('stuhw')" style="display:none">📚 Homework</button>
   <button class="nav-btn" id="nav-exams" onclick="showPage('exams')" style="display:none">📝 Exams</button>
@@ -2332,7 +2333,7 @@ const applyRoleUI = () => {
   accPaint();
   const hcb = document.getElementById('nav-hccards'); if (hcb) hcb.style.display = isAdmin() || isStudentRole() ? '' : 'none';
   document.getElementById('nav-exams').style.display='';
-  const adminNav = ['nav-teachermeet','nav-renew','nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-arrivals','nav-portal','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
+  const adminNav = ['nav-pay','nav-teachermeet','nav-renew','nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-arrivals','nav-portal','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
   const teacherNav = ['nav-myzoom','nav-mystudents','nav-myschedule','nav-mysalary','nav-myreports','nav-mynotifs'];
   if (isStudentRole()) {
     [...adminNav,...teacherNav].forEach(id=>document.getElementById(id).style.display='none');
@@ -3807,6 +3808,7 @@ const topUpHours = sid => {
   const s = students.find(s=>s.id===sid);
   students=students.map(s=> s.id===sid?{...s,hoursBought:(s.hoursBought||0)+h}:s);
   persist(); notify(h+'h added ✓'); renderAll();
+  payResolve(sid);
   logAction('Topped up hours', `${s?.name||sid}: +${h}h`);
 };
 
@@ -5174,7 +5176,7 @@ const stuRender = () => {
   const moved = Object.entries(D.tmp || {}).map(([k, o]) => [k.split('|')[1], o]).filter(([dk]) => dk >= todayDateKey()).sort();
   const alerts = moved.filter(([dk]) => /^\d{4}-/.test(dk)).map(([dk, o]) => `<div class="card mb8" dir="ltr" style="border-color:var(--gold)">${o.cancel ? '🚫 Your lesson on ' + dk + ' has been cancelled.' : '🕒 Your lesson on ' + dk + ' has been temporarily rescheduled. Please check your schedule.'}</div>`).join('');
   stuNotePopup();
-  home.innerHTML = stuNegHTML(D) + alerts + stuHoursHTML(D) + html + (D.hw.length ? '<div class="bold mb8">📚 Homework from your last lesson</div>' + hwCard(D.hw[0]) : '') + homeRemsHTML() + stuStickersHTML(D) + stuBadgesHTML(D) + homeCoursesHTML() + homeReviewsHTML();
+  home.innerHTML = stuNegHTML(D) + alerts + stuHoursHTML(D) + payStuHTML(D) + html + (D.hw.length ? '<div class="bold mb8">📚 Homework from your last lesson</div>' + hwCard(D.hw[0]) : '') + homeRemsHTML() + stuStickersHTML(D) + stuBadgesHTML(D) + homeCoursesHTML() + homeReviewsHTML();
 
   const seen = (() => { try { return localStorage.getItem(stuSeenKey()) || ''; } catch(_) { return ''; } })();
   const onHw = document.getElementById('page-stuhw')?.classList.contains('active');
@@ -5195,6 +5197,7 @@ const stuRefresh = async force => {
     const home = document.getElementById('stuhome-body');
     if (home && !STU.data) home.innerHTML = `<div class="card muted" style="text-align:center;padding:30px">⚠️ ${_esc(e.message)}</div>`;
   }
+  try { if (STU.data) STU.data.pay = await payGet(currentUser.studentId); } catch(_) {}
   STU.busy = false; stuRender(); try { stuPortalPaint(); } catch(_) {}
 };
 const stuStart = () => {
@@ -5572,7 +5575,7 @@ const decoShuffle = () => { decoShift++; decoPaint(); };
 // ── Student: hours balance, low-balance warning, lock + WhatsApp renewal (English only) ──
 const stuFmtH = n => { const r = Math.round(Math.max(0, n) * 100) / 100; return (r % 1 === 0 ? String(r) : r.toFixed(2).replace(/0$/, '')) + 'h'; };
 // no package recorded yet (nothing bought, nothing used) → not locked, so a brand-new student is never blocked by missing data
-const stuLocked = D => !!(D && D.bal && !D.bal.vol && !D.bal.trial && (D.bal.bought > 0 || D.bal.used > 0) && D.bal.rem <= 0);
+const stuLocked = D => !!(D && D.bal && !D.bal.vol && !D.bal.trial && (D.bal.bought > 0 || D.bal.used > 0) && D.bal.rem <= 0 && !payGraceOn(D));
 const stuWaLink = D => {
   const name = (D && D.st && D.st.name) || (currentUser && currentUser.displayName) || '';
   const raw = (PORTAL.cfg && PORTAL.cfg.wa) || (/x/i.test(INSTITUTE_WHATSAPP) ? '' : INSTITUTE_WHATSAPP);
@@ -14184,5 +14187,89 @@ window.__occ = { ALL, hijri, theme };
 @media(prefers-reduced-motion:reduce){.gift-lid,.gift-in,.sx-course,.sx-review{transition:none}}
 </style>
 <style id="hide-qbank">#nav-qbank{display:none!important}</style>
+<script>
+// ══ Transfers on the way (payment claims stored in settings, key pay_<studentId>) ══
+const PAY_LATE_DAYS = 3, PAY_GRACE_H = 1;
+const payParse = v => { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch(_) { return null; } };
+const payGet = async sid => payParse(await getSetting('pay_' + sid));
+const payPut = (sid, c) => sbFetch('settings?on_conflict=key', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key:'pay_' + sid, value: JSON.stringify(c) }]) });
+function payGraceOn(D) { const c = D && D.pay, g = c && c.status === 'pending' && c.grace; return !!(g && D.bal.bought <= g.bought && D.bal.rem > g.floor); }
+const payClose = () => document.getElementById('pay-ov')?.remove();
+const payOpen = html => { payClose(); const o = document.createElement('div'); o.id = 'pay-ov';
+  o.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000a;overflow:auto;padding:16px';
+  o.innerHTML = `<div class="card" style="max-width:520px;margin:24px auto">${html}<button class="btn-ghost mt8" onclick="payClose()">✕ Close</button></div>`;
+  document.body.appendChild(o); return o; };
+
+// ── Student side (English) ──
+function payStuHTML(D) {
+  const b = D.bal, c = D.pay; if (!b || b.vol || b.trial) return '';
+  if (c && c.status === 'pending' && b.bought <= c.bought) return `<div class="card mb16" dir="ltr"><div class="bold">💸 Your payment is being checked</div><div class="f12 muted">Sent on ${new Date(c.at).toLocaleDateString('en-GB')}</div>${payGraceOn(D) ? '<div class="f13" style="color:#3fb950">🔓 Lesson access is temporarily open.</div>' : ''}</div>`;
+  return `<div class="card mb16" dir="ltr">${c && c.status === 'rejected' ? '<div class="f13 mb8">We could not verify your last payment. Please check the details and send them again, or contact support.</div>' : ''}<button class="btn-gold" onclick="payForm()">💸 I've sent the payment</button></div>`;
+}
+const payShrink = file => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file);
+  im.onload = () => { const k = Math.min(1, 1100 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .65)); };
+  im.onerror = () => no(new Error('Please attach a photo or screenshot of the receipt')); im.src = u; });
+function payForm() {
+  const f = (id, label, extra) => `<div class="form-group"><label class="label">${label}</label><input id="${id}" ${extra || ''}></div>`;
+  payOpen(`<div dir="ltr"><div class="bold gold mb8">I've sent the payment</div>${f('pay-amt','Amount and currency','placeholder="50 GBP"')}${f('pay-way','Transfer method','placeholder="Wise, Remitly, bank…"')}${f('pay-ref','Transaction number')}${f('pay-img','Receipt screenshot','type="file" accept="image/*"')}<button class="btn-gold" id="pay-send">Send details</button></div>`);
+  const btn = document.getElementById('pay-send');
+  btn.onclick = async () => {
+    const v = id => document.getElementById(id).value.trim(), file = document.getElementById('pay-img').files[0];
+    if (!v('pay-amt') || !v('pay-way') || !v('pay-ref') || !file) return notify('Please fill all fields and attach the receipt', false);
+    btn.disabled = true;
+    try {
+      await payPut(currentUser.studentId, { status:'pending', amount:v('pay-amt'), method:v('pay-way'), ref:v('pay-ref'), img:await payShrink(file), at:new Date().toISOString(), bought:STU.data.bal.bought });
+      payClose(); notify('✅ Sent. We will check it soon.'); stuRefresh(true);
+    } catch(e) { btn.disabled = false; notify('⚠️ ' + e.message, false); }
+  };
+}
+
+// ── Admin side ──
+async function payResolve(sid, status = 'done') {
+  try { const c = await payGet(sid); if (!c || c.status !== 'pending') return; delete c.img; delete c.grace; c.status = status; await payPut(sid, c); payCheck(); }
+  catch(e) { notify('⚠️ لم يتم تحديث حالة الحوالة: ' + e.message, false); }
+}
+async function payList() {
+  const rows = await sbFetch('settings?key=like.pay_*&select=key,value') || [], out = [];
+  for (const r of rows) {
+    const c = payParse(r.value), sid = r.key.slice(4), s = students.find(x => String(x.id) === sid);
+    if (!c || c.status !== 'pending' || !s) continue;
+    if ((s.hoursBought || 0) > c.bought) { await payResolve(sid); continue; }   // hours were added from another screen
+    out.push({ sid, s, c, days: Math.floor((Date.now() - new Date(c.at)) / 864e5) });
+  }
+  return out.sort((a, b) => b.days - a.days);
+}
+let payLateSeen = 0;
+async function payCheck() {
+  const btn = document.getElementById('nav-pay'); if (!btn || !currentUser || !isAdmin()) return;
+  try { const L = await payList(), late = L.filter(x => x.days >= PAY_LATE_DAYS).length;
+    btn.textContent = `💸 حوالات في الطريق${L.length ? ` (${L.length})` : ''}${late ? ' ⚠️' : ''}`;
+    if (late > payLateSeen) notify(`⚠️ ${late} حوالة متأخرة، تابعها مع المرسل`, false);
+    payLateSeen = late; } catch(_) {}
+}
+async function payAdmin() {
+  if (!isAdmin()) return;
+  let L; try { L = await payList(); } catch(e) { return notify('⚠️ ' + e.message, false); }
+  const o = payOpen(`<div dir="rtl" style="text-align:right"><div class="bold gold mb8">💸 حوالات في الطريق (${L.length})</div>` + (L.map((x, i) => `<div style="border-top:1px solid var(--border);padding:12px 0"><div class="bold">${_esc(x.s.name)}</div>
+    <div class="f13">${_esc(x.c.amount)}، ${_esc(x.c.method)}، رقم العملية: <bdi>${_esc(x.c.ref)}</bdi></div>
+    <div class="f12" style="color:var(${x.days >= PAY_LATE_DAYS ? '--red' : '--gold'})">${x.days >= PAY_LATE_DAYS ? '⚠️ متأخرة: ' : ''}من ${x.days} يوم${x.c.grace ? '، تم السماح' : ''}</div>
+    ${String(x.c.img).startsWith('data:image/jpeg;base64,') ? `<details><summary>صورة الإيصال</summary><img src="${_esc(x.c.img)}" style="max-width:100%"></details>` : ''}
+    <div class="flex gap8 flex-wrap mt8"><input id="buy-${_esc(x.sid)}-pay" type="number" min="0.5" step="0.5" placeholder="ساعات" class="small-input"><button class="btn-green" data-a="add" data-i="${i}">وصلت: اشحن</button>
+    <button class="btn-gold" data-a="grace" data-i="${i}">سماح ساعة</button><button class="btn-ghost" data-a="wa" data-i="${i}">واتساب</button><button class="btn-danger" data-a="no" data-i="${i}">رفض</button></div></div>`).join('') || '<div class="muted">مفيش حوالات منتظرة</div>') + '</div>');
+  o.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+    const x = L[b.dataset.i], a = b.dataset.a;
+    if (a === 'wa') { const w = waDirectLink(x.s.phone, `Dear ${x.s.name}, we have not confirmed your payment yet (transaction ${x.c.ref}). Could you please check its status with your transfer provider? Thank you.`); return w ? window.open(w, '_blank', 'noopener') : notify('لا يوجد رقم واتساب', false); }
+    if (a === 'add') { const h = parseFloat(document.getElementById('buy-' + x.sid + '-pay').value); if (!(h > 0)) return notify('اكتب عدد الساعات', false);
+      b.disabled = true; students = students.map(s => String(s.id) === x.sid ? { ...s, hoursBought:(s.hoursBought || 0) + h } : s);
+      await persist(); await payResolve(x.sid); renderAll(); logAction('Topped up hours', `${x.s.name}: +${h}h (transfer ${x.c.ref})`); notify(h + 'h added ✓'); }
+    if (a === 'no') { if (b.textContent === 'رفض') return b.textContent = 'اضغط للتأكيد'; await payResolve(x.sid, 'rejected'); }
+    if (a === 'grace') { try { const c = await payGet(x.sid), rem = (x.s.hoursBought || 0) - (x.s.hoursUsed || 0);
+        c.grace = { floor: Math.min(rem, 0) - PAY_GRACE_H, bought: x.s.hoursBought || 0 }; await payPut(x.sid, c); logAction('Payment grace', `${x.s.name}: ${PAY_GRACE_H}h`); notify('✅ تم السماح'); } catch(e) { return notify('⚠️ ' + e.message, false); } }
+    payAdmin(); payCheck();
+  });
+}
+setTimeout(payCheck, 6000); setInterval(payCheck, 60000);
+</script>
 </body>
 </html>
