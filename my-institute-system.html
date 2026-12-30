@@ -5163,6 +5163,7 @@ const stuRender = () => {
       <div class="muted f13" style="margin:4px 0 12px">${D.teacherName ? '👨‍🏫 ' + _esc(D.teacherName) : ''}${n.subject ? ' · ' + _esc(n.subject) : ''} ${cd ? ' · ' + cd : ''}</div>
       ${joinedAt ? `<div class="f13 mb8" style="color:#3fb950">✅ You checked in at ${fT(new Date(joinedAt).getTime())}</div>` : ''}
       ${btn}
+      ${payNegHTML(D)}
       ${stuLocked(D) || n.extra ? '' : stuReqHTML(n)}
       ${open && !D.zoom ? '<div class="f12 muted mt8">The lesson link has not been added yet — your check-in is still recorded.</div>' : ''}
     </div>
@@ -5176,7 +5177,7 @@ const stuRender = () => {
   const moved = Object.entries(D.tmp || {}).map(([k, o]) => [k.split('|')[1], o]).filter(([dk]) => dk >= todayDateKey()).sort();
   const alerts = moved.filter(([dk]) => /^\d{4}-/.test(dk)).map(([dk, o]) => `<div class="card mb8" dir="ltr" style="border-color:var(--gold)">${o.cancel ? '🚫 Your lesson on ' + dk + ' has been cancelled.' : '🕒 Your lesson on ' + dk + ' has been temporarily rescheduled. Please check your schedule.'}</div>`).join('');
   stuNotePopup();
-  home.innerHTML = stuNegHTML(D) + alerts + stuHoursHTML(D) + payStuHTML(D) + html + (D.hw.length ? '<div class="bold mb8">📚 Homework from your last lesson</div>' + hwCard(D.hw[0]) : '') + homeRemsHTML() + stuStickersHTML(D) + stuBadgesHTML(D) + homeCoursesHTML() + homeReviewsHTML();
+  home.innerHTML = stuNegHTML(D) + alerts + stuHoursHTML(D) + html + (D.hw.length ? '<div class="bold mb8">📚 Homework from your last lesson</div>' + hwCard(D.hw[0]) : '') + homeRemsHTML() + stuStickersHTML(D) + stuBadgesHTML(D) + homeCoursesHTML() + homeReviewsHTML();
 
   const seen = (() => { try { return localStorage.getItem(stuSeenKey()) || ''; } catch(_) { return ''; } })();
   const onHw = document.getElementById('page-stuhw')?.classList.contains('active');
@@ -5575,16 +5576,16 @@ const decoShuffle = () => { decoShift++; decoPaint(); };
 // ── Student: hours balance, low-balance warning, lock + WhatsApp renewal (English only) ──
 const stuFmtH = n => { const r = Math.round(Math.max(0, n) * 100) / 100; return (r % 1 === 0 ? String(r) : r.toFixed(2).replace(/0$/, '')) + 'h'; };
 // no package recorded yet (nothing bought, nothing used) → not locked, so a brand-new student is never blocked by missing data
-const stuLocked = D => !!(D && D.bal && !D.bal.vol && !D.bal.trial && (D.bal.bought > 0 || D.bal.used > 0) && D.bal.rem <= 0 && !payGraceOn(D));
+const stuLocked = D => !!(D && D.bal && !D.bal.vol && !D.bal.trial && D.bal.rem <= 0 && !payGraceOn(D));
 const stuWaLink = D => {
   const name = (D && D.st && D.st.name) || (currentUser && currentUser.displayName) || '';
   const raw = (PORTAL.cfg && PORTAL.cfg.wa) || (/x/i.test(INSTITUTE_WHATSAPP) ? '' : INSTITUTE_WHATSAPP);
   return waDirectLink(raw, `Hello! I would like to renew my lesson hours.\nStudent name: ${name}`);
 };
 const stuWaBtn = D => { const w = stuWaLink(D); return w ? `<a class="wa-btn" href="${_esc(w)}" target="_blank" rel="noopener">💬 Contact support on WhatsApp</a>` : ''; };
-const stuLockBtns = D => `<div class="flex gap8 flex-wrap items-center"><button class="btn-ghost" disabled style="opacity:.65">🔒 Joining is locked — your hours have finished</button>${stuWaBtn(D)}</div>`;
+const stuLockBtns = D => `<div class="flex gap8 flex-wrap items-center"><button class="btn-ghost" disabled style="opacity:.65">🔒 Join lesson</button>${stuWaBtn(D)}</div><div class="f13 mt8" dir="ltr" style="color:var(--red);font-weight:600">Your hours have finished. Please contact support to renew.</div>`;
 const stuHoursHTML = D => {
-  const b = D && D.bal; if (!b || b.vol || b.trial || (!b.bought && !b.used)) return '';
+  const b = D && D.bal; if (!b || b.vol || b.trial) return '';
   const low = b.rem > 0 && b.rem <= 1, out = b.rem <= 0;
   const pct = b.bought > 0 ? Math.max(0, Math.min(100, Math.round((b.rem / b.bought) * 100))) : 0;
   const msg = out ? '🔴 Your hours have run out. Please contact support to renew so you can continue your lessons.'
@@ -14188,7 +14189,7 @@ window.__occ = { ALL, hijri, theme };
 </style>
 <style id="hide-qbank">#nav-qbank{display:none!important}</style>
 <script>
-// ══ Transfers on the way (payment claims stored in settings, key pay_<studentId>) ══
+// ══ Transfers on the way (entered by the admin, stored in settings, key pay_<studentId>) ══
 const PAY_LATE_DAYS = 3, PAY_GRACE_H = 1;
 const payParse = v => { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch(_) { return null; } };
 const payGet = async sid => payParse(await getSetting('pay_' + sid));
@@ -14200,29 +14201,10 @@ const payOpen = html => { payClose(); const o = document.createElement('div'); o
   o.innerHTML = `<div class="card" style="max-width:520px;margin:24px auto">${html}<button class="btn-ghost mt8" onclick="payClose()">✕ Close</button></div>`;
   document.body.appendChild(o); return o; };
 
-// ── Student side (English) ──
-function payStuHTML(D) {
-  const b = D.bal, c = D.pay; if (!b || b.vol || b.trial) return '';
-  if (c && c.status === 'pending' && b.bought <= c.bought) return `<div class="card mb16" dir="ltr"><div class="bold">💸 Your payment is being checked</div><div class="f12 muted">Sent on ${new Date(c.at).toLocaleDateString('en-GB')}</div>${payGraceOn(D) ? '<div class="f13" style="color:#3fb950">🔓 Lesson access is temporarily open.</div>' : ''}</div>`;
-  return `<div class="card mb16" dir="ltr">${c && c.status === 'rejected' ? '<div class="f13 mb8">We could not verify your last payment. Please check the details and send them again, or contact support.</div>' : ''}<button class="btn-gold" onclick="payForm()">💸 I've sent the payment</button></div>`;
-}
-const payShrink = file => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file);
-  im.onload = () => { const k = Math.min(1, 1100 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k;
-    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .65)); };
-  im.onerror = () => no(new Error('Please attach a photo or screenshot of the receipt')); im.src = u; });
-function payForm() {
-  const f = (id, label, extra) => `<div class="form-group"><label class="label">${label}</label><input id="${id}" ${extra || ''}></div>`;
-  payOpen(`<div dir="ltr"><div class="bold gold mb8">I've sent the payment</div>${f('pay-amt','Amount and currency','placeholder="50 GBP"')}${f('pay-way','Transfer method','placeholder="Wise, Remitly, bank…"')}${f('pay-ref','Transaction number')}${f('pay-img','Receipt screenshot','type="file" accept="image/*"')}<button class="btn-gold" id="pay-send">Send details</button></div>`);
-  const btn = document.getElementById('pay-send');
-  btn.onclick = async () => {
-    const v = id => document.getElementById(id).value.trim(), file = document.getElementById('pay-img').files[0];
-    if (!v('pay-amt') || !v('pay-way') || !v('pay-ref') || !file) return notify('Please fill all fields and attach the receipt', false);
-    btn.disabled = true;
-    try {
-      await payPut(currentUser.studentId, { status:'pending', amount:v('pay-amt'), method:v('pay-way'), ref:v('pay-ref'), img:await payShrink(file), at:new Date().toISOString(), bought:STU.data.bal.bought });
-      payClose(); notify('✅ Sent. We will check it soon.'); stuRefresh(true);
-    } catch(e) { btn.disabled = false; notify('⚠️ ' + e.message, false); }
-  };
+// ── Student side (English): only a negative-balance notice under the lesson button ──
+function payNegHTML(D) {
+  const b = D.bal; if (!b || b.vol || b.trial || !(b.rem < 0 || payGraceOn(D))) return '';
+  return `<div class="f13 mt8" dir="ltr" style="color:var(--red);font-weight:600">⚠️ ${b.rem < 0 ? `Your balance is negative (−${stuFmtH(-b.rem)}h).` : 'Your hours have finished. This lesson will be added as a negative balance.'} Please renew your hours.</div>`;
 }
 
 // ── Admin side ──
@@ -14248,24 +14230,35 @@ async function payCheck() {
     if (late > payLateSeen) notify(`⚠️ ${late} حوالة متأخرة، تابعها مع المرسل`, false);
     payLateSeen = late; } catch(_) {}
 }
+async function payAdd() {
+  const sid = document.getElementById('pay-sid').value, amount = document.getElementById('pay-amt').value.trim(), s = students.find(x => String(x.id) === sid);
+  if (!s || !amount) return notify('اختار الطالب واكتب المبلغ', false);
+  try {
+    if ((await payGet(sid))?.status === 'pending') return notify('الطالب له حوالة منتظرة بالفعل', false);
+    await payPut(sid, { status:'pending', amount, at:new Date().toISOString(), bought:s.hoursBought || 0 });
+    logAction('Pending transfer', `${s.name}: ${amount}`); payAdmin(); payCheck();
+  } catch(e) { notify('⚠️ ' + e.message, false); }
+}
 async function payAdmin() {
   if (!isAdmin()) return;
   let L; try { L = await payList(); } catch(e) { return notify('⚠️ ' + e.message, false); }
-  const o = payOpen(`<div dir="rtl" style="text-align:right"><div class="bold gold mb8">💸 حوالات في الطريق (${L.length})</div>` + (L.map((x, i) => `<div style="border-top:1px solid var(--border);padding:12px 0"><div class="bold">${_esc(x.s.name)}</div>
-    <div class="f13">${_esc(x.c.amount)}، ${_esc(x.c.method)}، رقم العملية: <bdi>${_esc(x.c.ref)}</bdi></div>
-    <div class="f12" style="color:var(${x.days >= PAY_LATE_DAYS ? '--red' : '--gold'})">${x.days >= PAY_LATE_DAYS ? '⚠️ متأخرة: ' : ''}من ${x.days} يوم${x.c.grace ? '، تم السماح' : ''}</div>
-    ${String(x.c.img).startsWith('data:image/jpeg;base64,') ? `<details><summary>صورة الإيصال</summary><img src="${_esc(x.c.img)}" style="max-width:100%"></details>` : ''}
-    <div class="flex gap8 flex-wrap mt8"><input id="buy-${_esc(x.sid)}-pay" type="number" min="0.5" step="0.5" placeholder="ساعات" class="small-input"><button class="btn-green" data-a="add" data-i="${i}">وصلت: اشحن</button>
-    <button class="btn-gold" data-a="grace" data-i="${i}">سماح ساعة</button><button class="btn-ghost" data-a="wa" data-i="${i}">واتساب</button><button class="btn-danger" data-a="no" data-i="${i}">رفض</button></div></div>`).join('') || '<div class="muted">مفيش حوالات منتظرة</div>') + '</div>');
+  const names = students.filter(s => stuKey(s) === 'active').sort((a, b) => a.name.localeCompare(b.name)).map(s => `<option value="${_esc(s.id)}">${_esc(s.name)}</option>`).join('');
+  const hours = Array.from({ length:80 }, (_, i) => `<option value="${(i + 1) / 2}">${(i + 1) / 2} ساعة</option>`).join('');
+  const o = payOpen(`<div dir="rtl" style="text-align:right"><div class="bold gold mb8">💸 حوالات في الطريق (${L.length})</div>
+    <div class="flex gap8 flex-wrap mb8"><select id="pay-sid"><option value="">اسم الطالب</option>${names}</select><input id="pay-amt" placeholder="المبلغ (مثال: 50 GBP)"><button class="btn-gold" onclick="payAdd()">+ إضافة</button></div>` + (L.map((x, i) => `<div style="border-top:1px solid var(--border);padding:12px 0"><div class="bold">${_esc(x.s.name)}: <bdi>${_esc(x.c.amount)}</bdi></div>
+    <div class="f12" style="color:var(${x.days >= PAY_LATE_DAYS ? '--red' : '--gold'})">${x.days >= PAY_LATE_DAYS ? '⚠️ متأخرة: ' : ''}من ${x.days} يوم، الرصيد ${Math.round(((x.s.hoursBought || 0) - (x.s.hoursUsed || 0)) * 100) / 100} ساعة${x.c.grace ? '، تم السماح' : ''}</div>
+    <div class="flex gap8 flex-wrap mt8"><select id="pay-h-${i}"><option value="">عدد الساعات</option>${hours}</select><button class="btn-green" data-a="add" data-i="${i}">تجديد</button>
+    <button class="btn-gold" data-a="grace" data-i="${i}">مهلة ساعة</button><button class="btn-ghost" data-a="wa" data-i="${i}">واتساب</button><button class="btn-danger" data-a="no" data-i="${i}">حذف</button></div></div>`).join('') || '<div class="muted">مفيش حوالات منتظرة</div>') + '</div>');
   o.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
     const x = L[b.dataset.i], a = b.dataset.a;
-    if (a === 'wa') { const w = waDirectLink(x.s.phone, `Dear ${x.s.name}, we have not confirmed your payment yet (transaction ${x.c.ref}). Could you please check its status with your transfer provider? Thank you.`); return w ? window.open(w, '_blank', 'noopener') : notify('لا يوجد رقم واتساب', false); }
-    if (a === 'add') { const h = parseFloat(document.getElementById('buy-' + x.sid + '-pay').value); if (!(h > 0)) return notify('اكتب عدد الساعات', false);
+    if (a === 'wa') { const w = waDirectLink(x.s.phone, `Dear ${x.s.name}, we have not received your payment yet (${x.c.amount}). Could you please check its status with your transfer provider? Thank you.`); return w ? window.open(w, '_blank', 'noopener') : notify('لا يوجد رقم واتساب', false); }
+    if (a === 'add') { const h = parseFloat(document.getElementById('pay-h-' + b.dataset.i).value); if (!(h > 0)) return notify('اختار عدد الساعات', false);
       b.disabled = true; students = students.map(s => String(s.id) === x.sid ? { ...s, hoursBought:(s.hoursBought || 0) + h } : s);
-      await persist(); await payResolve(x.sid); renderAll(); logAction('Topped up hours', `${x.s.name}: +${h}h (transfer ${x.c.ref})`); notify(h + 'h added ✓'); }
-    if (a === 'no') { if (b.textContent === 'رفض') return b.textContent = 'اضغط للتأكيد'; await payResolve(x.sid, 'rejected'); }
-    if (a === 'grace') { try { const c = await payGet(x.sid), rem = (x.s.hoursBought || 0) - (x.s.hoursUsed || 0);
-        c.grace = { floor: Math.min(rem, 0) - PAY_GRACE_H, bought: x.s.hoursBought || 0 }; await payPut(x.sid, c); logAction('Payment grace', `${x.s.name}: ${PAY_GRACE_H}h`); notify('✅ تم السماح'); } catch(e) { return notify('⚠️ ' + e.message, false); } }
+      await persist(); await payResolve(x.sid); renderAll(); logAction('Topped up hours', `${x.s.name}: +${h}h (${x.c.amount})`); notify(h + 'h added ✓'); }
+    if (a === 'no') { if (b.textContent === 'حذف') return b.textContent = 'اضغط للتأكيد'; await payResolve(x.sid, 'removed'); }
+    if (a === 'grace') { if (x.c.grace) return notify('تم السماح قبل كده', false);
+      try { const rem = (x.s.hoursBought || 0) - (x.s.hoursUsed || 0);
+        await payPut(x.sid, { ...x.c, grace:{ floor: Math.min(rem, 0) - PAY_GRACE_H, bought: x.s.hoursBought || 0 } }); logAction('Payment grace', `${x.s.name}: ${PAY_GRACE_H}h`); notify('✅ تم السماح'); } catch(e) { return notify('⚠️ ' + e.message, false); } }
     payAdmin(); payCheck();
   });
 }
