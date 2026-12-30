@@ -12661,6 +12661,26 @@ const boardSave=async()=>{
   $('pg-stu').onchange = load;
   $('pg-stu').insertAdjacentHTML('afterend', '<button type="button" class="btn-gold mb12" id="pg-month">📅 ملخص الشهر</button>');
   $('pg-month').onclick = () => hcMonth($('pg-stu').value, 0, $('pg-stu').selectedOptions[0]?.textContent || '');
+  // إضافة طالب تاني على نفس الأكونت: كل واحد له خريطة وشهادات لوحده (نفس حفظ الإخوة بتاع تسجيل الحضور)
+  $('pg-month').insertAdjacentHTML('afterend', ' <button type="button" class="btn-ghost mb12" id="pg-sib">👥 إضافة طالب على نفس الأكونت</button>');
+  $('pg-sib').onclick = async () => {
+    const base = $('pg-stu').value.split('~')[0]; if (!base || isStudentRole()) return;
+    try {
+      const r = await sbFetch(`settings?key=eq.${e('sib:' + base)}&select=value`);
+      let v = null; try { v = JSON.parse(r[0].value); } catch(_) {}
+      let n1 = v?.n1 || $('pg-stu').selectedOptions[0].textContent;
+      if (!v?.n2) { n1 = (prompt('اسم الطالب الأول (الخريطة الحالية هتفضل باسمه):', n1) || '').trim(); if (!n1) return; }
+      const name = (prompt('اسم الطالب الجديد على نفس الأكونت:') || '').trim(); if (!name) return;
+      const names = v?.n2 ? [n1, v.n2, ...(v.more || [])] : [n1];
+      if (names.some(x => x.toLowerCase() === name.toLowerCase())) return notify('الاسم ده متسجل بالفعل', false);
+      const [, n2, ...more] = [...names, name];
+      await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' },
+        body:JSON.stringify([{ key:'sib:' + base, value:JSON.stringify({ n1, n2, more }) }]) });
+      await $('nav-progress').onclick();
+      $('pg-stu').value = `${base}~${names.length + 1}`; load();
+      notify('✅ اتضاف، وليه خريطة وشهادات منفصلة');
+    } catch(err) { notify('⚠️ ما اتحفظش: ' + err.message, false); }
+  };
   $('pg-stu').insertAdjacentHTML('beforebegin', '<div id="pg-find" class="mb8"><input type="search" id="pg-q" placeholder="🔍 اكتب اسم الطالب" autocomplete="off" dir="auto" style="width:100%"><div id="pg-res" class="flex gap8 flex-wrap mt4"></div></div>');
   $('pg-q').oninput = () => {
     const n = srNorm($('pg-q').value), hit = n ? [...$('pg-stu').options].filter(o => srNorm(o.textContent).includes(n)) : [];
@@ -12813,7 +12833,7 @@ const boardSave=async()=>{
   });
   $('nav-progress').onclick = async () => {
     await showPage('progress');
-    $('pg-stu').style.display = $('pg-find').style.display = isStudentRole() ? 'none' : '';
+    $('pg-stu').style.display = $('pg-find').style.display = $('pg-sib').style.display = isStudentRole() ? 'none' : '';
     $('pg-q').value = ''; $('pg-res').innerHTML = '';
     try {
       const list = isStudentRole() ? [{ id:currentUser.studentId, name:currentUser.displayName }]
@@ -12825,6 +12845,7 @@ const boardSave=async()=>{
         return v && v.n2 ? [v.n1 || x.name, v.n2, ...(v.more || [])].map((name, i) => ({ id:i ? `${x.id}~${i + 1}` : x.id, name })) : [x];
       });
       $('pg-stu').innerHTML = all.map(x => `<option value="${_esc(x.id)}">${_esc(x.name)}</option>`).join('');
+      if (all.length > 1) $('pg-stu').style.display = ''; // حساب فيه إخوة: يختاروا بينهم
       load();
     } catch(err) { $('pg-sum').textContent = 'تعذر التحميل: ' + err.message; }
   };
