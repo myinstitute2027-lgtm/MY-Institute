@@ -9485,11 +9485,11 @@ const renderWeekGrid = () => {
       const li = o && o.cancel ? null : liveInfo(day, d.start, d.dur, pkg.studentId);
       return `<div class="session-chip ${li?'live-now':sessState(day,d)}${isZero||isConflict?' is-alert':''}" style="background:${isZero?'var(--red-bg)':c.bg};border-color:${isConflict?'var(--red)':isZero?'var(--red)':c.border};border-inline-start-color:${isConflict||isZero?'var(--red)':c.accent};color:${isZero?'var(--red)':c.text};${isConflict?'box-shadow:0 0 0 1px var(--red)':isZero?'box-shadow:0 0 0 1px var(--red)':''}"
         data-rem-sid="${pkg.studentId}" data-rem-day="${d.from}"
-        onclick="openEditSess('${pkg.studentId}','${d.from}')">
+        onclick="${isZero && isAdmin() && !o?.cancel ? 'excOpen' : 'openEditSess'}('${pkg.studentId}','${d.from}')">
         ${sremBadge(pkg.studentId, d.from)}
         ${li?`<div style="margin-bottom:5px">${liveBadge(li)}</div>`:''}
         ${isConflict?'<div style="font-size:10px;color:var(--red);font-weight:700;margin-bottom:3px">⚠️ CONFLICT</div>':''}
-        ${isZero?'<div style="font-size:10px;color:var(--red);font-weight:700;margin-bottom:3px">⛔ No hours left</div>':''}
+        ${isZero?'<div style="font-size:10px;color:var(--red);font-weight:700;margin-bottom:3px">⛔ No hours left'+(isAdmin()?' · ➕ حصة استثنائية':'')+'</div>':''}
         ${o ? `<div style="font-size:10px;font-weight:700;color:var(--gold)">${tmpBadge({...d, sid:pkg.studentId})}</div>` : ''}
         ${lessonTools(pkg.studentId, d, false)}
         <div class="chip-name stu-name">${stu?.name||'—'}${tzFlagBadge(stu)}</div>
@@ -14215,7 +14215,49 @@ const PAY_LATE_DAYS = 3, PAY_GRACE_H = 1;
 const payParse = v => { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch(_) { return null; } };
 const payGet = async sid => payParse(await getSetting('pay_' + sid));
 const payPut = (sid, c) => sbFetch('settings?on_conflict=key', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key:'pay_' + sid, value: JSON.stringify(c) }]) });
-function payGraceOn(D) { const c = D && D.pay, g = c && c.status === 'pending' && c.grace; return !!(g && D.bal.bought <= g.bought && D.bal.rem > g.floor); }
+function payGraceOn(D) { if (D?.pay?.exc === todayDateKey()) return true; const c = D && D.pay, g = c && c.status === 'pending' && c.grace; return !!(g && D.bal.bought <= g.bought && D.bal.rem > g.floor); }
+// ── Exceptional session for a student with no hours left ──
+let excLang = 'en';
+const excMsg = (name, lang) => lang === 'ar'
+  ? `السلام عليكم ورحمة الله وبركاته، ${name} 🌿\n\nيسعدنا حضورك، وتقدر تحضر حصة اليوم بشكل استثنائي حتى لا تنقطع عن رحلتك في التعلّم.\n\nباقتك الحالية انتهت، وستُحتسب حصة اليوم من رصيد باقتك القادمة. نرجو منك تجديد الباقة في أقرب وقت لتستمر حصصك بانتظام ✨\n\nبارك الله فيك،\nMY Institute`
+  : `Assalamu alaikum, ${name} 🌿\n\nYou are warmly welcome to attend today's lesson as a special exception, so your learning journey continues without interruption.\n\nYour current package has ended, so today's lesson will be counted from your next package. Please renew at your earliest convenience to keep your lessons running smoothly ✨\n\nBarakAllahu feek,\nMY Institute`;
+const excClose = () => document.getElementById('exc-ov')?.remove();
+const excSetLang = (sid, l) => { excLang = l; const t = document.getElementById('exc-msg'); t.value = excMsg(students.find(x => x.id === sid).name, l); t.dir = l === 'ar' ? 'rtl' : 'ltr'; };
+function excOpen(sid, day) {
+  const stu = students.find(x => x.id === sid); if (!stu) return;
+  const d = schedules.find(p => p.studentId === sid)?.days.find(x => x.day === day);
+  const hrs = (d?.dur || 60) / 60, rem = Math.round(((stu.hoursBought||0) - (stu.hoursUsed||0)) * 100) / 100;
+  excClose();
+  const o = document.createElement('div'); o.id = 'exc-ov';
+  o.style.cssText = 'position:fixed;inset:0;z-index:900;background:#000a;overflow:auto;padding:16px';
+  o.innerHTML = `<div class="card" dir="rtl" style="max-width:520px;margin:24px auto;border-top:3px solid var(--gold)">
+    <div class="bold mb8">✨ حصة استثنائية — ${_esc(stu.name)}</div>
+    <div class="f13 mb8">الرصيد الحالي: <b dir="ltr">${rem}h</b> — بعد تسجيل الحصة: <b dir="ltr" style="color:var(--red)">${Math.round((rem - hrs) * 100) / 100}h</b></div>
+    <div class="flex gap8 mb8"><button class="btn-ghost" onclick="excSetLang('${sid}','en')">English</button><button class="btn-ghost" onclick="excSetLang('${sid}','ar')">العربية</button></div>
+    <textarea id="exc-msg" rows="11" style="width:100%;line-height:1.8;letter-spacing:0"></textarea>
+    <div class="flex gap8 flex-wrap mt8">
+      <button class="btn-gold" id="exc-allow">✅ السماح بحضور اليوم وإرسال واتساب</button>
+      <button class="btn-green" id="exc-log">📝 تسجيل الحضور (خصم بالسالب)</button>
+    </div>
+    <div class="f12 muted mt8">السماح يفتح رابط الدرس للطالب اليوم فقط، والخصم يتم مرة واحدة عند تسجيل الحضور (منك أو من المعلم).</div>
+    <div class="flex gap8 mt8"><button class="btn-ghost" onclick="excClose();openEditSess('${sid}','${day}')">✏️ تعديل الموعد</button><button class="btn-ghost" onclick="excClose()">✕ إغلاق</button></div></div>`;
+  document.body.appendChild(o);
+  excSetLang(sid, excLang);
+  document.getElementById('exc-log').onclick = () => { excClose(); openAttendanceModal(sid, stu.name); document.getElementById('attendance-hours').value = String(hrs); };
+  document.getElementById('exc-allow').onclick = async () => {
+    const msg = document.getElementById('exc-msg').value, url = waDirectLink(stu.phone, msg);
+    const w = url ? window.open('', '_blank') : null;   // opened before await so the popup is not blocked
+    try {
+      await payPut(sid, { ...((await payGet(sid)) || {}), exc: todayDateKey() });
+    } catch(e) { w?.close(); return notify('⚠️ لم يتم حفظ الاستثناء: ' + e.message, false); }
+    logAction('Exceptional session allowed', stu.name);
+    if (w) w.location = url;
+    else { try { await navigator.clipboard.writeText(msg); notify('✅ تم السماح ونسخ الرسالة (لا يوجد رقم واتساب أو المتصفح منع النافذة)'); } catch(_) { return notify('✅ تم السماح، انسخ الرسالة يدويًا'); } }
+    if (w) notify('✅ تم السماح بحصة اليوم');
+    excClose();
+  };
+}
+
 const payClose = () => document.getElementById('pay-ov')?.remove();
 const payOpen = html => { payClose(); const o = document.createElement('div'); o.id = 'pay-ov';
   o.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000a;overflow:auto;padding:16px';
@@ -14225,6 +14267,7 @@ const payOpen = html => { payClose(); const o = document.createElement('div'); o
 // ── Student side (English): only a negative-balance notice under the lesson button ──
 function payNegHTML(D) {
   const b = D.bal; if (!b || b.vol || b.trial || !(b.rem < 0 || payGraceOn(D))) return '';
+  if (D.pay?.exc === todayDateKey()) return `<div class="f13 mt8" dir="ltr" style="border:1px solid var(--gold);border-radius:10px;padding:12px;line-height:1.7">🌿 <b>You're welcome to attend today's lesson.</b><br>Your package has ended, so this lesson will be counted from your next one. Please renew soon to keep your lessons running smoothly ✨</div>`;
   return `<div class="f13 mt8" dir="ltr" style="color:var(--red);font-weight:600">⚠️ ${b.rem < 0 ? `Your balance is negative (−${stuFmtH(-b.rem)}h).` : 'Your hours have finished. This lesson will be added as a negative balance.'} Please renew your hours.</div>`;
 }
 
@@ -14256,7 +14299,7 @@ async function payAdd() {
   if (!s || !amount) return notify('اختار الطالب واكتب المبلغ', false);
   try {
     if ((await payGet(sid))?.status === 'pending') return notify('الطالب له حوالة منتظرة بالفعل', false);
-    await payPut(sid, { status:'pending', amount, at:new Date().toISOString(), bought:s.hoursBought || 0 });
+    await payPut(sid, { exc:(await payGet(sid))?.exc, status:'pending', amount, at:new Date().toISOString(), bought:s.hoursBought || 0 });
     logAction('Pending transfer', `${s.name}: ${amount}`); payAdmin(); payCheck();
   } catch(e) { notify('⚠️ ' + e.message, false); }
 }
