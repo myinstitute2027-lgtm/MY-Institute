@@ -6274,7 +6274,7 @@ const certMake = async (name, month) => {
   line(isStudentRole() ? 'We are pleased to name as Star Student' : 'يسعدنا منح لقب الطالب المثالي إلى', 440, 34, '#333');
   line(name, 540, 68, '#1f3a5f'); line(isStudentRole() ? `for ${month}` : `عن شهر ${month}`, 620, 34, '#333');
   line('★★★★★', 700, 48, '#b58e2a'); line(isStudentRole() ? 'May Allah bless you and increase you in knowledge' : 'بارك الله فيك وزادك علمًا', 765, 30, '#333');
-  await miDraw(g, MI_SIGN, 300, 860, 240, 140); await miDraw(g, MI_SEAL, 900, 860, 165, 165);
+  await miDraw(g, MI_SIGN, 300, 860, 240, 140); await miDraw(g, MI_SEAL, 900, 865, 150, 150);
   const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'certificate.png'; a.click();
 };
 
@@ -12880,8 +12880,8 @@ const boardSave=async()=>{
     text(what, 900, 56, gold, true);
     text('May Allah grant you continued success.', 985, 36, ink);
     x.font = '30px Amiri, serif'; x.fillStyle = ink;
-    x.fillText('Date: ' + new Date().toLocaleDateString('en-GB', { day:'numeric', month:'long', year:'numeric' }), 1380, 1095);
-    await miDraw(x, MI_SIGN, 374, 990, 260, 180); await miDraw(x, MI_SEAL, 1380, 940, 210, 210);
+    x.fillText('Date: ' + new Date().toLocaleDateString('en-GB', { day:'numeric', month:'long', year:'numeric' }), 1380, 1140);
+    await miDraw(x, MI_SIGN, 374, 1015, 240, 150); await miDraw(x, MI_SEAL, 1380, 1015, 180, 180);
     x.fillStyle = ink; x.fillText('Institute Administration', 374, 1140); x.fillRect(224, 1095, 300, 2);
     text('www.my-institute.com', 1130, 32, gold, true);
     c.toBlob(b => {
