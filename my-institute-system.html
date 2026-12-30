@@ -199,6 +199,11 @@ button:hover{opacity:.85}
 .dl-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .dl-avatar{width:36px;height:36px;border-radius:50%;background:var(--bg);border:1px solid var(--border);color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0}
 .dl-who{flex:1;min-width:140px}.dl-chips{display:flex;gap:6px;flex-wrap:wrap}
+.rm-mem.stu-part{border:1px solid var(--border);border-inline-start:5px solid var(--gold);border-radius:14px;padding:14px 16px;margin:0 0 22px}
+.stu-part:nth-of-type(even){border-inline-start-color:var(--green)}
+.stu-part>.rm-mem-h{font-size:16px;padding-bottom:10px;margin-bottom:10px;border-bottom:1px dashed var(--border)}
+.stu-part .rm-comment,.stu-part .dl-bubble,.stu-part .rm-bars{margin-top:12px}
+.rp-miss-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--border)}
 .dl-msg{margin-top:10px}.dl-msg summary{cursor:pointer;font-size:12px;color:var(--muted)}
 .dl-bubble{margin-top:8px;max-width:420px;background:#0b3d33;border:1px solid #14574a;border-radius:12px 12px 2px 12px;padding:10px 14px;font-size:13px;line-height:1.7;white-space:pre-wrap;color:#e6f4ef}
 .dl-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -3323,6 +3328,12 @@ const parseAttNote = raw0 => {
 };
 // كل الإخوة في تقرير واحد
 const sibAll = (pn, n1) => [{ n:n1, hw:pn.homework, ev:pn.ev }, { n:pn.sib.n2, hw:pn.sib.hw, ev:pn.sib.ev }, ...pn.sib.more];
+const MSG_LINE = '━━━━━━━━━━━━━━';
+// One clearly separated block per student: name, homework, then that student's evaluation.
+const sibBlocks = (all, bold=true) => { const b = t => bold ? `*${t}*` : t;
+  return all.map(m => [MSG_LINE, `👤 ${b(m.n)}`, MSG_LINE,
+    String(m.hw||'').trim() ? `📚 ${b('Homework:')}\n${String(m.hw).trim()}` : '',
+    m.ev ? `\n📝 ${b('Evaluation:')}\n${attEvalComment(m.ev, m.n)}` : ''].filter(Boolean).join('\n')).join('\n\n') + '\n' + MSG_LINE; };
 const sibRows = () => [...document.querySelectorAll('#attendance-sib-more > div')];
 const attSibAdd = (name = '') => {
   const k = sibRows().length + 3, d = document.createElement('div');
@@ -5120,7 +5131,7 @@ const stuLoad = async () => {
     const ev = sib ? all.filter(m => m.ev).map(m => `👤 ${m.n}: ${attEvalComment(m.ev, m.n)}`).join('\n\n') : attEvalComment(pn.ev, name);
     const text = [parent ? `🌙 Dear Parent of ${name},` : `🌙 Dear ${name},`, '',
       parent ? `✅ Thank you — ${name} attended today's session!` : `✅ Thank you for attending your session today!`,
-      body ? `\n📚 Homework:${sib ? '\n' : ' '}${body}` : '', ...links, pn.sideNote ? `💬 Note: ${pn.sideNote}` : '', ev ? `\n${ev}` : '',
+      sib ? '\n' + sibBlocks(all, false) : body ? `\n📚 Homework: ${body}` : '', ...links, pn.sideNote ? `\n💬 Note: ${pn.sideNote}` : '', !sib && ev ? `\n${ev}` : '',
       i === 0 && left !== null ? `\n⏳ Remaining hours: ${left}h` : '', '', '💛 Best regards,', `${INSTITUTE_NAME} 🌟`, rcBrand().website || ''
     ].join('\n').replace(/\n{3,}/g, '\n\n').trim();
     return { id: r.id, at: r.logged_at, teacher: r.teacher_name || '', text, images };
@@ -7059,7 +7070,7 @@ const loadAttendance = async (forceRefresh=false) => {
       const seed = r.student_id + '|' + dayKeyOf(r.logged_at), code = stu?.code || '';
       sd.enc = (attEvalSkipsCheer(pn.ev) || attEvalSkipsCheer(sib?.ev)) ? '' : pickEncouragement(seed); sd.addon = pickMessageAddon(code, seed, hcPromoDue(attendanceCache, r.student_id, r.logged_at));
       msg = [isParent ? `🌙 Dear Parent of ${name},` : `🌙 Dear ${name},`, '', isParent ? `✅ Thank you — ${name} attended today's session!` : `✅ Thank you for attending your session today!`,
-        sd.homework?`\n📚 Homework:\n${sd.homework}`:'', sd.sideNote?`💬 Note: ${sd.sideNote}`:'', sd.evalText?`\n${sd.evalText}`:'',
+        sib ? '\n' + sibBlocks(all) : sd.homework?`\n📚 Homework:\n${sd.homework}`:'', sd.sideNote?`\n💬 Note: ${sd.sideNote}`:'', !sib && sd.evalText?`\n${sd.evalText}`:'',
         '', sd.enc, sd.addon?`\n${sd.addon}`:'',
         remTxt?`\n⏳ Remaining hours: ${remTxt}`:'', remaining!==null&&remaining<=0?'🔔 Please renew your hours to continue sessions.':'',
         '', '💛 Best regards,', `${INSTITUTE_NAME} 🌟`, site].join('\n');
@@ -10179,8 +10190,12 @@ const renderMyReports = async () => {
   rpSnapshotDirty();
 
   // Not-yet-sent students first, then sent ones (each group alphabetical)
-  const ordered = [...mine.filter(s=>!myReportsByStudent[s.id]), ...mine.filter(s=>myReportsByStudent[s.id])];
+  await rpLoadSkips();
+  if (mySeq !== rpRenderSeq) return;
+  const ordered = [...mine.filter(s=>!myReportsByStudent[s.id] && !rpSkipped(rpMk(), s.id)), ...mine.filter(s=>myReportsByStudent[s.id])];
   let html = ordered.map(rpCardHTML).join('');
+  const waived = mine.filter(s => !myReportsByStudent[s.id] && rpSkipped(rpMk(), s.id));
+  if (waived.length) html += `<div class="card mt12 f13 muted">⏭️ تقارير أعفتك منها الإدارة هذا الشهر: ${waived.map(s => _esc(s.name)).join(' · ')}</div>`;
   if (myOldReports.length) {
     html += `<details class="rp-old-wrap" style="margin-top:16px"><summary class="f13 muted" style="cursor:pointer;padding:8px 0">🗂️ Previous months (${myOldReports.length})</summary><div class="mt8">` +
       myOldReports.map(r=>`<div class="card mb8" data-name="${_esc(r.student_name)}" style="padding:12px 16px">
@@ -10239,18 +10254,18 @@ const rpBold = t => _esc(t).replace(/\*([^*\n]+)\*/g,'<b>$1</b>');
 const rpBars = g => rpKeysFor(g).map(k => { const v=parseFloat(g?.[k])||0;
   return `<div class="rm-bar"><span class="l">${RP_GRADE_LABELS[k]}</span><span class="t"><i style="width:${v*10}%;background:${rpTone(v)}"></i></span><span class="v">${v}</span></div>`; }).join('');
 const rpBarsR = r => rpIsGroup(r)
-  ? rpMembers(r).map(m=>`<div class="rm-mem"><div class="rm-mem-h">👤 ${_esc(m.name)} <span class="badge badge-amber">Avg ${rpGAvg(m.grades).toFixed(1)}</span></div><div class="rm-bars">${rpBars(m.grades)}</div>${m.comment?`<div class="rm-comment">📝 ${_esc(m.comment)}</div>`:''}</div>`).join('')
+  ? rpMembers(r).map(m=>`<div class="rm-mem stu-part"><div class="rm-mem-h">👤 ${_esc(m.name)} <span class="badge badge-amber">Avg ${rpGAvg(m.grades).toFixed(1)}</span></div><div class="rm-bars">${rpBars(m.grades)}</div>${m.comment?`<div class="rm-comment">📝 ${_esc(m.comment)}</div>`:''}</div>`).join('')
   : `<div class="rm-bars">${rpBars(r.grades)}</div>`;
 const rpGradeLines = r => { const ms = rpMembers(r);
   if (ms.length < 2) { const g = r.grades||{}; return ['', '📊 Grades', ...rpKeysFor(g).map(k=>`• ${RP_GRADE_LABELS[k]}: ${g[k]||0}/10`), `⭐ Average: ${rpAvg(r)}/10`]; }
-  return ms.flatMap(m => ['', `👤 ${m.name} — Grades`, ...rpKeysFor(m.grades).map(k=>`• ${RP_GRADE_LABELS[k]}: ${m.grades?.[k]||0}/10`), `⭐ Average: ${rpGAvg(m.grades).toFixed(1)}/10`, m.comment?`📝 ${m.comment}`:'']); };
+  return [...ms.flatMap(m => ['', MSG_LINE, `👤 *${m.name}* — Grades`, MSG_LINE, ...rpKeysFor(m.grades).map(k=>`• ${RP_GRADE_LABELS[k]}: ${m.grades?.[k]||0}/10`), `⭐ Average: ${rpGAvg(m.grades).toFixed(1)}/10`, m.comment?`\n📝 ${m.comment}`:'']), '', MSG_LINE]; };
 const rpProgressLines = p => [
   p.quran ? `📖 Quran: ${p.quran.fromSurah} ${p.quran.fromVerse} → ${p.quran.toSurah} ${p.quran.toVerse}${p.quran.tajweed?' · Tajweed: '+p.quran.tajweed:''}` : '',
   p.arabic ? `🌍 Arabic: ${p.arabic.from} → ${p.arabic.to}` : '',
   p.islamic ? `☪️ Islamic Studies: ${p.islamic.from} → ${p.islamic.to}` : ''].filter(Boolean);
 const rpReportMsg = r => { const p=r.progress||{}, g=r.grades||{};
   return [`📊 Monthly Report — ${r.month_label}`, `👤 Student: ${r.student_name}`, `👨‍🏫 Teacher: ${r.teacher_name}`, '',
-    '📈 Progress', ...rpProgressLines(p), ...rpGradeLines(r), ...attMsgLines(p.attendance, rpMonthKey(r)), p.comment ? `\n📝 Teacher's Comment: ${p.comment}` : '',
+    '📈 *Progress*', ...rpProgressLines(p), ...rpGradeLines(r), ...attMsgLines(p.attendance, rpMonthKey(r)), p.comment ? `\n📝 Teacher's Comment: ${p.comment}` : '',
     ...((c=>c?['', `🎁 ${promoMessage(r.student_name, r.id+r.student_id+(r._mi||''))}`, `🔑 Your promo code: ${c}`]:[])((students.find(x=>x.id===r.student_id)||{}).code)),
     '', miNextLine(students.find(x=>x.id===r.student_id)), '', `💛 ${INSTITUTE_NAME} 🌟`, rcBrand().website||''].join('\n').replace(/\n{3,}/g,'\n\n'); };
 const rpSetFilter = (k,v) => { RPF[k]=v; loadReports(); };
@@ -10737,10 +10752,37 @@ const rpPrevMonthKey = () => { const d=new Date(); d.setDate(1); d.setMonth(d.ge
 const rpMkLabel = k => { const [y,m]=String(k).split('-').map(Number); return new Date(y,(m||1)-1,1).toLocaleString('en-GB',{month:'long',year:'numeric'}); };
 const RP_MISSING_FROM_DAY = 25;   // the current month's "not submitted" warning only starts on this day (Cairo date)
 const rpMissingActive = () => rpMissMk() !== currentMonthKey() || (+todayDateKey().slice(8,10)) >= RP_MISSING_FROM_DAY;
+// Admin-waived reports live in settings as "rpskip:<month>:<studentId>"
+let RP_SKIP = new Map(), RP_LESSONS = {};
+const rpSkipped = (mk, sid) => RP_SKIP.has(`rpskip:${mk}:${sid}`);
+const rpLoadSkips = async () => { try { const rows = await sbFetch('settings?key=like.rpskip:*&select=key,value&limit=1000') || [];
+  RP_SKIP = new Map(rows.map(r => [r.key, String(r.value||'')])); } catch(e) { console.warn('rpskip load failed', e); } };
+const rpLoadLessons = async mk => { try { const n = {}; (await attFetchRows(mk)).filter(r => !String(r.note||'').startsWith('❌ ABSENT') && monthOfDay(dayKeyOf(r.logged_at)) === mk)
+  .forEach(r => { n[r.student_id] = (n[r.student_id]||0) + 1; }); RP_LESSONS[mk] = n; } catch(e) { delete RP_LESSONS[mk]; } };
+const monthOfDay = d => `${+d.slice(0,4)}-${+d.slice(5,7)}`;
+const rpLessonHint = (s, mk) => { const n = RP_LESSONS[mk]; if (!n) return '';
+  if (n[s.id]) return `<span class="badge badge-green f12">${n[s.id]} حصة هذا الشهر</span>`;
+  return `<span class="badge badge-amber f12">${+s.hoursUsed ? 'لم يحضر هذا الشهر' : 'لا توجد ساعات مستخدمة — ربما لم يبدأ'}</span>`; };
+// A warning already sent for a finished month is removed, then rebuilt only if something is still missing
+const rpRefreshWarning = async (mk, tid) => { delete TL_CACHE[mk]; const b = attMonthInfo(mk);
+  if (!tid || !b || todayDateKey() <= b.to || !tlOn(mk)) return;
+  try { await sbFetch(`notifications?id=eq.${encodeURIComponent(tlWarnRow({ id:tid }, mk, { missing:[], late:[] }).id)}`, { method:'DELETE' }); notifsCache = null; await tlRunWarnings(); } catch(e) { console.warn(e); } };
+const rpSkip = async (sid, mk) => { if (!isAdmin()) return; const s = students.find(x => x.id === sid); if (!s) return;
+  const reason = prompt(`تجاوز تقرير ${s.name} لشهر ${rpMkLabel(mk)}؟\nلن يُحسب المعلم متأخرًا بسببه.\n\nالسبب (اختياري):`, (RP_LESSONS[mk]||{})[sid] ? '' : 'الطالب لم يحضر هذا الشهر');
+  if (reason === null) return;
+  try { await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key:`rpskip:${mk}:${sid}`, value: reason.trim() }]) });
+    RP_SKIP.set(`rpskip:${mk}:${sid}`, reason.trim()); logAction('Skipped monthly report', `${s.name} · ${rpMkLabel(mk)}`); notify('✅ تم تجاوز التقرير');
+    await rpRefreshWarning(mk, s.teacherId); loadReports(); } catch(e) { notify('⚠️ '+e.message, false); } };
+const rpUnskip = async (sid, mk) => { if (!isAdmin()) return;
+  try { await sbFetch(`settings?key=eq.${encodeURIComponent(`rpskip:${mk}:${sid}`)}`, { method:'DELETE' }); RP_SKIP.delete(`rpskip:${mk}:${sid}`);
+    await rpRefreshWarning(mk, (students.find(x => x.id === sid)||{}).teacherId); loadReports(); } catch(e) { notify('⚠️ '+e.message, false); } };
+const rpSkippedHTML = mk => { const done = new Set((reportsCache||[]).filter(r=>rpMonthKey(r)===mk).map(r=>r.student_id));
+  const list = students.filter(s => rpSkipped(mk, s.id) && !done.has(s.id) && rpGroupOk({ tid:s.teacherId }));
+  return !list.length ? '' : `<details class="card mb12"><summary class="f13 muted" style="cursor:pointer">⏭️ تقارير تم تجاوزها · ${rpMkLabel(mk)} (${list.length})</summary>${list.map(s => `<div class="rp-miss-row"><span class="f13">${_esc(s.name)} <span class="muted">— ${_esc((teachers.find(t=>t.id===s.teacherId)||{}).name||'')}${RP_SKIP.get(`rpskip:${mk}:${s.id}`) ? ' · ' + _esc(RP_SKIP.get(`rpskip:${mk}:${s.id}`)) : ''}</span></span><button class="dl-btn" onclick="rpUnskip('${s.id}','${mk}')">↩️ إلغاء التجاوز</button></div>`).join('')}</details>`; };
 const rpMissingGroups = () => {
   const done = new Set((reportsCache||[]).filter(r=>rpMonthKey(r)===rpMissMk()).map(r=>r.student_id));
   const groups = {};
-  students.filter(s=>isActiveStudent(s) && !done.has(s.id)).forEach(s => { (groups[s.teacherId||''] = groups[s.teacherId||''] || []).push(s); });
+  students.filter(s=>isActiveStudent(s) && !done.has(s.id) && !rpSkipped(rpMissMk(), s.id)).forEach(s => { (groups[s.teacherId||''] = groups[s.teacherId||''] || []).push(s); });
   return Object.entries(groups).map(([tid,list]) => ({ tid, name:(teachers.find(x=>x.id===tid)||{}).name || 'No teacher assigned', list:list.sort((a,b)=>a.name.localeCompare(b.name)) }))
     .sort((a,b)=>b.list.length-a.list.length || a.name.localeCompare(b.name));
 };
@@ -10790,7 +10832,7 @@ const rpMissingHTML = () => {
     </summary>
     <div class="rm-body">${gs.map(g=>`<div class="rm-mem">
       <div class="rm-mem-h">👨‍🏫 ${_esc(g.name)} <span class="badge badge-red">${g.list.length}</span></div>
-      <div class="f13" style="line-height:1.9">${g.list.map(s=>_esc(s.name)).join(' · ')}</div>
+      ${g.list.map(s=>`<div class="rp-miss-row"><span class="f13"><b>${_esc(s.name)}</b> ${rpLessonHint(s, mk)}</span><button class="dl-btn" onclick="rpSkip('${s.id}','${mk}')">⏭️ تجاوز</button></div>`).join('')}
       <div class="dl-actions">
         ${g.tid&&isCur?`<button class="dl-btn gold" onclick="rpRemindTeacher('${g.tid}')">🔔 Send reminder in app</button>`:''}
         <button class="dl-btn" onclick="rpCopyMissing('${g.tid}')">📋 Copy message (WhatsApp)</button>
@@ -10832,7 +10874,7 @@ const tlDailyFrom = rows => {
 // Monthly: { tid: { required, ok, late[], missing[], score } } — score is null until the month has ended
 const tlMonthlyFrom = (mk, reportRows) => {
   const b = attMonthInfo(mk), ended = !!b && todayDateKey() > b.to, per = {};
-  students.filter(s => s.teacherId && isActiveStudent(s)).forEach(s => {
+  students.filter(s => s.teacherId && isActiveStudent(s) && !(rpSkipped(mk, s.id) && !(reportRows||[]).some(r => r.student_id === s.id))).forEach(s => {
     const o = per[s.teacherId] || (per[s.teacherId] = { required:0, ok:0, late:[], missing:[], ended, score:null });
     const mine = (reportRows||[]).filter(r => r.student_id === s.id && r.created_at).map(r => dayKeyOf(r.created_at)).sort();
     o.required++;
@@ -10848,6 +10890,7 @@ const tlStatsFor = async (mk, force) => {
   const mine = isAdmin() ? null : students.filter(x => x.teacherId === currentUser.teacherId).map(x => encodeURIComponent(x.id));
   const sf = mine ? (mine.length ? `&student_id=in.(${mine.join(',')})` : null) : '';
   let dRows = [], rRows = [];
+  await rpLoadSkips();
   if (sf !== null) {
     dRows = await attFetchRows(mk, sf);
     rRows = await sbFetch(`monthly_reports?select=student_id,month_key,created_at&month_key=eq.${encodeURIComponent(mk)}${sf}&limit=5000`) || [];
@@ -11103,6 +11146,7 @@ const tlWarnRow = (t, mk, m) => ({ id: `tlw_${t.id}_${mk}`.replace(/[^\w-]/g,'_'
     `Warning: not all monthly reports for ${tlMonthLabelOf(mk)} were submitted before the month ended, so your monthly-report punctuality score is 0/10.`, 'يرجى الالتزام بالموعد في الشهور القادمة 💛'].filter((x,i)=>x||i===4).join('\n') });
 const tlRunWarnings = async () => {
   if (!isAdmin()) return;
+  await rpLoadSkips();
   const done = tlMonths().filter(k => attMonthInfo(k) && todayDateKey() > attMonthInfo(k).to);
   for (const mk of done) {
     const rRows = await sbFetch(`monthly_reports?select=student_id,month_key,created_at&month_key=eq.${encodeURIComponent(mk)}&limit=5000`) || [];
@@ -11133,6 +11177,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
     } catch(e) { el.innerHTML=`<div class="card" style="text-align:center;padding:40px;color:var(--red)">⚠️ ${e.message}</div>`; return; }
   }
 
+  await rpLoadSkips(); await rpLoadLessons(rpMissMk());
   try { await ieLoadAll(forceRefresh); } catch(e) { /* feedback section is optional: reports still show */ }
   if (!reportsCache.length && !rpMissingGroups().length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">No reports yet.</div>'; return; }
 
@@ -11156,7 +11201,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
     // one block per student when the report is "separate" (own lessons, grades, message and report card); otherwise a single block as before
     const partHTML = (pt, i) => {
       const p = pt.progress||{}, msg = rpReportMsg(pt), msgId = 'rep_'+r.id+(sep?'_'+i:''), link = waDirectLink(stu?.phone, msg), who = sep ? ` — ${_esc(pt.student_name)}` : '';
-      return `${sep?`<div class="rm-mem"><div class="rm-mem-h">👤 ${_esc(pt.student_name)} <span class="badge badge-amber">Avg ${rpAvg(pt)}</span></div>`:''}
+      return `${sep?`<div class="rm-mem stu-part"><div class="rm-mem-h">👤 ${_esc(pt.student_name)} <span class="badge badge-amber">Avg ${rpAvg(pt)}</span></div>`:''}
         ${rpProgressLines(p).map(l=>`<div class="f13">${_esc(l)}</div>`).join('')}
         ${p.comment?`<div class="rm-comment">📝 ${_esc(p.comment)}</div>`:''}
         ${rpBarsR(pt)}
@@ -11209,7 +11254,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
       <select style="width:auto" onchange="rpSetFilter('t',this.value)"><option value="">All teachers</option>${teacherOpts.map(o=>`<option ${RPF.t===o.v?'selected':''} value="${_esc(o.v)}">${_esc(o.l)}</option>`).join('')}</select>
       <select style="width:auto" onchange="rpSetFilter('s',this.value)">${[['','All statuses'],['pending','Pending'],['approved','Approved'],['rejected','Rejected']].map(([v,l])=>`<option value="${v}" ${RPF.s===v?'selected':''}>${l}</option>`).join('')}</select>
       ${pendInView?`<button class="btn-green" style="margin-inline-start:auto" onclick="approveAllReports()">✅ Approve all pending (${pendInView})</button>`:''}
-    </div>` + rpTargetHTML() + rpMissingHTML() + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + ieAdminHTML() + archHTML;
+    </div>` + rpTargetHTML() + rpMissingHTML() + rpSkippedHTML(rpMissMk()) + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + ieAdminHTML() + archHTML;
 };
 
 const reviewReport = async (rid, status) => {
