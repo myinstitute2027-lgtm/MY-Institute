@@ -9485,7 +9485,7 @@ const renderWeekGrid = () => {
       const li = o && o.cancel ? null : liveInfo(day, d.start, d.dur, pkg.studentId);
       return `<div class="session-chip ${li?'live-now':sessState(day,d)}${isZero||isConflict?' is-alert':''}" style="background:${isZero?'var(--red-bg)':c.bg};border-color:${isConflict?'var(--red)':isZero?'var(--red)':c.border};border-inline-start-color:${isConflict||isZero?'var(--red)':c.accent};color:${isZero?'var(--red)':c.text};${isConflict?'box-shadow:0 0 0 1px var(--red)':isZero?'box-shadow:0 0 0 1px var(--red)':''}"
         data-rem-sid="${pkg.studentId}" data-rem-day="${d.from}"
-        onclick="${isZero && isAdmin() && !o?.cancel ? 'excOpen' : 'openEditSess'}('${pkg.studentId}','${d.from}')">
+        onclick="${isZero && isAdmin() && !o?.cancel && d.from !== 'xtra' ? 'excOpen' : 'openEditSess'}('${pkg.studentId}','${d.from}')">
         ${sremBadge(pkg.studentId, d.from)}
         ${li?`<div style="margin-bottom:5px">${liveBadge(li)}</div>`:''}
         ${isConflict?'<div style="font-size:10px;color:var(--red);font-weight:700;margin-bottom:3px">⚠️ CONFLICT</div>':''}
@@ -14215,18 +14215,24 @@ const PAY_LATE_DAYS = 3, PAY_GRACE_H = 1;
 const payParse = v => { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch(_) { return null; } };
 const payGet = async sid => payParse(await getSetting('pay_' + sid));
 const payPut = (sid, c) => sbFetch('settings?on_conflict=key', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key:'pay_' + sid, value: JSON.stringify(c) }]) });
-function payGraceOn(D) { if (D?.pay?.exc === todayDateKey()) return true; const c = D && D.pay, g = c && c.status === 'pending' && c.grace; return !!(g && D.bal.bought <= g.bought && D.bal.rem > g.floor); }
+function payExcOn(D) { const x = D?.pay?.exc; if (!x?.start) return false; const n = stuOccurrences(D.sched || [], 8, D.tmp || {}).find(o => o.end > Date.now()); return !!n && n.start === x.start; }
+function payGraceOn(D) { if (payExcOn(D)) return true; const c = D && D.pay, g = c && c.status === 'pending' && c.grace; return !!(g && D.bal.bought <= g.bought && D.bal.rem > g.floor); }
 // ── Exceptional session for a student with no hours left ──
-let excLang = 'en';
-const excMsg = (name, lang) => lang === 'ar'
+let excLang = 'en', excDate = '';
+const excMsg = (name, lang) => (m => !excDate ? m : m.replace('حصة اليوم بشكل', `حصة يوم ${excDate} بشكل`).replace('ستُحتسب حصة اليوم', 'ستُحتسب هذه الحصة').replace("today's lesson as", `your lesson on ${excDate} as`).replace("today's lesson will", 'this lesson will'))(lang === 'ar'
   ? `السلام عليكم ورحمة الله وبركاته، ${name} 🌿\n\nيسعدنا حضورك، وتقدر تحضر حصة اليوم بشكل استثنائي حتى لا تنقطع عن رحلتك في التعلّم.\n\nباقتك الحالية انتهت، وستُحتسب حصة اليوم من رصيد باقتك القادمة. نرجو منك تجديد الباقة في أقرب وقت لتستمر حصصك بانتظام ✨\n\nبارك الله فيك،\nMY Institute`
-  : `Assalamu alaikum, ${name} 🌿\n\nYou are warmly welcome to attend today's lesson as a special exception, so your learning journey continues without interruption.\n\nYour current package has ended, so today's lesson will be counted from your next package. Please renew at your earliest convenience to keep your lessons running smoothly ✨\n\nBarakAllahu feek,\nMY Institute`;
+  : `Assalamu alaikum, ${name} 🌿\n\nYou are warmly welcome to attend today's lesson as a special exception, so your learning journey continues without interruption.\n\nYour current package has ended, so today's lesson will be counted from your next package. Please renew at your earliest convenience to keep your lessons running smoothly ✨\n\nBarakAllahu feek,\nMY Institute`);
 const excClose = () => document.getElementById('exc-ov')?.remove();
 const excSetLang = (sid, l) => { excLang = l; const t = document.getElementById('exc-msg'); t.value = excMsg(students.find(x => x.id === sid).name, l); t.dir = l === 'ar' ? 'rtl' : 'ltr'; };
 function excOpen(sid, day) {
   const stu = students.find(x => x.id === sid); if (!stu) return;
   const d = schedules.find(p => p.studentId === sid)?.days.find(x => x.day === day);
-  const hrs = (d?.dur || 60) / 60, rem = Math.round(((stu.hoursBought||0) - (stu.hoursUsed||0)) * 100) / 100;
+  const hrs = (tmpFor(sid, day)?.dur || d?.dur || 60) / 60, rem = Math.round(((stu.hoursBought||0) - (stu.hoursUsed||0)) * 100) / 100;
+  const t = tmpFor(sid, day), dk = ovDk(sid, day), dur = t?.dur || d?.dur || 60;
+  let date = t?.date || dk, start = stuCairoInstant(date, t?.start || d.start);
+  if (start + dur * 60000 < Date.now()) { date = new Date(Date.parse(date) + 7 * 86400e3).toISOString().slice(0, 10); start = stuCairoInstant(date, d.start); }
+  const exc = { start, end: start + dur * 60000 };
+  excDate = date === todayDateKey() ? '' : date;
   excClose();
   const o = document.createElement('div'); o.id = 'exc-ov';
   o.style.cssText = 'position:fixed;inset:0;z-index:900;background:#000a;overflow:auto;padding:16px';
@@ -14236,25 +14242,29 @@ function excOpen(sid, day) {
     <div class="flex gap8 mb8"><button class="btn-ghost" onclick="excSetLang('${sid}','en')">English</button><button class="btn-ghost" onclick="excSetLang('${sid}','ar')">العربية</button></div>
     <textarea id="exc-msg" rows="11" style="width:100%;line-height:1.8;letter-spacing:0"></textarea>
     <div class="flex gap8 flex-wrap mt8">
-      <button class="btn-gold" id="exc-allow">✅ السماح بحضور اليوم وإرسال واتساب</button>
+      <button class="btn-gold" id="exc-allow">✅ اعتمادها حصة استثنائية</button>
+      <button class="btn-ghost" id="exc-wa">💬 إرسال الرسالة على واتساب</button>
       <button class="btn-green" id="exc-log">📝 تسجيل الحضور (خصم بالسالب)</button>
     </div>
-    <div class="f12 muted mt8">السماح يفتح رابط الدرس للطالب اليوم فقط، والخصم يتم مرة واحدة عند تسجيل الحضور (منك أو من المعلم).</div>
+    <div class="f12 muted mt8">الاعتماد يفعّل زر الحضور لحصة <b dir="ltr">${date}</b> فقط، والخصم يتم مرة واحدة عند تسجيل الحضور (منك أو من المعلم).</div>
     <div class="flex gap8 mt8"><button class="btn-ghost" onclick="excClose();openEditSess('${sid}','${day}')">✏️ تعديل الموعد</button><button class="btn-ghost" onclick="excClose()">✕ إغلاق</button></div></div>`;
   document.body.appendChild(o);
   excSetLang(sid, excLang);
   document.getElementById('exc-log').onclick = () => { excClose(); openAttendanceModal(sid, stu.name); document.getElementById('attendance-hours').value = String(hrs); };
-  document.getElementById('exc-allow').onclick = async () => {
-    const msg = document.getElementById('exc-msg').value, url = waDirectLink(stu.phone, msg);
-    const w = url ? window.open('', '_blank') : null;   // opened before await so the popup is not blocked
+  document.getElementById('exc-allow').onclick = async e => {
+    const btn = e.currentTarget; btn.disabled = true;
     try {
-      await payPut(sid, { ...((await payGet(sid)) || {}), exc: todayDateKey() });
-    } catch(e) { w?.close(); return notify('⚠️ لم يتم حفظ الاستثناء: ' + e.message, false); }
+      await payPut(sid, { ...((await payGet(sid)) || {}), exc });
+    } catch(err) { btn.disabled = false; return notify('⚠️ لم يتم حفظ الاستثناء: ' + err.message, false); }
     logAction('Exceptional session allowed', stu.name);
-    if (w) w.location = url;
-    else { try { await navigator.clipboard.writeText(msg); notify('✅ تم السماح ونسخ الرسالة (لا يوجد رقم واتساب أو المتصفح منع النافذة)'); } catch(_) { return notify('✅ تم السماح، انسخ الرسالة يدويًا'); } }
-    if (w) notify('✅ تم السماح بحصة اليوم');
-    excClose();
+    btn.textContent = '✔️ تم الاعتماد';
+    notify('✅ تم اعتماد الحصة الاستثنائية');
+  };
+  document.getElementById('exc-wa').onclick = async () => {
+    const msg = document.getElementById('exc-msg').value, url = waDirectLink(stu.phone, msg);
+    if (url) return window.open(url, '_blank');
+    try { await navigator.clipboard.writeText(msg); notify('لا يوجد رقم واتساب للطالب — تم نسخ الرسالة'); }
+    catch(_) { notify('لا يوجد رقم واتساب للطالب، انسخ الرسالة يدويًا', false); }
   };
 }
 
@@ -14267,7 +14277,7 @@ const payOpen = html => { payClose(); const o = document.createElement('div'); o
 // ── Student side (English): only a negative-balance notice under the lesson button ──
 function payNegHTML(D) {
   const b = D.bal; if (!b || b.vol || b.trial || !(b.rem < 0 || payGraceOn(D))) return '';
-  if (D.pay?.exc === todayDateKey()) return `<div class="f13 mt8" dir="ltr" style="border:1px solid var(--gold);border-radius:10px;padding:12px;line-height:1.7">🌿 <b>You're welcome to attend today's lesson.</b><br>Your package has ended, so this lesson will be counted from your next one. Please renew soon to keep your lessons running smoothly ✨</div>`;
+  if (payExcOn(D)) return `<div class="f13 mt8" dir="ltr" style="border:1px solid var(--gold);border-radius:10px;padding:12px;line-height:1.7">🌿 <b>You're welcome to attend this lesson.</b><br>Your package has ended, so this lesson will be counted from your next one. Please renew soon to keep your lessons running smoothly ✨</div>`;
   return `<div class="f13 mt8" dir="ltr" style="color:var(--red);font-weight:600">⚠️ ${b.rem < 0 ? `Your balance is negative (−${stuFmtH(-b.rem)}h).` : 'Your hours have finished. This lesson will be added as a negative balance.'} Please renew your hours.</div>`;
 }
 
