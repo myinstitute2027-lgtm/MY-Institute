@@ -2451,6 +2451,10 @@ const downloadBackup = async () => {
 // `undo` (optional): small object describing how to reverse this action. It is stored inside `details`
 // as a hidden marker  [[UNDO:...]]  (no database change needed) and powers the "↩️ Undo" buttons.
 let undoCache = null; // recent undoable / undone admin actions (from audit_log)
+// The Undo panel stays closed unless the admin opens it; the choice survives auto-refresh and reload
+let UNDO_PANEL_OPEN = false;
+try { UNDO_PANEL_OPEN = localStorage.getItem('undoPanelOpen') === '1'; } catch(_) {}
+const setUndoPanel = open => { UNDO_PANEL_OPEN = open; try { localStorage.setItem('undoPanelOpen', open ? '1' : '0'); } catch(_) {} };
 const UNDO_RE = /\s*\[\[(UNDO|UNDONE):([^\]]*)\]\]/;
 const splitUndo = d => { const m = String(d||'').match(UNDO_RE); return { clean: String(d||'').replace(UNDO_RE,''), state: m?m[1]:'', raw: m?m[2]:'' }; };
 const logAction = async (action, details='', undo=null) => {
@@ -7201,8 +7205,9 @@ const loadAttendance = async (forceRefresh=false) => {
   let html = '';
   // ── ↩️ Undo panel: latest admin corrections / cancellations that can be reversed ──
   if (isAdmin() && (undoCache||[]).length) {
-    html += `<details class="card mb12" ${undoCache.some(r=>splitUndo(r.details).state==='UNDO')?'open':''}>
-      <summary class="f14 bold" style="cursor:pointer">↩️ Undo recent changes / التراجع عن تعديلات الأدمن</summary>
+    const undoN = undoCache.filter(r=>splitUndo(r.details).state==='UNDO').length;
+    html += `<details class="card mb12" ${UNDO_PANEL_OPEN?'open':''} ontoggle="setUndoPanel(this.open)">
+      <summary class="f14 bold" style="cursor:pointer">↩️ Undo recent changes / التراجع عن تعديلات الأدمن${undoN?` (${undoN})`:''}</summary>
       <div class="f12 muted mt8 mb8">كل تعديل أو إلغاء بتعمله بيتسجل هنا — "تراجع" بيرجّع ساعات الطالب وسجل الحضور وساعات المدرس للحالة اللي كانت قبل التعديل.</div>` +
       undoCache.map(r => {
         const u = splitUndo(r.details), d = new Date(r.at);
