@@ -9588,8 +9588,12 @@ const renderWeekGrid = () => {
     </div>`;
   }).join('');
 
-  document.getElementById('week-grid').innerHTML =
+  // keep the horizontal scroll position when the grid is redrawn (auto refresh)
+  const grid = document.getElementById('week-grid');
+  const keepX = grid.querySelector('.schedule-overflow')?.scrollLeft || 0;
+  grid.innerHTML =
     `<div class="schedule-overflow"><div class="week-grid">${cols}</div></div>`;
+  grid.querySelector('.schedule-overflow').scrollLeft = keepX;
 };
 
 const renderStudentScheduleView = () => {
