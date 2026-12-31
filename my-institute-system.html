@@ -756,6 +756,7 @@ html[data-theme="light"]{--stu-name:#8a3f00}
 </div>
 
   <!-- DASHBOARD -->
+  <div id="late-alert" style="display:none;margin-bottom:14px"></div>
   <div class="page active" id="page-dashboard">
 <button type="button" class="btn-ghost mb12" onclick="fbAdmin()">⭐ آراء الطلاب وتقييماتهم</button>
     <div class="stats-grid" id="stats-grid"></div>
@@ -4944,6 +4945,72 @@ const loadArrivals = async () => {
   </div>`;
 };
 setInterval(() => { if (currentUser && isAdmin() && document.getElementById('page-arrivals')?.classList.contains('active')) loadArrivals(); }, 30000);
+
+// ── Admin: تنبيه الطالب اللي الحصة بدأت ولسه مسجلش حضور ──
+const LATE_GRACE_MIN = 5;   // دقايق السماح قبل ظهور التنبيه
+let lateList = [], lateBusy = false;
+const lateLessons = now => {
+  const out = [];
+  [todayDateKey(), dayKeyOf(now - 86400e3)].forEach(dk => {   // امبارح كمان: حصة عدّت نص الليل
+    const wd = new Date(dk + 'T12:00:00Z').toLocaleDateString('en-GB', { timeZone:'UTC', weekday:'long' });
+    schedules.forEach(pkg => {
+      const st = students.find(x => x.id === pkg.studentId); if (!st || !isActiveStudent(st)) return;
+      weekDays(pkg).forEach(d => {
+        if (d.day !== wd || !d.start || (d.o && (d.o.cancel || (d.o.date && d.o.date !== dk))) || sessionOff(st.id, d.day)) return;
+        const startMs = stuCairoInstant(dk, d.start), endMs = startMs + (d.dur || 60) * 60000;
+        if (now >= startMs + LATE_GRACE_MIN * 60000 && now < endMs) out.push({ st, dk, start: d.start, startMs, endMs });
+      });
+    });
+  });
+  return out;
+};
+const lateRender = () => {
+  const el = document.getElementById('late-alert'); if (!el) return;
+  const now = Date.now(), list = (currentUser && isAdmin()) ? lateList.filter(l => now < l.endMs) : [];
+  el.style.display = list.length ? '' : 'none';
+  el.innerHTML = list.map(l => {
+    const t = teachers.find(x => x.id === l.st.teacherId);
+    return `<div class="card" dir="rtl" role="alert" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px;padding:12px 16px;border:1px solid #d29922;border-inline-start:5px solid #d29922">
+      <div style="flex:1;min-width:200px"><div class="bold">⏰ الطالب ${_esc(l.st.name)} لسه محضرش الدرس</div>
+      <div class="f12 muted">${t ? 'المعلم: ' + _esc(t.name) + ' · ' : ''}الحصة ${fmt12(l.start)} (القاهرة) · متأخر ${Math.floor((now - l.startMs) / 60000)} دقيقة</div></div>
+      <button type="button" class="btn-gold" onclick="lateCopy('${_esc(l.st.id)}','${l.start}')">📋 نسخ رسالة التذكير</button></div>`;
+  }).join('');
+};
+const lateCopy = async (sid, start) => {
+  const l = lateList.find(x => x.st.id === sid && x.start === start); if (!l) return;
+  const t = teachers.find(x => x.id === l.st.teacherId);
+  const msg = `Assalamu Alaikum ${l.st.name},\n\nThis is a kind reminder that your lesson has already started, and your teacher${t ? ' ' + t.name : ''} is waiting for you.\n\nPlease join as soon as you can. If you are facing any difficulty, simply reply to this message and we will be happy to help.\n\nJazakum Allahu khayran,\nMY Institute Administration`;
+  const ok = await copyText(msg);
+  notify(ok ? '✅ تم نسخ رسالة التذكير' : '⚠️ تعذر نسخ الرسالة', ok);
+};
+const lateRefresh = async () => {
+  if (lateBusy) return;
+  if (!currentUser || !isAdmin()) { lateList = []; lateRender(); return; }
+  lateBusy = true;
+  try {
+    if (sremCache === null) await loadSchedReminders();
+    else loadSchedReminders();
+    TMP = await tmpFetch('tmp:');
+    let list = lateLessons(Date.now());
+    if (list.length) {
+      const days = [...new Set(list.map(l => l.dk))];
+      const joins = {};
+      for (const dk of days) joins[dk] = await arrRows(dk);
+      const ids = list.map(l => encodeURIComponent(l.st.id)).join(',');
+      const logs = await sbFetch(`attendance_log?select=student_id,logged_at,note&logged_at=gte.${new Date(Date.now() - 36 * 3600e3).toISOString()}&student_id=in.(${ids})&limit=1000`) || [];
+      list = list.filter(l =>
+        !joins[l.dk].some(r => r.kind === 'join' && r.role === 'student' && r.id === l.st.id && r.extra === l.start) &&
+        !logs.some(r => r.student_id === l.st.id && (Date.parse(r.logged_at) >= l.startMs - 15 * 60000 ||
+          (String(r.note || '').startsWith('❌ ABSENT') && dayKeyOf(r.logged_at) === l.dk))));
+    }
+    lateList = list;
+  } catch(e) { /* نحتفظ بآخر قائمة لو الاتصال وقع */ }
+  lateBusy = false;
+  lateRender();
+};
+setInterval(lateRefresh, 30000);
+setInterval(lateRender, 5000);    // يختفي مع نهاية وقت الدرس أو عند تسجيل الخروج
+setTimeout(lateRefresh, 4000);
 
 // ── Teacher: "Join lesson" strip inside the top banner ──
 const dueLiveNow = () => {
