@@ -120,6 +120,13 @@ button:hover{opacity:.85}
 .srem-quick button{padding:3px 10px;font-size:11px;background:transparent;border:1px solid var(--border);color:var(--muted)}
 .chip-colors{--c1:#1a3a5c;--b1:#2a5a8c;--t1:#58a6ff}
 .schedule-overflow{overflow-x:auto}
+#week-grid .schedule-overflow{scrollbar-width:none}
+#week-grid .schedule-overflow::-webkit-scrollbar{display:none}
+.wk-bar{overflow-x:scroll;overflow-y:hidden;background:var(--surface)}
+.wk-bar>div{height:1px}
+.wk-bar::-webkit-scrollbar{height:14px}
+.wk-bar::-webkit-scrollbar-thumb{background:var(--gold);border-radius:7px}
+.wk-bar-bottom{position:sticky;bottom:0;z-index:20}
 .teacher-schedule-card{margin-bottom:18px;border-radius:14px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 .sched-row{display:flex;align-items:center;gap:12px;padding:10px 14px;margin-bottom:6px;border-radius:10px;border:1px solid transparent;border-inline-start-width:4px;font-size:13px;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s,filter .15s}
 .sched-row:hover{filter:brightness(1.12);transform:translateY(-1px)}
@@ -9525,6 +9532,29 @@ const renderConflictBanner = () => {
   }
 };
 
+// scrollbars above and below the week grid, moving together with it
+const wkSizeBars = grid => {
+  const box = grid.querySelector('.schedule-overflow');
+  if (!box) return;
+  grid.querySelectorAll('.wk-bar').forEach(bar => {
+    bar.firstElementChild.style.width = box.scrollWidth + 'px';
+    bar.style.display = box.scrollWidth > box.clientWidth ? '' : 'none';
+    bar.scrollLeft = box.scrollLeft;
+  });
+};
+let wkObserver = null;
+const wkSyncBars = (grid, x) => {
+  const box = grid.querySelector('.schedule-overflow');
+  const all = [box, ...grid.querySelectorAll('.wk-bar')];
+  all.forEach(el => el.addEventListener('scroll', () => {
+    all.forEach(o => { if (o !== el && Math.abs(o.scrollLeft - el.scrollLeft) > 1) o.scrollLeft = el.scrollLeft; });
+  }, { passive: true }));
+  box.scrollLeft = x;
+  wkSizeBars(grid);
+  // also resize when the page becomes visible or the window width changes
+  if (!wkObserver && window.ResizeObserver) { wkObserver = new ResizeObserver(() => wkSizeBars(grid)); wkObserver.observe(grid); }
+};
+
 const renderWeekGrid = () => {
   tmpRefresh();
   const now = new Date();
@@ -9592,8 +9622,8 @@ const renderWeekGrid = () => {
   const grid = document.getElementById('week-grid');
   const keepX = grid.querySelector('.schedule-overflow')?.scrollLeft || 0;
   grid.innerHTML =
-    `<div class="schedule-overflow"><div class="week-grid">${cols}</div></div>`;
-  grid.querySelector('.schedule-overflow').scrollLeft = keepX;
+    `<div class="wk-bar"><div></div></div><div class="schedule-overflow"><div class="week-grid">${cols}</div></div><div class="wk-bar wk-bar-bottom"><div></div></div>`;
+  wkSyncBars(grid, keepX);
 };
 
 const renderStudentScheduleView = () => {
