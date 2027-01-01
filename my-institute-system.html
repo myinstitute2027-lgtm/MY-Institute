@@ -11388,8 +11388,8 @@ const _loadReportsImpl = async (forceRefresh=false) => {
   try { RP_TARGET = await rpLoadTarget(); } catch(e) {}
   await miPrep();
   const curKey = currentMonthKey();
-  const curAll = reportsCache.filter(r=>rpMonthKey(r)===curKey);          // this month only
-  const oldAll = reportsCache.filter(r=>rpMonthKey(r)!==curKey);          // previous months → archive
+  const curAll = reportsCache.filter(r=>r.status!=='rejected'&&rpMonthKey(r)===curKey);          // this month only
+  const oldAll = reportsCache.filter(r=>r.status!=='rejected'&&rpMonthKey(r)!==curKey);          // previous months → archive
   const passes = r => rpTeacherOk(r)&&(!RPF.s||r.status===RPF.s);
   RPF.s = '';
   const inTab = r => RP_TAB === 'approved' ? r.status === 'approved' : r.status !== 'approved';
@@ -11453,7 +11453,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
         </details>`; }).join('') : '<div class="card muted" style="text-align:center;padding:20px">No archived reports match this filter.</div>'}</div>
     </details>` : '';
 
-  const nOpen = reportsCache.filter(r=>r.status!=='approved').length + rpOdList(reportsCache, students).length;
+  const nOpen = reportsCache.filter(r=>r.status==='pending').length + rpOdList(reportsCache, students).length;
   const tabs = `<div class="flex gap8 flex-wrap mb12" dir="rtl">${[['approved','✅ الموافق عليها'],['pending',`⏳ المعلقة${nOpen?' ('+nOpen+')':''}`],['champ','🏆 الطالب المثالي'],['feedback','💬 آراء المدرسين']].map(([k,l])=>`<button class="${RP_TAB===k?'btn-gold':'btn-ghost'}" onclick="rpSetTab('${k}')">${l}</button>`).join('')}</div>`;
   const teacherSel = `<select style="width:auto" onchange="rpSetFilter('t',this.value)"><option value="">All teachers</option>${teacherOpts.map(o=>`<option ${RPF.t===o.v?'selected':''} value="${_esc(o.v)}">${_esc(o.l)}</option>`).join('')}</select>`;
   const cards = list.map(renderReport).join('') || '<div class="card muted" style="text-align:center;padding:30px">لا توجد تقارير هنا لهذا الشهر · Nothing here this month</div>';
@@ -11467,6 +11467,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
 };
 
 const reviewReport = async (rid, status) => {
+  if (status==='rejected' && !confirm('هيتعمل ريجيكت للتقرير ده: هيختفي من عندك ويرجع للمعلم يعدّله. تأكيد؟')) return;
   const note = document.getElementById('note-'+rid)?.value||'';
   try {
     await sbFetch(`monthly_reports?id=eq.${rid}`, {
@@ -13545,8 +13546,8 @@ const hcStudent=async()=>{
 {const ref=$hc('nav-stuhw'); if(ref){const b=document.createElement('button');b.className='nav-btn';b.id='nav-hccards';b.textContent='📌 Session Reports';b.onclick=hcList;ref.after(b)}}
 </script>
 <script>
-/* Auto delete of old correspondence only (older than 6 months, admin only): chat messages, non-salary reminders with their reads/comments, and homework images.
-   Attendance records, homework text, monthly reports, audit log, daily snapshots, hours, salaries and accounts are never touched. */
+/* Auto delete of old correspondence only (older than 3 months, admin only): chat messages, non-salary reminders with their reads/comments, and homework images.
+   Also attendance records (daily reports), monthly reports, audit log and daily snapshots. Hours, salary history and accounts are never touched. */
 const pgAll=async q=>{ const all=[]; for(let off=0;;off+=1000){ const r=await sbFetch(`${q}&limit=1000&offset=${off}`)||[]; all.push(...r); if(r.length<1000) return all; } };
 const pgImgUrls=r=>(parseAttNote(r.note).imgs||[]).map(x=>x.u).filter(u=>u.startsWith(`${SUPABASE_URL}/storage/v1/object/public/${HW_BUCKET}/`));
 const pgImgDelete=async url=>{
@@ -13563,7 +13564,7 @@ const pgImgStrip=async(r,done)=>{
   await sbFetch(`attendance_log?id=eq.${encodeURIComponent(r.id)}`,{method:'PATCH',headers:{'Prefer':'return=minimal'},body:JSON.stringify({note})});
 };
 const pgRun=async()=>{
-  const d=new Date(); d.setMonth(d.getMonth()-6); const cut=d.toISOString();
+  const d=new Date(); d.setMonth(d.getMonth()-3); const cut=d.toISOString();
   const messages=await pgAll(`messages?created_at=lt.${cut}&select=*&order=id`);
   const comments=await pgAll('notification_comments?select=*&order=id');
   // a reminder with a recent comment or edit is still in use
@@ -13578,11 +13579,13 @@ const pgRun=async()=>{
   const inUse=new Set(withImg.filter(r=>!oldImg(r)).flatMap(pgImgUrls)); // a picture reused in a newer lesson stays
   const oldRows=withImg.filter(r=>oldImg(r)&&pgImgUrls(r).some(u=>!inUse.has(u)));
   const urls=[...new Set(oldRows.flatMap(pgImgUrls))].filter(u=>!inUse.has(u));
-  const n=messages.length+notifications.length;
+  const old={attendance_log:'logged_at',monthly_reports:'created_at',audit_log:'at',daily_snapshots:'date_key'};
+  for(const [t,col] of Object.entries(old)) data[t]=await pgAll(`${t}?${col}=lt.${col==='date_key'?cut.slice(0,10):cut}&select=*&order=id`);
+  const n=messages.length+notifications.length+Object.keys(old).reduce((a,t)=>a+data[t].length,0);
   if(!n&&!urls.length) return true;
-  if(!localStorage.getItem('mi_purge_ok_v3')){
-    if(!confirm(`الحذف التلقائي: فيه ${n} رسالة وتذكير و${urls.length} صورة واجب أقدم من 6 شهور.\nهينزل ملف نسخة احتياطية الأول، وبعدين يتمسحوا نهائيًا.\nالصور مش بتدخل في النسخة الاحتياطية ومش هترجع.\nالحضور ونص الواجب والتقارير والساعات والرواتب مش هتتمس.\nتفعيل الحذف التلقائي على الجهاز ده؟`)) return false;
-    localStorage.setItem('mi_purge_ok_v3','1');
+  if(!localStorage.getItem('mi_purge_ok_v4')){
+    if(!confirm(`الحذف التلقائي: فيه ${n} سجل وتقرير ورسالة و${urls.length} صورة واجب أقدم من 3 شهور.\nهينزل ملف نسخة احتياطية الأول، وبعدين يتمسحوا نهائيًا.\nالصور مش بتدخل في النسخة الاحتياطية ومش هترجع.\nده بيشمل التقارير اليومية والشهرية. الساعات والمرتبات والحسابات مش بتتمسح.`)) return false;
+    localStorage.setItem('mi_purge_ok_v4','1');
   }
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
@@ -13595,9 +13598,10 @@ const pgRun=async()=>{
   await drop('notifications','id',nids);
   const done=new Set();
   for(const u of urls) if(await pgImgDelete(u)) done.add(u);
-  for(const r of oldRows) if(pgImgUrls(r).some(u=>done.has(u))) await pgImgStrip(r,done);
+  const keep=new Set(oldRows.filter(r=>pgImgUrls(r).some(u=>!inUse.has(u)&&!done.has(u))).map(r=>String(r.id))); // retry these next time
+  for(const t of Object.keys(old)) await drop(t,'id',data[t].filter(r=>t!=='attendance_log'||!keep.has(String(r.id))).map(r=>encodeURIComponent(r.id)));
   const failed=urls.length-done.size;
-  notify(`🧹 اتمسح ${n} رسالة وتذكير و${done.size} صورة واجب، والنسخة الاحتياطية في التنزيلات`+(failed?` — ${failed} صورة ماتمسحتش، راجع صلاحية المسح في Supabase`:''),!failed);
+  notify(`🧹 اتمسح ${n} سجل وتقرير ورسالة و${done.size} صورة واجب، والنسخة الاحتياطية في التنزيلات`+(failed?` — ${failed} صورة ماتمسحتش، راجع صلاحية المسح في Supabase`:''),!failed);
   return true;
 };
 let pgBusy=false;
