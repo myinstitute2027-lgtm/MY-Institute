@@ -14201,7 +14201,7 @@ const chCopy = async t => { (await copyText(chText(t, chPick))) ? notify('تم �
 const chGroupSend = () => window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(chText('g', chPick)), '_blank');
 const chBox = c => { const done = c.gift !== false;
   const box = (t, title, send, label) => `<div class="bold mt8 mb8">${title}</div><textarea dir="ltr" style="width:100%;min-height:210px;line-height:1.6;resize:vertical" oninput="chDraft[chKey('${t}', chPick)]=this.value">${_esc(chText(t, c))}</textarea><div class="flex gap8 flex-wrap mt8"><button class="btn-ghost" onclick="chCopy('${t}')">📋 نسخ</button>${done ? `<button class="btn-green" onclick="${send}()">${label}</button>` : ''}</div>`;
-  return `<div class="bold mt8">📜 شكل الشهادة</div><div id="ch-cert-adm" class="mt8"></div>
+  return `<div class="bold mt8">📜 شكل الشهادة</div><div id="ch-cert-adm" class="mt8"></div><button class="btn-gold mt8" onclick="chCopyImg()">🖼️ نسخ صورة الشهادة</button>
 ${box('g', '📢 رسالة الجروب', 'chGroupSend', '📤 نشر على الجروب')}
 ${box('p', '💬 رسالة خاصة للطالب', 'chSendMsg', '💬 إرسال للطالب')}
 ${done ? `<div class="flex gap8 flex-wrap mt8"><button class="btn-gold" onclick="chShare(chPick)">📜 تحميل الشهادة</button><button class="btn-green" onclick="chShare(chPick, true)">📤 إرسال الشهادة والكود</button></div>`
@@ -14241,8 +14241,11 @@ const chCanvas = async c => {
   const txt = (t, y, font, color = ivory, x = W/2, max = 1300) => { g.font = font; g.fillStyle = color; g.fillText(t, x, y, max); };
   const serif = (n, w = 500) => `${w} ${n}px "Cormorant Garamond", Georgia, serif`;
   const src = (getComputedStyle(document.documentElement).getPropertyValue('--logo-mark').match(/data:[^)"']+/) || [])[0];
-  g.fillStyle = ivory; g.beginPath(); g.arc(W/2, 185, 68, 0, 7); g.fill(); g.lineWidth = 3; g.stroke();
-  if (src) { const im = new Image(); im.src = src; try { await im.decode(); g.drawImage(im, W/2 - 50, 139, 100, 92); } catch(_) {} }
+  if (src) { const im = new Image(); im.src = src; try { await im.decode();
+    // اللوجو بدون خلفية، متلوّن بذهبي الشهادة
+    const lc = document.createElement('canvas'); lc.width = im.width; lc.height = im.height;
+    const lg = lc.getContext('2d'); lg.drawImage(im, 0, 0); lg.globalCompositeOperation = 'source-in'; lg.fillStyle = gold; lg.fillRect(0, 0, lc.width, lc.height);
+    g.drawImage(lc, W/2 - 73, 122, 146, 135); } catch(_) {} }
   txt('MY Institute', 298, serif(36, 700), gold);
   txt('Student of the Month', 376, serif(70, 700));
   txt(`${chName(c.month)}  ·  proudly presented to`, 425, serif(30), gold);
@@ -14257,9 +14260,17 @@ const chCanvas = async c => {
     txt(`Anyone who joins with it in ${chName(c.month, 1)} gets 50% extra on their package.`, 918, serif(29), ivory, W/2, 800);
   }
   txt(c.tname || '—', 988, serif(34, 700), ivory, 360, 420); txt('Your teacher', 1022, serif(24), gold, 360);
-  txt(rcBrand().website, 1000, serif(34, 700), ivory, 1240, 420);
+  txt(rcBrand().website, 1004, serif(32, 700), ivory, W/2, 420);
   await miDraw(g, MI_SIGN, 250, 875, 200, 150, ivory); await miDraw(g, MI_SEAL, 1350, 875, 175, 175);
   return cv;
+};
+const chCopyImg = async () => {
+  try {
+    // الـ promise جوه ClipboardItem عشان سفاري يقبل النسخ
+    const png = chCanvas(chPick).then(cv => new Promise(r => cv.toBlob(r, 'image/png')));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    notify('✅ تم نسخ صورة الشهادة');
+  } catch(_) { notify('المتصفح ما سمحش بنسخ الصورة، استخدم تحميل الشهادة', false); }
 };
 const chShare = async (c, share) => {
   const cv = await chCanvas(c), blob = await new Promise(r => cv.toBlob(r, 'image/png')), file = new File([blob], 'certificate.png', { type:'image/png' });
