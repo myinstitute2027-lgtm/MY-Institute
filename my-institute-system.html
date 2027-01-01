@@ -13620,10 +13620,7 @@ const pgRun=async()=>{
   for(const [t,col] of Object.entries(old)) data[t]=await pgAll(`${t}?${col}=lt.${col==='date_key'?cut.slice(0,10):cut}&select=*&order=id`);
   const n=messages.length+notifications.length+Object.keys(old).reduce((a,t)=>a+data[t].length,0);
   if(!n&&!urls.length) return true;
-  if(!localStorage.getItem('mi_purge_ok_v4')){
-    if(!confirm(`الحذف التلقائي: فيه ${n} سجل وتقرير ورسالة و${urls.length} صورة واجب أقدم من 3 شهور.\nهينزل ملف نسخة احتياطية الأول، وبعدين يتمسحوا نهائيًا.\nالصور مش بتدخل في النسخة الاحتياطية ومش هترجع.\nده بيشمل التقارير اليومية والشهرية. الساعات والمرتبات والحسابات مش بتتمسح.`)) return false;
-    localStorage.setItem('mi_purge_ok_v4','1');
-  }
+  if(!confirm(`الحذف التلقائي: فيه ${n} سجل وتقرير ورسالة و${urls.length} صورة واجب أقدم من 3 شهور.\nهينزل ملف نسخة احتياطية الأول، وبعدين يتمسحوا نهائيًا.\nالصور مش بتدخل في النسخة الاحتياطية ومش هترجع.\nده بيشمل التقارير اليومية والشهرية. الساعات والمرتبات والحسابات مش بتتمسح.`)) return false;
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
   a.download=`MY_Institute_backup_${new Date().toISOString().slice(0,10)}.json`;
@@ -13641,13 +13638,20 @@ const pgRun=async()=>{
   notify(`🧹 اتمسح ${n} سجل وتقرير ورسالة و${done.size} صورة واجب، والنسخة الاحتياطية في التنزيلات`+(failed?` — ${failed} صورة ماتمسحتش، راجع صلاحية المسح في Supabase`:''),!failed);
   return true;
 };
-let pgBusy=false;
+let pgBusy=false, pgMonth=null;
+// مرة واحدة كل شهر (لكل الأجهزة): أول ما الأدمن يفتح النظام في الشهر الجديد
 const pgTimer=setInterval(async()=>{
   if(pgBusy||!currentUser||!isAdmin()) return;
-  const today=new Date().toDateString();
-  if(localStorage.getItem('mi_purge_day')===today) return;
+  const month=todayDateKey().slice(0,7);
+  if(pgMonth===month) return;
   pgBusy=true;
-  try{ if(await pgRun()) localStorage.setItem('mi_purge_day',today); else clearInterval(pgTimer); }
+  try{
+    if(await getSetting('purge_month')!==month){
+      await pgRun(); // الموافقة والرفض الاتنين بيتحسبوا لشهرهم
+      await setSetting('purge_month',month);
+    }
+    pgMonth=month;
+  }
   catch(e){ clearInterval(pgTimer); notify('⚠️ الحذف التلقائي ماكملش: '+e.message,false); }
   pgBusy=false;
 },15000);
