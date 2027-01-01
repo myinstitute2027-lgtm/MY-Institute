@@ -14192,10 +14192,25 @@ async function champPromoCheck(code, newName) {
   } catch(_) {}
 }
 const chMsg = c => `Dear ${c.name},\n\nCongratulations! 🌟 You have been selected as our Student of the Month for ${chName(c.month)}.\n\nYour commitment, effort and beautiful manners have truly shone. As a token of our appreciation, one complimentary hour has been added to your balance. 🎁\n\n${CH_DUA}\n\nKeep shining, we are proud of you!\n\nWarm regards,\nMY Institute`;
+// معاينة الرسالتين (تعديل الأدمن بيتحفظ لحد ما الصفحة تتقفل)
+const chDraft = {};
+const chGroupMsg = c => `🏆 Student of the Month – ${chName(c.month)} 🌟\n\nWe are delighted to announce that our Student of the Month is *${c.name}*! 👏\n\nCongratulations on your commitment, effort and beautiful manners.${c.tname ? `\nSpecial thanks to your teacher, ${c.tname}.` : ''}\n\n${CH_DUA}\n\nMY Institute`;
+const chKey = (t, c) => t + c.month + c.sid;
+const chText = (t, c) => chDraft[chKey(t, c)] ?? (t === 'g' ? chGroupMsg(c) : chMsg(c));
+const chCopy = async t => { (await copyText(chText(t, chPick))) ? notify('تم نسخ الرسالة ✓') : notify('ما قدرتش أنسخ تلقائيًا', false); };
+const chGroupSend = () => window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(chText('g', chPick)), '_blank');
+const chBox = c => { const done = c.gift !== false;
+  const box = (t, title, send, label) => `<div class="bold mt8 mb8">${title}</div><textarea dir="ltr" style="width:100%;min-height:210px;line-height:1.6;resize:vertical" oninput="chDraft[chKey('${t}', chPick)]=this.value">${_esc(chText(t, c))}</textarea><div class="flex gap8 flex-wrap mt8"><button class="btn-ghost" onclick="chCopy('${t}')">📋 نسخ</button>${done ? `<button class="btn-green" onclick="${send}()">${label}</button>` : ''}</div>`;
+  return `<div class="bold mt8">📜 شكل الشهادة</div><div id="ch-cert-adm" class="mt8"></div>
+${box('g', '📢 رسالة الجروب', 'chGroupSend', '📤 نشر على الجروب')}
+${box('p', '💬 رسالة خاصة للطالب', 'chSendMsg', '💬 إرسال للطالب')}
+${done ? `<div class="flex gap8 flex-wrap mt8"><button class="btn-gold" onclick="chShare(chPick)">📜 تحميل الشهادة</button><button class="btn-green" onclick="chShare(chPick, true)">📤 إرسال الشهادة والكود</button></div>`
+  : `<div class="f13 muted mt8">⏳ راجع الشهادة والرسالتين. الساعة الهدية لسه ما اتضافتش، وأزرار الإرسال هتظهر بعد التأكيد.</div><button class="btn-gold mt8" onclick="chConfirm()">✅ تأكيد وإضافة الساعة الهدية</button>`}`;
+};
 const chCert = async (c, id) => { const el = document.getElementById(id); if (!el || !c) return; const cv = await chCanvas(c); cv.style.cssText = 'width:100%;max-width:720px;height:auto;border-radius:10px'; el.replaceChildren(cv); };
 const chSendMsg = () => {
 const stu = students.find(x => String(x.id) === chPick.sid.split('~')[0]), d = String(stu?.phone || '').replace(/\D/g, '').replace(/^0+/, '');
-window.open(`https://api.whatsapp.com/send?${d ? 'phone=' + d + '&' : ''}text=${encodeURIComponent(chMsg(chPick))}`, '_blank');
+window.open(`https://api.whatsapp.com/send?${d ? 'phone=' + d + '&' : ''}text=${encodeURIComponent(chText('p', chPick))}`, '_blank');
 };
 const chConfirm = async () => {
 try {
@@ -14269,9 +14284,7 @@ const chPaint = async () => {
       chPast = champs.filter(x => x.gift !== false && x.month < chMonths()[0]).sort((a, b) => b.month.localeCompare(a.month));
       chList = noms; chPick = champ; setTimeout(rpTabSync);
       chHost('page-reports', 'ch-adm').innerHTML = `<div class="card mb16" dir="rtl"><div class="flex justify-between flex-wrap gap8 mb8"><b class="gold">🏆 الطالب المثالي</b>${chMonthSelect()}</div>
-        ${champ ? `<div class="mb12">✅ المختار: <b>${_esc(champ.name)}</b> (${_esc(champ.tname)})${champ.gift === false
-? `<div class="f13 muted mt4">⏳ في انتظار تأكيدك، الساعة الهدية لسه ما اتضافتش.</div><button class="btn-gold mt8" onclick="chConfirm()">✅ تأكيد وإضافة الساعة الهدية</button>`
-: `<div id="ch-cert-adm" class="mt8"></div><div class="flex gap8 flex-wrap mt8"><button class="btn-green" onclick="chSendMsg()">💬 إرسال رسالة التهنئة</button><button class="btn-gold" onclick="chShare(chPick)">📜 تحميل الشهادة</button><button class="btn-green" onclick="chShare(chPick, true)">📤 إرسال الشهادة والكود</button></div>`}</div>` : ''}
+        ${champ ? `<div class="mb12">✅ المختار: <b>${_esc(champ.name)}</b> (${_esc(champ.tname)})${chBox(champ)}</div>` : ''}
 ${noms.length ? noms.map((n, i) => `<div class="flex justify-between gap8 mt8"><span>${_esc(n.name)} <span class="muted f12">· ${_esc(n.tname)}</span></span>${champ ? '' : `<button class="btn-green" onclick="chChoose(${i})">اختيار</button>`}</div>`).join('') : '<div class="muted f13">لسه مفيش ترشيحات من المعلمين للشهر ده.</div>'}
         <details style="margin-top:14px"><summary class="gold bold" style="cursor:pointer">📚 الطلاب المثاليون في الشهور السابقة (${chPast.length})</summary>
         ${chPast.length ? chPast.map((c, i) => `<div class="flex justify-between gap8 mt8"><span>${_esc(tlArMonth(c.month))}: <b>${_esc(c.name)}</b> <span class="muted f12">· ${_esc(c.tname)}</span></span><button class="btn-ghost" onclick="chShare(chPast[${i}])">📜 الشهادة</button></div>`).join('') : '<div class="muted f13 mt8">لسه مفيش طلاب مثاليين في شهور سابقة.</div>'}</details></div>`;
@@ -14292,7 +14305,7 @@ ${noms.length ? noms.map((n, i) => `<div class="flex justify-between gap8 mt8"><
         <button class="btn-gold mt8" id="ch-save" onclick="chNominate()">${cur ? '🔄 تغيير الترشيح' : 'حفظ الترشيح'}</button>`}</div>`;
     }
   if (isStudentRole()) { if (chPick) chCert(chPick, 'ch-cert-stu'); }
-else if (isAdmin() && chPick && chPick.gift !== false) chCert(chPick, 'ch-cert-adm');
+else if (isAdmin() && chPick) chCert(chPick, 'ch-cert-adm');
 } catch(e) { notify('⚠️ ' + e.message, false); }
 };
 const chNominate = async () => {
