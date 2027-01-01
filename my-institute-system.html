@@ -14598,5 +14598,43 @@ async function payAdmin() {
 }
 setTimeout(payCheck, 6000); setInterval(payCheck, 60000);
 </script>
+<script id="mi-edge-scroll">
+// ══ تمرير أفقي تلقائي لما الماوس يقرّب من طرف الجدول (الأدمن والمعلم) ══
+(() => {
+  const EDGE = 90, MAX = 18;            // مساحة الطرف بالبكسل · أقصى سرعة
+  let box = null, speed = 0, raf = 0;
+  const allowed = () => { try { return isAdmin() || isTeacherRole(); } catch (_) { return false; } };
+  const scroller = el => {
+    for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      if (el.classList.contains('wk-bar')) return null;
+      if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return el;
+    }
+    return null;
+  };
+  const stop = () => { cancelAnimationFrame(raf); raf = 0; speed = 0; };
+  const step = () => {
+    if (!box || !box.isConnected || !speed) return stop();
+    box.scrollBy({ left: speed, behavior: 'instant' });
+    raf = requestAnimationFrame(step);
+  };
+  const move = e => {
+    if (e.pointerType === 'touch' || !allowed() || !(e.target instanceof Element)) return stop();
+    box = scroller(e.target);
+    if (!box) return stop();
+    const r = box.getBoundingClientRect();
+    const left = Math.max(r.left, 0), right = Math.min(r.right, document.documentElement.clientWidth);
+    const edge = Math.min(EDGE, (right - left) / 4);
+    const dl = e.clientX - left, dr = right - e.clientX;
+    speed = dl < edge ? -Math.ceil(MAX * (1 - Math.max(dl, 0) / edge))
+          : dr < edge ?  Math.ceil(MAX * (1 - Math.max(dr, 0) / edge)) : 0;
+    if (!speed) stop(); else if (!raf) raf = requestAnimationFrame(step);
+  };
+  document.addEventListener('pointermove', move, { passive: true });
+  document.addEventListener('dragover', move);          // أثناء سحب حصة
+  ['dragend', 'drop', 'pointerdown', 'wheel'].forEach(t => document.addEventListener(t, stop, { passive: true }));
+  document.documentElement.addEventListener('mouseleave', stop);
+  window.addEventListener('blur', stop);
+})();
+</script>
 </body>
 </html>
