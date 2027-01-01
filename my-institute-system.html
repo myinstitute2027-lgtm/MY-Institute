@@ -14184,7 +14184,7 @@ const chName = (mk, add = 0) => { const [y, m] = mk.split('-').map(Number); retu
 const chGet = async like => (await sbFetch(`settings?key=like.${encodeURIComponent(like)}*&select=key,value`) || []).map(r => ({ key:r.key, ...JSON.parse(r.value) }));
 const chPut = (key, v) => sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key, value:JSON.stringify(v) }]) });
 const CH_DUA = 'May Allah bless you, increase you in beneficial knowledge, and make the Qur’an the light of your heart.';
-const chPromoText = c => `I was chosen as Student of the Month at MY Institute! 🌟\nJoin with my code ${c.code} during ${chName(c.month, 1)} and get 50% extra on your package.\n${rcBrand().website}`;
+const chPromoText = c => `I was chosen as Student of the Month at MY Institute! 🌟\n${rcBrand().website}`;
 async function champPromoCheck(code, newName) {
   try {
     const [c] = await chGet('champ:' + chMonths()[1]);
@@ -14204,7 +14204,7 @@ const chBox = c => { const done = c.gift !== false;
   return `<div class="bold mt8">📜 شكل الشهادة</div><div id="ch-cert-adm" class="mt8"></div><button class="btn-gold mt8" onclick="chCopyImg()">🖼️ نسخ صورة الشهادة</button>
 ${box('g', '📢 رسالة الجروب', 'chGroupSend', '📤 نشر على الجروب')}
 ${box('p', '💬 رسالة خاصة للطالب', 'chSendMsg', '💬 إرسال للطالب')}
-${done ? `<div class="flex gap8 flex-wrap mt8"><button class="btn-gold" onclick="chShare(chPick)">📜 تحميل الشهادة</button><button class="btn-green" onclick="chShare(chPick, true)">📤 إرسال الشهادة والكود</button></div>`
+${done ? `<div class="flex gap8 flex-wrap mt8"><button class="btn-gold" onclick="chShare(chPick)">📜 تحميل الشهادة</button><button class="btn-green" onclick="chShare(chPick, true)">📤 إرسال الشهادة</button></div>`
   : `<div class="f13 muted mt8">⏳ راجع الشهادة والرسالتين. الساعة الهدية لسه ما اتضافتش، وأزرار الإرسال هتظهر بعد التأكيد.</div><button class="btn-gold mt8" onclick="chConfirm()">✅ تأكيد وإضافة الساعة الهدية</button>`}`;
 };
 const chCert = async (c, id) => { const el = document.getElementById(id); if (!el || !c) return; const cv = await chCanvas(c); cv.style.cssText = 'width:100%;max-width:720px;height:auto;border-radius:10px'; el.replaceChildren(cv); };
@@ -14251,14 +14251,9 @@ const chCanvas = async c => {
   txt(`${chName(c.month)}  ·  proudly presented to`, 425, serif(30), gold);
   txt(c.name, 560, '130px "Great Vibes", cursive', gold, W/2, 1200);
   g.beginPath(); g.moveTo(430, 600); g.lineTo(1170, 600); g.lineWidth = 2; g.stroke(); g.fillStyle = gold; star(W/2, 600, 20);
-  txt('Your dedication shines. Keep going: every verse and every lesson lifts you higher.', 660, serif(34));
-  txt(CH_DUA, 712, serif(32), gold);
-  txt('In appreciation, one extra hour has been added to your balance.', 778, serif(34, 700));
-  if (c.code) {
-    g.lineWidth = 2; g.strokeRect(380, 815, 840, 135);
-    txt(`Your gift to share: code  ${c.code}`, 868, serif(40, 700), gold, W/2, 800);
-    txt(`Anyone who joins with it in ${chName(c.month, 1)} gets 50% extra on their package.`, 918, serif(29), ivory, W/2, 800);
-  }
+  txt('Your dedication shines. Keep going: every verse and every lesson lifts you higher.', 690, serif(34));
+  txt(CH_DUA, 755, serif(32), gold);
+  txt('In appreciation, one extra hour has been added to your balance.', 840, serif(34, 700));
   txt(c.tname || '—', 988, serif(34, 700), ivory, 360, 420); txt('Your teacher', 1022, serif(24), gold, 360);
   txt(rcBrand().website, 1004, serif(32, 700), ivory, W/2, 420);
   await miDraw(g, MI_SIGN, 250, 875, 200, 150, ivory); await miDraw(g, MI_SEAL, 1350, 875, 175, 175);
@@ -14288,7 +14283,7 @@ const chPaint = async () => {
     if (isStudentRole()) {
       const all = await chGet('champ:'), c = all.filter(x => x.gift !== false && x.sid.split('~')[0] === String(currentUser.studentId) && chMonths().includes(x.month)).sort((a, b) => b.month.localeCompare(a.month))[0];
       const el = chHost('page-stuhome', 'ch-stu'); chPick = c;
-      el.innerHTML = c ? `<div class="card mb16" dir="ltr" style="border:2px solid var(--gold);text-align:center"><div class="bold f16 gold">🏆 ${_esc(c.name)}, you are our Student of the Month!</div><div class="mb8" style="white-space:pre-line;line-height:1.7;max-width:560px;margin:12px auto">${_esc(chMsg(c))}</div><div id="ch-cert-stu" class="mb8"></div><div class="flex gap8 justify-center flex-wrap"><button class="btn-gold" onclick="chShare(chPick)">📜 My certificate</button><button class="btn-green" onclick="chShare(chPick, true)">🎁 Share my code</button></div></div>` : '';
+      el.innerHTML = c ? `<div class="card mb16" dir="ltr" style="border:2px solid var(--gold);text-align:center"><div class="bold f16 gold">🏆 ${_esc(c.name)}, you are our Student of the Month!</div><div class="mb8" style="white-space:pre-line;line-height:1.7;max-width:560px;margin:12px auto">${_esc(chMsg(c))}</div><div id="ch-cert-stu" class="mb8"></div><div class="flex gap8 justify-center flex-wrap"><button class="btn-gold" onclick="chShare(chPick)">📜 My certificate</button><button class="btn-green" onclick="chShare(chPick, true)">📤 Share certificate</button></div></div>` : '';
     } else if (isAdmin()) {
       const [noms, champs] = await Promise.all([chGet(`nom:${chMk}:`), chGet('champ:')]);
       const champ = champs.find(x => x.month === chMk);
