@@ -11394,8 +11394,8 @@ const _loadReportsImpl = async (forceRefresh=false) => {
   const oldAll = reportsCache.filter(r=>rpMonthKey(r)!==curKey);          // previous months → archive
   const passes = r => rpTeacherOk(r)&&(!RPF.s||r.status===RPF.s);
   RPF.s = '';
-  const list = curAll.filter(r => passes(r) && inTab(r)).sort((a,b)=>(a.status==='pending'?0:1)-(b.status==='pending'?0:1));
   const inTab = r => RP_TAB === 'approved' ? r.status === 'approved' : r.status !== 'approved';
+  const list = curAll.filter(r => passes(r) && inTab(r)).sort((a,b)=>(a.status==='pending'?0:1)-(b.status==='pending'?0:1));
   const oldList = oldAll.filter(r => rpTeacherOk(r) && inTab(r));
   const cnt = s => curAll.filter(r=>r.status===s).length;
   const stat = (v,l,c='') => `<div class="dl-stat"><div class="dl-stat-v ${c}">${v}</div><div class="dl-stat-l">${l}</div></div>`;
