@@ -717,7 +717,8 @@ html[data-theme="light"]{--stu-name:#8a3f00}
   <button class="nav-btn" id="nav-accounts" onclick="showPage('accounts')">👥 Accounts</button>
   <button class="nav-btn" id="nav-phrases" onclick="showPage('phrases')">💬 Message Phrases</button>
   <button class="nav-btn" id="nav-qbank" onclick="showPage('qbank')">🏦 Question Bank</button>
-  <button class="nav-btn" id="nav-myreports" onclick="showPage('myreports')" style="display:none">📝 My Reports</button>
+  <button class="nav-btn" id="nav-trating" onclick="showPage('trating')" style="display:none">⭐ تقييم المعلم</button>
+<button class="nav-btn" id="nav-myreports" onclick="showPage('myreports')" style="display:none">📝 My Reports</button>
   <button class="nav-btn" id="nav-mystudents" onclick="showPage('mystudents')" style="display:none">📚 My Students</button>
   <button class="nav-btn" id="nav-myschedule" onclick="showPage('myschedule')" style="display:none">📅 My Schedule</button>
   <button class="nav-btn" id="nav-mysalary" onclick="showPage('mysalary')" style="display:none">💵 My Salary</button>
@@ -1259,7 +1260,8 @@ html[data-theme="light"]{--stu-name:#8a3f00}
     <div id="stureports-list"></div>
   </div>
 
-  <!-- TEACHER: MY REPORTS -->
+  <div class="page" id="page-trating"><div class="bold gold mb12" dir="rtl">⭐ تقييم المعلم</div><div id="trating-content"></div></div>
+<!-- TEACHER: MY REPORTS -->
   <div class="page" id="page-myreports">
     <div class="flex justify-between items-center flex-wrap gap8 mb16">
       <div>
@@ -2346,8 +2348,8 @@ const applyRoleUI = () => {
   accPaint();
   const hcb = document.getElementById('nav-hccards'); if (hcb) hcb.style.display = isAdmin() || isStudentRole() ? '' : 'none';
   document.getElementById('nav-exams').style.display='';
-  const adminNav = ['nav-pay','nav-teachermeet','nav-renew','nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-arrivals','nav-portal','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts'];
-  const teacherNav = ['nav-myzoom','nav-mystudents','nav-myschedule','nav-mysalary','nav-myreports','nav-mynotifs'];
+  const adminNav = ['nav-pay','nav-teachermeet','nav-renew','nav-dashboard','nav-teachers','nav-students','nav-volunteers','nav-salary','nav-schedule','nav-history','nav-snapshots','nav-auditlog','nav-backup','nav-attendance','nav-arrivals','nav-portal','nav-reports','nav-punctuality','nav-phrases','nav-qbank','nav-sendnotifs','nav-accounts','nav-trating'];
+  const teacherNav = ['nav-myzoom','nav-mystudents','nav-myschedule','nav-mysalary','nav-myreports','nav-mynotifs','nav-trating'];
   if (isStudentRole()) {
     [...adminNav,...teacherNav].forEach(id=>document.getElementById(id).style.display='none');
     document.getElementById('nav-stuhome').style.display='';
@@ -2361,7 +2363,7 @@ document.getElementById('nav-stufb').style.display='';
   }
   if (isAdmin()) {
     adminNav.forEach(id=>document.getElementById(id).style.display='');
-    teacherNav.forEach(id=>document.getElementById(id).style.display='none');
+    teacherNav.filter(id=>id!=='nav-trating').forEach(id=>document.getElementById(id).style.display='none');
   } else {
     adminNav.forEach(id=>document.getElementById(id).style.display='none');
     teacherNav.forEach(id=>document.getElementById(id).style.display='');
@@ -2886,6 +2888,7 @@ const showPage = async id => {
   }
   if (id === 'qbank') { loadQuestionBank(true); return; }
   if (id === 'punctuality') { tlAdminPaint(); return; }
+  if (id === 'trating') { trPaint(); return; }
   if (id === 'mynotifs') { loadMyNotifs(true); return; }
 
   // Opening Attendance always loads the latest records, so nothing gets marked seen without being shown
@@ -6108,8 +6111,9 @@ const attBuildIndex = (rows, decs) => {
 };
 // ── Students ──
 const attStudentFromIndex = (idx, sid) => {
-  const e = idx.byStu[sid], P = e ? e.P.size : 0, A = e ? e.A.size : 0, total = P + A;
+  const e = idx.byStu[sid], P = e ? e.P.size : 0, A = e ? e.A.size : 0;
   const cs = e ? [...(idx.cancelS[sid]||[])].filter(d => !e.P.has(d) && !e.A.has(d)).length : (idx.cancelS[sid] ? idx.cancelS[sid].size : 0);
+  const total = P + A + cs;   // every lesson counts: absences and the student's cancellations are both missed lessons
   return { total, attended:P, absent:A, cancelledByStudent: cs, pct: total ? Math.round(P/total*1000)/10 : 0 };
 };
 const attStudentStats = async (sid, monthKey) => {
@@ -10241,7 +10245,7 @@ const submitStudentReport = async sid => {
     notify(existing ? '✅ Report updated and sent to admin' : '✅ Report sent to admin');
     logAction(existing ? 'Edited monthly report' : 'Submitted monthly report', `${stu.name} — ${rpMkLabel(rpMk())}`);
     RP_OPEN.delete(sid); rpClearDraft(sid); delete RP_SETUP[sid]; delete RP_PICK[sid];
-    rpRefreshCard(stu); rpUpdateCounter();
+    rpRefreshCard(stu); rpUpdateCounter(); rpOdTeacher();
   } catch(e) {
     btn.disabled = false;
     msg.style.color = 'var(--red)';
@@ -10273,11 +10277,11 @@ const renderMyReports = async () => {
   if (!el || !currentUser) return;
   const mySeq = ++rpRenderSeq;
   rpSnapshotDirty();   // save whatever the teacher has typed before anything is rebuilt
-  { let nk = null; try { nk = await rpLoadTarget(); } catch(e) {} if (nk !== RP_MK) { RP_DIRTY.clear(); RP_OPEN.clear(); } RP_MK = nk; }
-  checkReportReminder();
-  ieLoadMine();
+  { let nk = null; try { nk = RP_LATE_PICK || await rpLoadTarget(); } catch(e) {} if (nk !== RP_MK) { RP_DIRTY.clear(); RP_OPEN.clear(); } RP_MK = nk; }
+  rpOdTeacher();
+  document.getElementById('myreports-month').innerHTML
   document.getElementById('myreports-month').innerHTML = _esc(rpMkLabel(rpMk()))
-    + (RP_MK ? `<div class="f12 gold mt8">⚠️ الإدارة فتحت إرسال تقارير ${_esc(rpMkLabel(RP_MK))} — التقارير هنا هتتسجل على هذا الشهر (متأخرة)، وتقارير ${_esc(rpMkLabel(currentMonthKey()))} منفصلة.</div>` : '');
+    + (RP_MK && !RP_LATE_PICK ? `<div class="f12 gold mt8">⚠️ الإدارة فتحت إرسال تقارير ${_esc(rpMkLabel(RP_MK))} — التقارير هنا هتتسجل على هذا الشهر (متأخرة)، وتقارير ${_esc(rpMkLabel(currentMonthKey()))} منفصلة.</div>` : '');
   const mine = students.filter(s=>s.teacherId===currentUser.teacherId && isActiveStudent(s)).sort((a,b)=>a.name.localeCompare(b.name));
   if (!mine.length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">You have no students assigned yet.</div>'; rpUpdateCounter(); return; }
   try {
@@ -10298,7 +10302,7 @@ const renderMyReports = async () => {
   // Not-yet-sent students first, then sent ones (each group alphabetical)
   await rpLoadSkips();
   if (mySeq !== rpRenderSeq) return;
-  const ordered = [...mine.filter(s=>!myReportsByStudent[s.id] && !rpSkipped(rpMk(), s.id)), ...mine.filter(s=>myReportsByStudent[s.id])];
+  const ordered = [...mine.filter(s=>!myReportsByStudent[s.id] && !rpSkipped(rpMk(), s.id) && (!RP_LATE_PICK || RP_OD_MINE.some(x=>x.mk===RP_LATE_PICK && x.s.id===s.id))), ...mine.filter(s=>myReportsByStudent[s.id])];
   let html = ordered.map(rpCardHTML).join('');
   const waived = mine.filter(s => !myReportsByStudent[s.id] && rpSkipped(rpMk(), s.id));
   if (waived.length) html += `<div class="card mt12 f13 muted">⏭️ تقارير أعفتك منها الإدارة هذا الشهر: ${waived.map(s => _esc(s.name)).join(' · ')}</div>`;
@@ -10848,6 +10852,99 @@ const rpMoveToPrev = async id => {
     if (!res || !res.length) throw new Error('Database did not confirm the update');
     logAction('Moved report to previous month', `${r.student_name} → ${pl}`); notify(`✅ Moved to ${pl}`); loadReports(true);
   } catch(e) { notify('⚠️ ' + (e.message||e), false); } };
+// ── Overdue monthly reports: an ended month stays open per student until the report is sent (or the admin skips it) ──
+const rpOdMonths = () => tlMonths().filter(k => { const b = attMonthInfo(k); return b && todayDateKey() > b.to; });
+const rpOdList = (rows, pool) => { const done = new Set((rows||[]).map(r => r.student_id + '|' + rpMonthKey(r)));
+  return rpOdMonths().flatMap(mk => pool.filter(s => s.teacherId && isActiveStudent(s) && !done.has(s.id+'|'+mk) && !rpSkipped(mk, s.id)).map(s => ({ mk, s }))); };
+const rpOdAdminHTML = () => {
+  if (RPF.s) return '';
+  const list = rpOdList(reportsCache, students).filter(x => rpGroupOk({ tid:x.s.teacherId }));
+  if (!list.length) return '';
+  const groups = {}; list.forEach(x => (groups[x.s.teacherId+'|'+x.mk] = groups[x.s.teacherId+'|'+x.mk] || []).push(x));
+  return `<div class="card mb12" style="border-color:var(--red)"><div class="bold red mb8">⏰ معلمين متأخرين: لم يرسلوا التقرير الشهري (${list.length})</div>` +
+    Object.values(groups).map(g => { const tid = g[0].s.teacherId, mk = g[0].mk, name = (teachers.find(t => t.id === tid)||{}).name || '—';
+      return `<div style="border-top:1px solid var(--border);padding:10px 0"><div class="flex gap8 items-center flex-wrap"><span class="bold f14">${_esc(name)}</span><span class="badge badge-red">لم يرسل · ${_esc(rpMkLabel(mk))}</span><button class="dl-btn" style="margin-inline-start:auto" onclick="rpOdRemind('${tid}','${mk}')">🔔 إرسال تذكير</button></div>` +
+        g.map(x => `<div class="flex gap8 items-center mt8"><span class="f13">${_esc(x.s.name)}</span><button class="btn-ghost" style="margin-inline-start:auto" onclick="rpSkip('${x.s.id}','${mk}')">⏭️ تجاوز</button></div>`).join('') + `</div>`; }).join('') + `</div>`;
+};
+const rpOdRemind = async (tid, mk) => {
+  const list = rpOdList(reportsCache, students).filter(x => x.s.teacherId === tid && x.mk === mk);
+  const name = (teachers.find(t => t.id === tid)||{}).name || '';
+  if (!list.length) return;
+  const message = [`السلام عليكم أستاذ/ة ${name} 🌿`, `نذكّرك بلطف أن تقارير شهر ${rpMkLabel(mk)} تأخرت قليلًا، ويا ريت ترسلها في أقرب وقت:`, '', ...list.map((x,i) => `${i+1}. ${x.s.name}`), '', 'جزاك الله خيرًا على جهدك 💛', `— ${INSTITUTE_NAME}`].join('\n');
+  try { await sbFetch('notifications', { method:'POST', body: JSON.stringify([{ id: uid(), from_name: ADMIN_SENDER_NAME, to_teacher_id: tid, message, created_at: new Date().toISOString(), read_at: null }]) });
+    notifsCache = null; logAction('Sent overdue-reports reminder', `${name} · ${rpMkLabel(mk)}`); notify('✅ تم إرسال التذكير'); } catch(e) { notify('⚠️ '+e.message, false); }
+};
+let RP_LATE_PICK = null, RP_OD_MINE = [], rpOdPopped = false;
+const rpOdTeacher = async () => {
+  if (isAdmin() || !currentUser?.teacherId) return;
+  const mine = students.filter(s => s.teacherId === currentUser.teacherId && isActiveStudent(s)), months = rpOdMonths();
+  let list = [];
+  if (mine.length && months.length) {
+    try { await rpLoadSkips();
+      const rows = await sbFetch(`monthly_reports?select=student_id,month_key,created_at&student_id=in.(${mine.map(s => encodeURIComponent(s.id)).join(',')})&month_key=in.(${months.join(',')})&limit=5000`) || [];
+      list = rpOdList(rows, mine);
+    } catch(e) { return; }
+  }
+  RP_OD_MINE = list;
+  let box = document.getElementById('rp-overdue');
+  const page = document.getElementById('page-myreports');
+  if (!box && page) { box = document.createElement('div'); box.id = 'rp-overdue'; page.prepend(box); }
+  if (box) {
+    const ks = [...new Set(list.map(x => x.mk))];
+    box.innerHTML = (ks.length ? `<div class="card mb16" dir="rtl" style="border-color:var(--gold)"><div class="bold gold">🌷 تذكير لطيف: عندك تقارير متأخرة</div><div class="f13 mt4">جزاك الله خيرًا على مجهودك، يا ريت ترسلها في أقرب وقت.</div>` +
+      ks.map(k => `<div class="mt8"><div class="f13">${_esc(rpMkLabel(k))}: ${list.filter(x => x.mk === k).map(x => _esc(x.s.name)).join(' · ')}</div><button class="btn-gold mt4" onclick="rpOdOpen('${k}')">✍️ اكتب تقارير ${_esc(rpMkLabel(k))}</button></div>`).join('') + `</div>` : '') +
+      (RP_LATE_PICK ? `<button class="btn-ghost mb12" onclick="rpOdOpen(null)">↩️ الرجوع لتقارير الشهر الحالي</button>` : '');
+  }
+  if (list.length && !rpOdPopped) {
+    rpOdPopped = true;
+    const o = document.createElement('div');
+    o.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+    o.innerHTML = `<div class="card" dir="rtl" style="max-width:420px;text-align:center"><div style="font-size:32px">🌷</div><div class="bold gold">أستاذنا الكريم، التقرير الشهري متأخر</div><div class="f13 mt8">انتهى الشهر ولسه عندك ${list.length} تقرير لم يُرسل. يا ريت ترسلها لما تقدر، وجزاك الله خيرًا 💛</div><button class="btn-gold mt12" data-go="1">ابعت التقارير</button> <button class="btn-ghost mt12">لاحقًا</button></div>`;
+    o.onclick = e => { if (e.target.tagName !== 'BUTTON') return; o.remove(); if (e.target.dataset.go) { showPage('myreports'); rpOdOpen(list[0].mk); } };
+    document.body.appendChild(o);
+  }
+};
+const rpOdOpen = async mk => { RP_LATE_PICK = mk; await renderMyReports(); };
+// ── Teacher star rating (5 stars): attendance rate + monthly reports + admin rating (the admin part is never shown to the teacher) ──
+let TR_MK = null;
+const trStars = v => v === null ? '<span class="muted f13">لا توجد بيانات بعد</span>'
+  : `<span dir="ltr" style="position:relative;display:inline-block;font-size:24px;line-height:1;white-space:nowrap;color:var(--border)">★★★★★<span style="position:absolute;left:0;top:0;overflow:hidden;width:${v*20}%;color:var(--gold)">★★★★★</span></span> <span class="bold gold">${v.toFixed(1)} / 5</span>`;
+const trPaint = async () => {
+  const el = document.getElementById('trating-content'); if (!el || !currentUser) return;
+  const months = tlMonths().filter(k => attMonthInfo(k));
+  if (!months.length) { el.innerHTML = '<div class="card muted">التقييم يبدأ من ديسمبر 2026</div>'; return; }
+  const ended = months.filter(k => todayDateKey() > attMonthInfo(k).to);
+  const mk = months.includes(TR_MK) ? TR_MK : (ended[ended.length-1] || months[months.length-1]);
+  const isEnded = ended.includes(mk), admin = isAdmin();
+  el.innerHTML = '<div class="card muted">جارٍ التحميل…</div>';
+  try {
+    await rpLoadSkips();
+    const att = await attPrime(mk, true);
+    const rRows = await sbFetch(`monthly_reports?select=student_id,month_key,created_at&month_key=eq.${encodeURIComponent(mk)}&limit=5000`) || [];
+    const rated = await sbFetch(`settings?key=like.${encodeURIComponent(`tr_admin:${mk}:*`)}&select=key,value&limit=1000`) || [];
+    const adm = {}; rated.forEach(r => { adm[r.key.split(':')[2]] = +r.value; });
+    const per = tlMonthlyFrom(mk, rRows);
+    const list = (admin ? [...teachers] : teachers.filter(x => x.id === currentUser.teacherId)).sort((a,b)=>a.name.localeCompare(b.name));
+    const cards = list.map(x => {
+      const a = att[x.id], m = per[x.id];
+      const aS = a && a.total ? a.pct / 20 : null;
+      const rS = isEnded && m && m.required ? (m.ok + m.late.length * 0.5) / m.required * 5 : null;   // on time = full, late = half, missing = zero
+      const parts = [aS, rS, adm[x.id] || null].filter(v => v !== null);
+      const total = parts.length ? Math.round(parts.reduce((s,v)=>s+v,0) / parts.length * 10) / 10 : null;
+      return `<div class="card mb12" dir="rtl"><div class="flex gap8 items-center flex-wrap"><span class="bold f14">${_esc(x.name)}</span><span style="margin-inline-start:auto">${trStars(total)}</span></div>
+        <div class="f13 mt8">📅 معدل الحضور: ${aS === null ? '—' : a.pct + '%'}</div>
+        <div class="f13 mt4">📝 التقارير الشهرية: ${!isEnded ? 'تُحسب بعد انتهاء الشهر' : rS === null ? '—' : `${m.ok} في الموعد · ${m.late.length} متأخر · ${m.missing.length} لم يُرسل`}</div>` +
+        (admin ? `<div class="f13 mt8 flex gap8 items-center flex-wrap">🔒 تقييم الإدارة: <select style="width:auto" onchange="trRate('${x.id}','${mk}',this.value)"><option value="">— لم يُقيَّم —</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${adm[x.id]===n?'selected':''}>${'★'.repeat(n)}</option>`).join('')}</select></div>` : '') + `</div>`;
+    }).join('');
+    el.innerHTML = `<div class="mb12" dir="rtl"><select style="width:auto" onchange="TR_MK=this.value;trPaint()">${[...months].reverse().map(k=>`<option value="${k}" ${k===mk?'selected':''}>${_esc(rpMkLabel(k))}${ended.includes(k)?'':' (مبدئي)'}</option>`).join('')}</select></div>` + (cards || '<div class="card muted">لا يوجد معلمون</div>');
+  } catch(e) { el.innerHTML = `<div class="card" style="color:var(--red)">⚠️ ${_esc(e.message)}</div>`; }
+};
+const trRate = async (tid, mk, v) => {
+  if (!isAdmin()) return;
+  try { await sbFetch('settings?on_conflict=key', { method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key:`tr_admin:${mk}:${tid}`, value:v }]) });
+    notify('✅ تم حفظ تقييم الإدارة'); } catch(e) { notify('⚠️ لم يُحفظ التقييم: '+e.message, false); }
+  trPaint();
+};
 const rpTargetHTML = () => { const prv = rpPrevMonthKey(), cur = currentMonthKey(), on = RP_TARGET === prv;
   return `<div class="card mb12 flex items-center gap8 flex-wrap" style="border-color:${on?'var(--gold)':'var(--border)'}">
     <span class="bold f13">📝 Teachers are writing reports for:</span>
@@ -11285,7 +11382,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
 
   await rpLoadSkips(); await rpLoadLessons(rpMissMk());
   try { await ieLoadAll(forceRefresh); } catch(e) { /* feedback section is optional: reports still show */ }
-  if (!reportsCache.length && !rpMissingGroups().length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">No reports yet.</div>'; return; }
+  if (!reportsCache.length && !rpMissingGroups().length && !rpOdList([], students).length) { el.innerHTML='<div class="card muted" style="text-align:center;padding:40px">No reports yet.</div>'; return; }
 
   const teacherOpts = rpTeacherOptions();
   try { RP_TARGET = await rpLoadTarget(); } catch(e) {}
@@ -11360,7 +11457,7 @@ const _loadReportsImpl = async (forceRefresh=false) => {
       <select style="width:auto" onchange="rpSetFilter('t',this.value)"><option value="">All teachers</option>${teacherOpts.map(o=>`<option ${RPF.t===o.v?'selected':''} value="${_esc(o.v)}">${_esc(o.l)}</option>`).join('')}</select>
       <select style="width:auto" onchange="rpSetFilter('s',this.value)">${[['','All statuses'],['pending','Pending'],['approved','Approved'],['rejected','Rejected']].map(([v,l])=>`<option value="${v}" ${RPF.s===v?'selected':''}>${l}</option>`).join('')}</select>
       ${pendInView?`<button class="btn-green" style="margin-inline-start:auto" onclick="approveAllReports()">✅ Approve all pending (${pendInView})</button>`:''}
-    </div>` + rpTargetHTML() + rpMissingHTML() + rpSkippedHTML(rpMissMk()) + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + ieAdminHTML() + archHTML;
+    </div>` + rpTargetHTML() + rpOdAdminHTML() + rpMissingHTML() + rpSkippedHTML(rpMissMk()) + (list.map(renderReport).join('') || `<div class="card muted" style="text-align:center;padding:30px">${curAll.length?'No reports match this filter.':'No reports for this month yet.'}</div>`) + ieAdminHTML() + archHTML;
 };
 
 const reviewReport = async (rid, status) => {
