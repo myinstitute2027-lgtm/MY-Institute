@@ -7814,9 +7814,7 @@ const rngApply = async restore => {
   try { logAction(restore ? 'Lessons restored' : 'Lessons cancelled', `${name} · ${L.slice(0, done).join(', ')}`); } catch(_) {}
   sessRender(); if (isTeacherRole()) { renderMyStudents(); dueRefresh(true); }
   if (!restore && isAdmin()) {
-    await miMessage(sid, 'cancel', starts[0]);
-    const t = document.getElementById('mi-text');
-    if (t && done > 1) t.value = `Assalamu alaikum ${name},\n\nYour lessons on these dates have been cancelled:\n${L.slice(0, done).map(d => '• ' + d).join('\n')}\n\nMY Institute`;
+    await miMessage(sid, by, { ...starts[0], dates: starts.slice(0, done) });
   }
 };
 
@@ -8791,7 +8789,7 @@ const sessCancel = async by => {
     TMP[key] = v; closeEditSess(); sessRender();
     notify(`🚫 اتلغت حصة ${dk} ${who}`);
     logAction('Cancelled one session', `${name}: ${dk} · ${by}`);
-    miMessage(sid, 'cancel', was);
+    miMessage(sid, by, was);
   } catch(e) { notify('⚠️ ' + e.message, false); }
 };
 const tmpSave = async () => {
@@ -13887,26 +13885,32 @@ const miSetZone = async (sid, z) => {
 };
 
 // ── رسائل الواتساب ──
-const MI_TYPES = { confirm: 'تأكيد جدول', update: 'تغيير الجدول الأسبوعي', reschedule: 'تغيير موعد حصة', cancel: 'إلغاء حصة', restore: 'رجوع الموعد الأصلي', stop: 'إيقاف الجدول', late: 'تأخير بسيط', teacher: 'تغيير المدرس', urgent: 'ظرف طارئ', propose: 'اقتراح موعد آخر', extra: 'حصة إضافية' };
+const MI_TYPES = { confirm: 'تأكيد جدول', update: 'تغيير الجدول الأسبوعي', reschedule: 'تغيير موعد حصة', cancel_student: 'إلغاء من الطالب', cancel_teacher: 'إلغاء من المعلم', cancel_admin: 'إلغاء من الإدارة', restore: 'رجوع الموعد الأصلي', stop: 'إيقاف الجدول', late: 'تأخير بسيط', teacher: 'تغيير المدرس', urgent: 'ظرف طارئ', propose: 'اقتراح موعد آخر', extra: 'حصة إضافية' };
 const miText = (sid, type, info = {}) => {
   const stu = students.find(s => s.id === sid), zone = info.zone || miZone(stu), rows = miRows(sid);
   const table = rows.map(r => `📌 ${r.day}: ${r.time}`).join('\n') + (rows.length ? `\n🌍 ${miPlace(zone)}` : '');
   const when = info.date ? miWhen(info.date, info.start, zone) : '[day and time]';
   const was = info.oldDate ? miWhen(info.oldDate, info.oldStart, zone) : '';
+  // درس واحد أو أكتر من درس (من تقويم الإلغاءات)
+  const many = (info.dates || []).length > 1;
+  const lost = many ? 'the lessons listed below have' : `your lesson on *${when}* has`;
+  const list = many && type.startsWith('cancel_') ? '\n\n' + info.dates.map(d => '• ' + miWhen(d.date, d.start, zone)).join('\n') : '';
   const body = {
     confirm: `We're delighted to confirm your lesson schedule ✅\n\n${table}`,
     update: `Just a friendly note that your weekly schedule has been updated ✨\n\n*Your new schedule:*\n${table}`,
     propose: `Your teacher suggests a different time for your lesson 🕒\n\n*Suggested: ${when}*\n\nPlease open your student portal to accept it or suggest another time.`,
     extra: `An extra lesson has been added for you ➕\n\n*${when}*`,
     reschedule: `Your lesson has been moved to a new time 🔄\n\n${was ? `Previous: ${was}\n` : ''}*New: ${when}*`,
-    cancel: `We're sorry to let you know that your lesson on *${when}* has been cancelled.\n\nWe apologise for any inconvenience, and we'll be happy to arrange a make-up time that suits you.`,
+    cancel_student: `As you requested, ${lost} been cancelled ✅\n\nIf you'd like to arrange another time, just let us know and we'll be happy to help.`,
+    cancel_teacher: `We're very sorry, your teacher is unable to attend, so ${lost} been cancelled.\n\nWe sincerely apologise for the inconvenience, and we'll be happy to arrange a make-up time that suits you.`,
+    cancel_admin: `We're sorry to let you know that ${lost} been cancelled by the institute.\n\nWe apologise for any inconvenience, and we'll be happy to arrange a make-up time that suits you.`,
     restore: `Good news: your lesson is back to its original time ✅\n\n*${when}*`,
     stop: `Your weekly lesson schedule has been paused for now.\n\nWhenever you're ready to continue, just send us a message and we'll arrange new times for you.`,
     late: `Your teacher is running a few minutes late today. Thank you so much for your patience 🙏`,
     teacher: `We'd like to let you know that there is a change of teacher for your lessons. [New teacher's name] will be joining you, and we're sure you'll be in good hands.`,
     urgent: `Due to an unexpected circumstance, we need to make a change to your upcoming lesson: [details].\n\nThank you for your understanding 🙏`
-  }[type];
-  const next = ['update', 'cancel', 'restore'].includes(type) ? miNextLine(stu) : '';
+  }[type] + list;
+  const next = ['update', 'cancel_student', 'cancel_teacher', 'cancel_admin', 'restore'].includes(type) ? miNextLine(stu) : '';
   return [`🌙 Assalamu alaikum, ${stu?.name || ''}!`, '', 'I hope you are doing well.', '', body, '', next, '', 'Please let us know if you have any questions 🤍', '', 'Warm regards,', `${INSTITUTE_NAME} 🌟`, rcBrand().website].join('\n').replace(/\n{3,}/g, '\n\n').trim();
 };
 const miMessage = async (sid, type = 'update', info = {}) => {
