@@ -1017,6 +1017,7 @@ html[data-theme="light"] #header{background:var(--lattice),linear-gradient(180de
         <button class="btn-ghost" onclick="tzOpen()">🌍 Time zones</button>
         <button class="btn-ghost" onclick="avOpen()">🕘 دوام وإجازات المعلمين</button>
         <button class="btn-ghost" onclick="rngOpen()">🗓️ تقويم الإلغاءات</button>
+        <button class="btn-ghost" onclick="cxOpen()">📋 رسائل الإلغاء</button>
         <button class="btn-ghost" onclick="xtraOpen()">➕ حصة إضافية</button>
         <button class="btn-gold" onclick="openStudentScheduleModal()">+ Add Student Schedule</button>
       </div>
@@ -6176,6 +6177,7 @@ const attDueList = monthKey => {
                 if (ATT_WD[new Date(Date.UTC(b.y, b.m-1, day)).getUTCDay()] !== d.day) continue;
         const o = TMP[stu.id+'|'+dk], at = (o && o.date) || dk, st = (o && o.start) || d.start, du = (o && o.dur) || d.dur || 60;
         if (at > todayKey) continue;
+        if (dk < joinKey(stu)) continue;   // قبل انضمام الطالب
         if (at === todayKey && timeToMins(st) + du > nowMin) continue;   // today's session hasn't finished yet
         if ((!(o && o.start) && attRemOff(stu.id, d.day, dk))) continue;
         out.push({ sid: stu.id, tid: stu.teacherId, dk: at, day: d.day, start: st, dur: du });
@@ -7950,6 +7952,11 @@ let schedules = [];
 // back by itself as soon as the student is set back to Active.
 // NOTE: volunteers are operational (schedules, attendance, reports) even though they are not counted as "Active" in the stats.
 const isActiveStudent = s => ['active','volunteer'].includes(s.status||'active');
+// ── الطالب الجديد: التقارير الشهرية مطلوبة من الشهر التالي للانضمام، والحصص الفايتة من يوم الانضمام ──
+const joinKey = s => { const t = String((s && s.joinedAt) || '').trim();
+  let m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/); if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[0] : ''; };
+const rpDue = (s, mk) => { const j = joinKey(s); if (!j) return true; const [y, m] = String(mk).split('-').map(Number); return y*12+m > +j.slice(0,4)*12 + +j.slice(5,7); };
 const activeSchedules = () => schedules.filter(p => { const st = students.find(x=>x.id===p.studentId); return !st || isActiveStudent(st); });
 
 const persistSchedules = async () => {
@@ -10299,7 +10306,7 @@ const rpRefreshCard = stu => {
 const rpUpdateCounter = () => {
   const el = document.getElementById('myreports-counter');
   if (!el) return;
-  const mine = students.filter(s=>s.teacherId===currentUser.teacherId && isActiveStudent(s));
+  const mine = students.filter(s=>s.teacherId===currentUser.teacherId && isActiveStudent(s) && (rpDue(s, rpMk()) || myReportsByStudent[s.id]));
   const done = mine.filter(s=>myReportsByStudent[s.id]).length;
   const pct = mine.length ? Math.round(done/mine.length*100) : 0;
   el.innerHTML = `<div class="f13 bold ${done===mine.length&&mine.length?'green':''}" style="text-align:end">${done} / ${mine.length} sent</div>
@@ -10337,8 +10344,10 @@ const renderMyReports = async () => {
   // Not-yet-sent students first, then sent ones (each group alphabetical)
   await rpLoadSkips();
   if (mySeq !== rpRenderSeq) return;
-  const ordered = [...mine.filter(s=>!myReportsByStudent[s.id] && !rpSkipped(rpMk(), s.id) && (!RP_LATE_PICK || RP_OD_MINE.some(x=>x.mk===RP_LATE_PICK && x.s.id===s.id))), ...mine.filter(s=>myReportsByStudent[s.id])];
+  const ordered = [...mine.filter(s=>!myReportsByStudent[s.id] && rpDue(s, rpMk()) && !rpSkipped(rpMk(), s.id) && (!RP_LATE_PICK || RP_OD_MINE.some(x=>x.mk===RP_LATE_PICK && x.s.id===s.id))), ...mine.filter(s=>myReportsByStudent[s.id])];
   let html = ordered.map(rpCardHTML).join('');
+  const fresh = mine.filter(s => !myReportsByStudent[s.id] && !rpDue(s, rpMk()));
+  if (fresh.length) html += `<div class="card mt12 f13 muted" dir="rtl">🌱 طلاب جدد، تقريرهم مطلوب من الشهر التالي لانضمامهم: ${fresh.map(s => _esc(s.name)).join(' · ')}</div>`;
   const waived = mine.filter(s => !myReportsByStudent[s.id] && rpSkipped(rpMk(), s.id));
   if (waived.length) html += `<div class="card mt12 f13 muted">⏭️ تقارير أعفتك منها الإدارة هذا الشهر: ${waived.map(s => _esc(s.name)).join(' · ')}</div>`;
   if (myOldReports.length) {
@@ -10890,7 +10899,7 @@ const rpMoveToPrev = async id => {
 // ── Overdue monthly reports: an ended month stays open per student until the report is sent (or the admin skips it) ──
 const rpOdMonths = () => tlMonths().filter(k => { const b = attMonthInfo(k); return b && todayDateKey() > b.to; });
 const rpOdList = (rows, pool) => { const done = new Set((rows||[]).map(r => r.student_id + '|' + rpMonthKey(r)));
-  return rpOdMonths().flatMap(mk => pool.filter(s => s.teacherId && isActiveStudent(s) && !done.has(s.id+'|'+mk) && !rpSkipped(mk, s.id)).map(s => ({ mk, s }))); };
+  return rpOdMonths().flatMap(mk => pool.filter(s => s.teacherId && isActiveStudent(s) && !done.has(s.id+'|'+mk) && rpDue(s, mk) && !rpSkipped(mk, s.id)).map(s => ({ mk, s }))); };
 const rpOdAdminHTML = () => {
   if (RPF.s) return '';
   const list = rpOdList(reportsCache, students).filter(x => rpGroupOk({ tid:x.s.teacherId }));
@@ -11020,7 +11029,7 @@ const rpSkippedHTML = mk => { const done = new Set((reportsCache||[]).filter(r=>
 const rpMissingGroups = () => {
   const done = new Set((reportsCache||[]).filter(r=>rpMonthKey(r)===rpMissMk()).map(r=>r.student_id));
   const groups = {};
-  students.filter(s=>isActiveStudent(s) && !done.has(s.id) && !rpSkipped(rpMissMk(), s.id)).forEach(s => { (groups[s.teacherId||''] = groups[s.teacherId||''] || []).push(s); });
+  students.filter(s=>isActiveStudent(s) && !done.has(s.id) && rpDue(s, rpMissMk()) && !rpSkipped(rpMissMk(), s.id)).forEach(s => { (groups[s.teacherId||''] = groups[s.teacherId||''] || []).push(s); });
   return Object.entries(groups).map(([tid,list]) => ({ tid, name:(teachers.find(x=>x.id===tid)||{}).name || 'No teacher assigned', list:list.sort((a,b)=>a.name.localeCompare(b.name)) }))
     .sort((a,b)=>b.list.length-a.list.length || a.name.localeCompare(b.name));
 };
@@ -11112,7 +11121,7 @@ const tlDailyFrom = rows => {
 // Monthly: { tid: { required, ok, late[], missing[], score } } — score is null until the month has ended
 const tlMonthlyFrom = (mk, reportRows) => {
   const b = attMonthInfo(mk), ended = !!b && todayDateKey() > b.to, per = {};
-  students.filter(s => s.teacherId && isActiveStudent(s) && !(rpSkipped(mk, s.id) && !(reportRows||[]).some(r => r.student_id === s.id))).forEach(s => {
+  students.filter(s => s.teacherId && isActiveStudent(s) && rpDue(s, mk) && !(rpSkipped(mk, s.id) && !(reportRows||[]).some(r => r.student_id === s.id))).forEach(s => {
     const o = per[s.teacherId] || (per[s.teacherId] = { required:0, ok:0, late:[], missing:[], ended, score:null });
     const mine = (reportRows||[]).filter(r => r.student_id === s.id && r.created_at).map(r => dayKeyOf(r.created_at)).sort();
     o.required++;
@@ -13957,6 +13966,34 @@ const miText = (sid, type, info = {}) => {
   }[type] + list;
   const next = ['update', 'cancel_student', 'cancel_teacher', 'cancel_admin', 'restore'].includes(type) ? miNextLine(stu) : '';
   return [`🌙 Assalamu alaikum, ${stu?.name || ''}!`, '', 'I hope you are doing well.', '', body, '', next, '', 'Please let us know if you have any questions 🤍', '', 'Warm regards,', `${INSTITUTE_NAME} 🌟`, rcBrand().website].join('\n').replace(/\n{3,}/g, '\n\n').trim();
+};
+// ── قائمة الطلاب اللي عندهم دروس ملغية (آخر 7 أيام وما بعدها) مع رسالة جاهزة للنسخ ──
+const cxGroups = () => {
+  const from = new Date(Date.parse(todayDateKey()) - 7 * 864e5).toISOString().slice(0, 10), g = {};
+  Object.entries(TMP).forEach(([k, v]) => {
+    const [sid, dk] = k.split('|');
+    if (!v || !v.cancel || !/^\d{4}-\d{2}-\d{2}$/.test(dk) || dk < from || !students.some(s => s.id === sid)) return;
+    const by = MI_TYPES[v.by] ? v.by : 'cancel_admin';
+    const start = v.start || schedules.find(p => p.studentId === sid)?.days.find(d => d.day === miDayName(dk))?.start;
+    if (start) (g[sid + '|' + by] || (g[sid + '|' + by] = { sid, by, dates:[] })).dates.push({ date:dk, start });
+  });
+  return Object.values(g).map(x => (x.dates.sort((a, b) => a.date.localeCompare(b.date)), x))
+    .sort((a, b) => a.dates[0].date.localeCompare(b.dates[0].date));
+};
+const cxText = x => miText(x.sid, x.by, { ...x.dates[0], dates:x.dates });
+const cxOpen = async () => {
+  await miPrep(true);
+  if (sremCache === null) { try { await loadSchedReminders(); } catch(_) {} }
+  const list = cxGroups();
+  miniModal(`<div class="f15 bold gold" dir="rtl">📋 رسائل الإلغاء</div>` + (list.length ? list.map((x, i) => {
+    const stu = students.find(s => s.id === x.sid);
+    return `<div class="card" dir="rtl"><div class="bold f14">${_esc(stu.name)}</div>
+      <div class="f12 muted mt4">${MI_TYPES[x.by]} · ${x.dates.map(d => d.date).join(' ، ')}</div>
+      <div class="flex gap8 mt8"><button class="btn-green" data-cx="${i}">📋 نسخ الرسالة</button><button class="btn-ghost" data-cxv="${i}">👁️ عرض</button></div></div>`;
+  }).join('') : '<div class="muted f13" dir="rtl">لا توجد دروس ملغية حاليًا.</div>'));
+  const ov = document.getElementById('mini-ov');
+  ov.querySelectorAll('[data-cx]').forEach(b => b.onclick = async () => (await copyText(cxText(list[b.dataset.cx]))) ? notify('Message copied ✓') : notify('Could not copy automatically', false));
+  ov.querySelectorAll('[data-cxv]').forEach(b => b.onclick = () => { const x = list[b.dataset.cxv]; ov.remove(); miMessage(x.sid, x.by, { ...x.dates[0], dates:x.dates }); });
 };
 const miMessage = async (sid, type = 'update', info = {}) => {
   await miPrep();
